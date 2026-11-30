@@ -1,12 +1,17 @@
 # Portfolio
 
-Arthur（arthur0824hao）的作品集。每個專案附上公開的程式庫或發表連結。
+[![ci](https://github.com/arthur0824hao/Portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/arthur0824hao/Portfolio/actions/workflows/ci.yml)
 
-## 專案
+郝東彥（Arthur，arthur0824hao）的作品集。
 
-| 專案 | 內容 | 公開位置 |
+| 專案 | 內容 | 位置 |
 |---|---|---|
 | BH（Become Human） | 跨主機多代理協作系統：13 個子系統的說明、量測與 5 支可離線執行的示範 | [bh/](./bh/README.md) |
-| grok-bot-0.18-reconstructed | Grok Bot 0.18.0 的非官方原始碼重建與延伸（macOS） | https://github.com/arthur0824hao/grok-bot-0.18-reconstructed |
-| GreF-GNN | 圖神經網路研究，APSIPA ASC 2026 口頭發表 | 論文與投影片連結整理中 |
-| 忍神 FVTT 引擎 | Foundry VTT 的忍神系統實作（只公開程式碼） | 整理中 |
+| PLLTmap | 為佩洛勒迪工作室製作的架空世界互動地圖，收錄 392 筆地理節點與索引資料，以 GitHub Pages 公開部署 | [plltmap/](./plltmap/README.md)（線上版：<https://arthur0824hao.github.io/PLLTmap/>） |
+| CallOfTheGoose | 跑團用的 Discord 機器人：擲骰（含 CoC 檢定語法）、先攻追蹤、角色資料、語音頻道播放音樂；附 292 項自動測試 | [callofthegoose/](./callofthegoose/README.md) |
+| GreF-GNN | 圖神經網路詐騙偵測研究（Tung-Yen Hao, Yin-Ju Wu, Bi-Cheng Yan, Tien-Hong Lo, Berlin Chen） | APSIPA ASC 2026 口頭發表（論文集待出版） |
+
+## 這個庫怎麼維護
+
+- 每個資料夾都是從私人開發庫抽出的乾淨版本：只放公開用的檔案，不帶開發歷史、金鑰、設定、日誌與私人資料。
+- 每次推送都由 CI 檢查：掃描金鑰與私人路徑（`tools/sanitize_check.py`）、重跑 CallOfTheGoose 的測試、確認 PLLTmap 線上版打得開。
