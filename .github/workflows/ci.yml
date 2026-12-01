@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"  # 每週一檢查一次線上連結
+
+jobs:
+  sanitize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 公開前掃描
+        run: python tools/sanitize_check.py .
+
+  callofthegoose:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: callofthegoose
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: callofthegoose/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: 測試
+        run: python -m pytest -q -p no:cacheprovider
+      - name: 進入點可以載入
+        run: python -c "import bot"
+
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 作品連結打得開
+        run: |
+          for u in https://arthur0824hao.github.io/PLLTmap/; do
+            curl -fsSL -o /dev/null --retry 3 "$u" && echo "OK $u"
+          done
+          for f in bh/README.md plltmap/README.md callofthegoose/README.md; do test -f "$f" && echo "OK $f"; done
