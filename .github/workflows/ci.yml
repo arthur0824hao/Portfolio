@@ -36,6 +36,16 @@ jobs:
       - name: 進入點可以載入
         run: python -c "import bot"
 
+  bh-demos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: BH 示範都跑得起來
+        run: for f in bh/*/demo.py; do echo "== $f"; python "$f" || exit 1; done
+
   links:
     runs-on: ubuntu-latest
     steps:
