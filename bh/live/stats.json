@@ -1,0 +1,40 @@
+{
+ "harness": {
+  "revision": "8ef9012b2c08",
+  "revisions_kept": 141,
+  "global_rule_tags": 169,
+  "global_lines": 361,
+  "ir_rules": 20,
+  "contracts": 22
+ },
+ "p_and_r": {
+  "ledgers": 30,
+  "entries": 1319,
+  "open": 401,
+  "handed_over": 163,
+  "resolved": 427,
+  "other": 328
+ },
+ "blocked_actions": {
+  "released": 35,
+  "declined": 2,
+  "waiting": 0
+ },
+ "rule_sync": {
+  "checks": 457,
+  "auto_pushed": 33
+ },
+ "tracker": {
+  "worlds": [
+   "Avatar",
+   "ETC",
+   "Governance",
+   "Portal",
+   "School",
+   "Study",
+   "TRPG",
+   "develop"
+  ],
+  "domains": 10
+ }
+}
