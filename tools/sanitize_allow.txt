@@ -1,0 +1,2 @@
+internal-host	tools/bh_sync.py
+private-abs-path	tools/bh_sync.py
