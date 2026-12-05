@@ -4,6 +4,8 @@ BH 是我（郝東彥）一個人設計、維運的多代理工作系統。它�
 
 BH is a multi-agent system I designed and run by myself. It lets AI agents on three machines pick up each other's work, and makes them stop and hand risky actions (deleting files, restarting services, publishing) to a human.
 
+想先看做事的方法：[方法論](./methodology/README.md)。想看最新數字：[現況](./live/STATS.md)（每天自動更新）。
+
 ## 要解決的問題
 
 我用 AI 代理做研究和開發時，遇到三個問題：
@@ -17,7 +19,7 @@ BH is a multi-agent system I designed and run by myself. It lets AI agents on th
 | 問題 | 做法 | 子系統 |
 |---|---|---|
 | 對話一換就失憶 | 每件工作都有交接信，帶識別碼與內容雜湊，下一手可以追回原件；長期職責分給 28 個「席位」，各有收件匣 | [Thread](./thread/README.md)、[工作項追蹤](./work-items/README.md) |
-| 規則會漂移 | 規則分全域、類型、集群、個別席位四層，每版都有版本號；排程每 10 分鐘檢查三台主機的規則版本是否一致，落後就自動補上 | [Harness](./harness/README.md) |
+| 規則會漂移 | 規則分全域、類型、集群、個別席位四層，每版都有版本號；排程定期檢查三台主機的規則版本是否一致，落後就自動補上 | [Harness](./harness/README.md) |
 | 沒人把關 | 代理被系統擋下的動作不准重試或繞路，要打包交給我審；我放行才執行，每次放行都留收據 | [被擋的動作](./blocked-action/README.md)、[Loom](./loom/README.md)、[Weaver](./weaver/README.md) |
 
 同一個錯出現第二次，就升成規則或自動檢查。例如卡片格式、回覆版型都寫了 lint 自動檢查。
@@ -42,7 +44,7 @@ flowchart TD
 
 ## 實例：三台主機的規則自動對齊
 
-規則檢查從 11/21 開始，每 10 分鐘跑一次，到 12/06 共記錄 457 次，其中 45 次發現另一台主機的規則落後，自動把新版推過去再驗一次。紀錄節錄（主機名已改寫）：
+規則檢查從 11/21 開始定期執行，到 12/06 共記錄 457 次，其中 33 次發現另一台主機的規則落後，自動把新版推過去再驗一次。最新數字見 [live/STATS.md](./live/STATS.md)，每天自動更新。紀錄節錄（主機名已改寫）：
 
 ```json
 {"at": "2026-12-03T21:18:25+0800", "rev": "cfddf59dbfdf",
@@ -53,6 +55,8 @@ flowchart TD
 
 BH 本體在私人庫，裡面有主機設定和憑證，所以不公開。這裡放的是：
 
+- [方法論](./methodology/README.md)：錯誤怎麼記、規則怎麼改、什麼時候問人
+- [現況](./live/STATS.md)：每天從私人庫自動算出的數字，以及節錄的規則與技能原文
 - 每個子系統的說明（下方索引）
 - 真實紀錄的節錄，路徑與主機名已改寫
 - 6 支重寫過的示範程式，只用 Python 標準庫，可以離線執行，例如 `python bh/blocked-action/demo.py`

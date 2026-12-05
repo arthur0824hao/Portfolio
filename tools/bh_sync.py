@@ -29,7 +29,7 @@ CUR = HARNESS / "current"
 # 照抄的條文：只挑跟主機、帳號、第三方無關的通用做法。
 PUBLIC_IR = [
     "act-first", "fix-at-source", "bounded-read", "rule-conflict-propose",
-    "module-ownership", "experiment-clean-start", "naming-and-commit", "one-worktree-per-id",
+    "module-ownership", "experiment-clean-start", "one-worktree-per-id",
 ]
 
 # 代稱：左邊的樣式換成右邊的字。順序有意義，長的先換。
@@ -82,7 +82,7 @@ def stats():
         "contracts": len([p for p in (CUR / "CONTRACTS").iterdir() if p.is_file()]),
     }
 
-    seats, rows, status = 0, 0, {"open": 0, "handed_over": 0, "resolved": 0}
+    seats, rows, status = 0, 0, {"open": 0, "handed_over": 0, "resolved": 0, "other": 0}
     for pr in sorted((WORK / "Obsidian/BH/agent").glob("*/PR.md")):
         seats += 1
         for line in open(pr, encoding="utf-8"):
@@ -97,6 +97,8 @@ def stats():
                 status["handed_over"] += 1
             elif st:
                 status["resolved"] += 1
+            else:
+                status["other"] += 1
     s["p_and_r"] = {"ledgers": seats, "entries": rows, **status}
 
     bl = WORK / ".bh/Loom&Weave/blocked-looms"
@@ -137,7 +139,7 @@ STATS_MD = """# BH 現況（自動產生）
 | 全域規則 | {h[global_rule_tags]} 條 | 每條有編號（R131L…），對應一次 Arthur 的指示或一次重複出現的錯誤 |
 | 個別規則（IR） | {h[ir_rules]} 份 | 一條一檔，注入每個席位；[節錄](./harness/) |
 | 契約 | {h[contracts]} 份 | 工作包格式、看板、被擋動作等交接約定 |
-| P&R 帳 | {p[entries]} 筆，{p[ledgers]} 本 | 每個席位一本；處理中 {p[open]}、已交給別席 {p[handed_over]}、已解決 {p[resolved]} |
+| P&R 帳 | {p[entries]} 筆，{p[ledgers]} 本 | 每個席位一本；處理中 {p[open]}、已交給別席 {p[handed_over]}、已解決 {p[resolved]}、舊格式未標狀態 {p[other]} |
 | 被擋的動作 | 放行 {b[released]}、不放行 {b[declined]}、待審 {b[waiting]} | 見 [blocked-action](../blocked-action/README.md) |
 | 規則對齊 | 檢查 {r[checks]} 次，自動補上 {r[auto_pushed]} 次 | 三台主機的規則版本落後就自動推新版 |
 | Tracker | {t[domains]} 個 domain | world：{worlds} |
