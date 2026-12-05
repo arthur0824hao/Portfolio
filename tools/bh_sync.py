@@ -67,7 +67,9 @@ def count_lines(path, pat):
         return 0
 
 
-def stats():
+def stats(prev=None):
+    """缺來源的那一段沿用上一次的數字（例如規則對齊紀錄只在跑檢查的節點上）。"""
+    prev = prev or {}
     s = {}
     cur = json.load(open(HARNESS / "current.json", encoding="utf-8"))
     rev_dir = HARNESS / "revisions"
@@ -102,23 +104,28 @@ def stats():
     s["p_and_r"] = {"ledgers": seats, "entries": rows, **status}
 
     bl = WORK / ".bh/Loom&Weave/blocked-looms"
-    s["blocked_actions"] = {
-        "released": count_lines(bl / "RELEASED.jsonl", r"\S"),
-        "declined": len(list((bl / "declined").glob("*.zip"))) if (bl / "declined").is_dir() else 0,
-        "waiting": len(list(bl.glob("*.zip"))),
-    }
+    if not bl.is_dir() and "blocked_actions" in prev:
+        s["blocked_actions"] = prev["blocked_actions"]
+    else:
+        s["blocked_actions"] = {
+            "released": count_lines(bl / "RELEASED.jsonl", r"\S"),
+            "declined": len(list((bl / "declined").glob("*.zip"))) if (bl / "declined").is_dir() else 0,
+            "waiting": len(list(bl.glob("*.zip"))) if bl.is_dir() else 0,
+        }
 
     runs = pushed = 0
     log = WORK / ".bh/state/harness-guard.jsonl"
-    if log.exists():
-        for line in open(log, encoding="utf-8"):
+    if not log.exists() and "rule_sync" in prev:
+        s["rule_sync"] = prev["rule_sync"]
+    else:
+        for line in (open(log, encoding="utf-8") if log.exists() else []):
             try:
                 d = json.loads(line)
             except ValueError:
                 continue
             runs += 1
             pushed += sum(1 for p in (d.get("peers") or {}).values() if p.get("pushed"))
-    s["rule_sync"] = {"checks": runs, "auto_pushed": pushed}
+        s["rule_sync"] = {"checks": runs, "auto_pushed": pushed}
 
     reg = json.load(open(CUR / "CONTRACTS/DOMAIN-REGISTRY.json", encoding="utf-8"))
     doms = reg.get("domains") or []
@@ -169,7 +176,9 @@ def main(out_root):
     if router.exists():
         emit("skills/sk-router.md", router.read_text(encoding="utf-8"), "sk-router")
 
-    s = stats()
+    prev_path = live / "stats.json"
+    prev = json.loads(prev_path.read_text(encoding="utf-8")) if prev_path.exists() else {}
+    s = stats(prev)
     (live / "stats.json").write_text(json.dumps(s, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     note = ("以下來源這次有命中掃描規則，沒有寫出：" + "；".join(skipped)) if skipped else ""
     md = STATS_MD.format(
