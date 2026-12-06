@@ -1,0 +1,149 @@
+module: memory-backend
+type: operator-book
+schema_version: 1
+owner: finch
+last_audited: '2026-07-23'
+purpose: |
+  PG `Work-memory` database + `mem.py` Python CLI = the canonical memory storage layer.
+  Schemata: agent_memories (id / type / category / scope / title / content / created_at /
+  rrf_score / tags etc.). Search uses BM25 + trigram + RRF fusion.
+  Canonical wrapper = `bh-memory.sh` (routed via `bh memory <verb> ...`, BH-CNS plugin-direct;
+  MCP DEPRECATED 2026-05-07). `bh-memory.sh` special-cases only `search`/`store`/`tag*` with
+  identity resolution, access-log/PG-identity-cutover logging, and a bounded timeout
+  (Finch.BH.MemorySearchAccessRecordTimeout, `BH_MEMORY_SEARCH_TIMEOUT`, default 15s); every
+  other verb (`status`/`show`/`list`/`metabolism-plan`/`flush`/`update`/...) falls through
+  unwrapped to the same canonical `mem.py` (`Project/skills/skills/skill-system-memory/
+  scripts/mem.py`) — always use `bh memory <verb>`, never invoke `mem.py` directly, so both
+  classes of verb resolve through the one real path (2026-07-26 audit corrected a real drift
+  where this file mixed bare `mem.py` and `scripts/mem.py` across different command lines).
+  Tier-2 module per `.bh/modules/MANIFEST.yaml`.
+
+# === how to use this body ===
+
+cli:
+  status:
+    command: bh memory status
+    when: health probe; verify PG reachable + recent activity
+    expected: JSON with {pg_connection, recent_writes, memory_count, db_size}
+    failure_meaning: PG down / connection denied / schema missing
+
+  search:
+    command: bh memory search "<query>" [--type X] [--category Y] [--scope project/session]
+    when: any find/verify/clarify/gather op (IR-memory-discipline)
+    expected: ranked rows table (id / type / category / title / rrf_score / snippet)
+    invariants: BM25 + trigram + recency RRF; deterministic ordering
+    note: >-
+      the ONE verb (with store/tag*) that gets bh-memory.sh's safety wrapper -- a non-zero
+      exit with empty stdout is classified BH_MEMORY_CLI_USAGE_ERROR (bad flag, e.g. `--json`
+      which this verb does not support) vs BH_MEMORY_BACKEND_FAILED (genuine PG/infra
+      failure) by inspecting argparse's own stderr shape; never assume empty output = "no
+      memories found".
+
+  show:
+    command: bh memory show <memory-id> [<memory-id>...] [--json]
+    when: exact memory_id evidence lookup after search/reviewer claim
+    expected: full content and metadata for requested id(s); non-zero if any id is missing
+    invariants: read-only; excludes soft-deleted rows unless --include-deleted is set
+
+  store:
+    command: bh memory store --type X --category Y --scope project/session --title "..." --content "..."
+    when: decision / finding / lesson / reference
+    expected: stdout id=NNNNN scope=Z db=Work-memory
+    failure_meaning: schema violation OR PL/pgSQL string literal error (content too complex)
+
+  flush:
+    command: bh memory flush
+    when: PostgreSQL fallback recovery; replay `.memory/pending/*.json` after a transient DB outage
+    expected: each valid record prints `flushed id=...`; each invalid record has a paired quarantine payload and `.error.txt` receipt
+    invariants:
+      - Prevalidate every record before any DB call; never silently skip malformed JSON
+      - Replay preserves the original content, so PG `content_hash` remains the idempotency key
+      - Invalid source moves byte-for-byte to `.memory/quarantine/<name>.json` with receipt containing source, SHA-256, error type and error text
+      - Continue after a durable per-record quarantine; fail the whole batch only if the quarantine/receipt pair cannot be made durable
+      - A post-store pending cleanup error keeps the unchanged source for a later idempotent replay and cannot block later records
+
+  list:
+    command: bh memory list [--scope] [--limit N]
+    when: bulk retrieval / audit
+    expected: paginated table
+
+  update:
+    command: bh memory update <memory-id> [--title "..."] [--content "..."] [--tags ...]
+    when: correcting or extending an existing row IN PLACE
+    expected: stdout confirms the updated fields; row's own id/created_at are unchanged
+    invariants: >-
+      rows are mutated in place (real `UPDATE agent_memories SET ... WHERE id=...`, confirmed
+      2026-07-26 against the live mem.py source, not a superseding-new-row pattern) -- see
+      the `mutation_model` invariant below; this corrects a prior false "immutable, update=new
+      row+supersede" claim this file carried.
+
+  metabolism_plan:
+    command: bh memory metabolism-plan
+    when: dream cycle plan generation (dedup candidates + decay scoring)
+    expected: JSON plan for memory-dream.sh to enact
+
+  hook_bootstrap:
+    command: bash hooks/install.sh
+    when: SessionStart memory loading
+    expected: agent persona + IR + role-bundle context auto-injected
+
+# === invariants ===
+invariants:
+  - Single PG instance (Work-memory database on host PG service)
+  - >-
+    mutation_model = MUTABLE IN-PLACE UPDATE, not immutable-append (Finch.BH.
+    MemoryThreeBookRuntimePathTruthRepair.20260726, 2026-07-26): mem.py's `cmd_update` and
+    every other row-mutating path issue a real `UPDATE agent_memories SET ... WHERE id=%s`;
+    there is no "write a new row + mark the old one superseded" pattern anywhere in the
+    codebase. A prior version of this invariant claimed "rows immutable after store; updates
+    = new row + supersede" -- that was aspirational/incorrect, not a description of shipped
+    behavior, and has been corrected here. (Dream's own `dream_tag`/verdict/survivor
+    mechanism is a SEPARATE, higher-level curation layer built on top of this same mutable
+    table -- it does not make individual row storage immutable.)
+  - Schema in `init.sql` (`Project/skills/skills/skill-system-memory/init.sql`, run on fresh install OR scripted migration) -- primary table is `agent_memories`, not a bare `memories` table.
+  - Multi-tier injection: IR (always) / CS (active) / role-bundle (active filtered) / general (query-only)
+  - Search fusion = BM25 + trigram match + recency RRF
+  - MCP server DEPRECATED 2026-05-07; only plugin-direct mem.py (via `bh memory`) allowed
+
+# === failure modes + runbook ===
+failure_modes:
+  pg_connection_refused:
+    detect: status fails with psycopg connection error
+    common_cause: PG service down OR auth misconfigured
+    runbook: |
+      1. Check pg is running: systemctl status postgresql (or check via Workbench DB tab)
+      2. Verify auth: PGUSER/PGPASSWORD env OR pg_hba.conf
+      3. Re-run bh memory status
+
+  schema_drift:
+    detect: store fails with column mismatch
+    common_cause: init.sql changed but DB not migrated
+    runbook: |
+      1. Compare current schema to init.sql
+      2. Generate migration script
+      3. Test on backup before applying
+
+  content_string_literal_error:
+    detect: store fails with "unterminated string literal" or PL/pgSQL syntax
+    common_cause: content arg contains unescaped quotes/backticks/newlines
+    runbook: |
+      1. Simplify content to ASCII single-line
+      2. Use subprocess.run argv list (not shell concat) from Python callers
+      3. Backend escape hardening = TODO follow-up
+
+  pending_flush_poison_or_receipt_failure:
+    detect: "`flush` prints `QUARANTINED` or raises `PendingQuarantineDurabilityError`"
+    common_cause: malformed fallback JSON, local schema violation, DB rejection, or filesystem failure writing quarantine evidence
+    runbook: |
+      1. Read `.memory/quarantine/<name>.json.error.txt` and verify its SHA-256 against the paired payload
+      2. Repair the source only through a new explicit pending record; do not mutate the quarantined payload in place
+      3. If `PendingQuarantineDurabilityError`, repair the filesystem/permissions first; the source is restored to pending when rollback succeeds and later items were intentionally not replayed
+
+# === storage contract ===
+storage:
+  pg_database: Work-memory
+  primary_table: agent_memories (id / type / category / scope / title / content / created_at / rrf_score / tags ...)
+  schema_file: Project/skills/skills/skill-system-memory/init.sql (repo root of this skill, NOT under scripts/)
+  hooks_dir: hooks/ (SessionStart bootstrap + IR injection)
+  artifacts: artifacts/ (cached responses / dream reports)
+  mcp_legacy: mcp/ (deprecated; do not extend)

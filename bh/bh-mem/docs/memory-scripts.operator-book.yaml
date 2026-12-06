@@ -1,0 +1,121 @@
+module: memory-scripts
+type: operator-book
+schema_version: 1
+owner: finch
+last_audited: '2026-05-26'
+purpose: |
+  BH memory wrapper nerves — thin shell adapters that delegate to memory-backend
+  (Project/BH-skills/skills/system/skill-system-memory/mem.py) for actual PG `Work-memory`
+  database ops. This module is the *user-facing* CLI surface; backend is the
+  *implementation* (separate module).
+  Tier-2 module per `.bh/modules/MANIFEST.yaml`.
+
+# === how to use this body ===
+
+cli:
+  bh_memory:
+    command: bh memory {status | search | store | list | metabolism-plan} [args]
+    when: memory ops from any BH script / agent
+    expected: delegates to memory-backend mem.py; stdout matches mem.py output
+    examples:
+      - bh memory status
+      - bh memory search "<query>" --json
+      - bh memory store --type episodic --category bh-design --scope project --title "..." --content "..."
+    invariants:
+      - Returns memory id on store success
+      - search uses BM25 + trigram + recency RRF fusion
+      - status returns DB connection + recent activity stats
+      - Search backend/schema failure stays nonzero even with pending-local matches; local fallback is noncanonical evidence, not healthy empty recall.
+      - Failed JSON is not parsed as canonical rows; preserve the child status and complete correlated search-failed, identity-terminal and unavailable-layer receipts.
+    help_boundary: >-
+      bh-memory.sh store/search --help or -h exec the backend parser before route selection,
+      seat privilege probes, attribution/access logs and store memory-id postprocessing.
+      Help exits successfully without a PG connection; the separate tag CLI keeps its own parser.
+    interpreter_resolution: >-
+      Explicit BH_PYTHON wins. Otherwise bh-memory.sh tries $HOME/miniconda3/bin/python3
+      before PATH python3; never borrow another host's absolute HOME.
+      mem.py imports datetime.UTC, so an accidental system Python 3.10 is not compatible.
+      Native store --help and explicit-override search --help were exercised through bh.exec
+      with PATH=/usr/bin:/bin; help performs no PG operation (R1075, PG1000006539).
+    role_boundary: >-
+      Every seat operation resolves agent_<seat> and that seat's standard passfile.
+      A fresh launcher-bound husk_observed.current wins over inherited labels,
+      including envless backfilled OMP. CURRENT_BINDING_NOT_FOUND or a missing
+      Herdr ancestor (non-Herdr SSH/Engine transport) permits explicit seat labels
+      in order: INBOX_FROM, BH_INBOX_SOURCE, BH_SEAT, pane role, runtime names.
+      These labels only choose the expected login; ambiguous, unverified or
+      generation-mismatched identity still fails closed. The sensor has a bounded 30-second budget.
+      Missing identity, passfile, role or permission fails closed; there is no owner
+      probe/fallback, including store/status/get. BH_MEMORY_WRITE_PGUSER may only
+      agree with the resolved seat. Inherited password/service settings are cleared;
+      fixed role=bh_agent_base preserves session_user attribution. Verdict/dream owner
+      maintenance is not a seat-store side effect. BH backend calls independently
+      reject an owner or different-seat login before libpq connects. This is not
+      shared-UID secret isolation, credential provisioning or old-row provenance repair.
+  memory_layer_state:
+    command: bh memory-layer-state [--json]
+    when: read back the last measured search state on Goose without querying PG again
+    expected: "ok/degraded/unavailable and measured row/leg counts only for a <=900s live-search breadcrumb; missing, malformed, contradictory or stale data refuses with exit 2"
+    role_boundary: "Host-native Goose implementation reads the shared statusline breadcrumb; Minun's registered on-demand probe is a distinct host-qualified implementation, not a copied sensor or fleet-health assertion."
+
+
+  memory_dream:
+    command: bh bash .bh/scripts/memory/memory-dream.sh [--dry-run]
+    when: dream cycle consolidation (typically autonomic via bh-cns cron)
+    expected: dedup + decay + promote frequently-recalled memories
+    notes: |
+      Output to .bh/sentinel-log/memory-dream/{latest.json, dedup-review-queue.jsonl}
+      Arthur reviews dedup-review-queue.jsonl periodically
+
+  bh_memory_tag_validate:
+    command: bh bash .bh/scripts/memory/bh-memory-tag-validate.sh [--type <t>] [--category <c>]
+    when: bh-immune.sh memory test; validate tag canon
+    expected: list of memories with non-canonical tags (drift detection)
+
+  skill_cache_query:
+    command: bh bash .bh/scripts/memory/skill-cache-query.sh <skill-name>
+    when: fast skill metadata lookup without full memory search
+    expected: cached skill response or 404 → fall back to memory search
+
+# === invariants ===
+invariants:
+  - This module is the WRAPPER layer; never query PG directly from here
+  - All ops route through memory-backend mem.py (single source of truth)
+  - bh-memory.sh status check is the canonical health probe
+  - Memory store content must NOT contain raw quotes/backticks unescaped (causes PL/pgSQL errors)
+  - Recommended content style: ASCII single-line OR escape via Python `subprocess` argv
+
+# === failure modes + runbook ===
+failure_modes:
+  store_plpgsql_syntax_error:
+    detect: stderr "unterminated string literal" or PL/pgSQL syntax error
+    common_cause: backticks/quotes/multi-line content in --content arg
+    runbook: |
+      1. Simplify content to ASCII single line
+      2. Replace `\``s with regular quotes
+      3. Or use subprocess.run([..., "--content", text]) from Python for proper escape
+
+  memory_dream_dedup_review_overflow:
+    detect: .bh/sentinel-log/memory-dream/dedup-review-queue.jsonl >>100 entries
+    common_cause: Arthur hasn't reviewed dream dedup suggestions recently
+    runbook: |
+      1. Inboxes Arthur with dedup-review-queue summary
+      2. Arthur picks merge/keep per row
+      3. dedup-cleanup.py applies decisions
+
+  backend-mem-py-not-found:
+    detect: bh-memory.sh fails with ENOENT on mem.py
+    common_cause: Project/BH-skills/skills/system/skill-system-memory not installed OR wrong path
+    runbook: |
+      1. Check backend module path (memory-backend tier-2)
+      2. Verify Python imports + PG connection
+      3. Re-run mem.py status standalone
+
+# === storage contract ===
+storage:
+  reads_writes_via_backend:
+    - PG Work-memory schema (via mem.py)
+  logs:
+    - .bh/sentinel-log/memory-dream/{latest.json, dedup-review-queue.jsonl, YYYY-MM-DD.jsonl}
+  cache:
+    - skill-cache-query.sh may use ephemeral cache (TBD)

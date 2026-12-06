@@ -1,0 +1,155 @@
+module: memory-backend
+type: wire-book
+schema_version: 1
+owner: finch
+last_audited: '2026-07-23'
+
+# === wires (module-internal + cross-module) ===
+
+wires:
+
+  - id: mem-py-to-pg
+    type: motor + sensory
+    source: scripts/mem.py (any subcommand)
+    target: PG Work-memory database (table agent_memories)
+    purpose: actual SQL ops (SELECT/INSERT/UPDATE)
+    invariants:
+      - Schema in init.sql (skill root, not scripts/); migrations scripted
+      - Connection via env vars OR config
+      - Mutable in-place rows -- real `UPDATE agent_memories SET ... WHERE id=%s` (2026-07-26
+        corrected a false "immutable, update=new row+supersede" claim this wire carried; no
+        superseding-new-row pattern exists in mem.py)
+
+  - id: bh-memory-sh-wrapper-call
+    type: sensory (we receive)
+    source: .bh/scripts/memory/bh-memory.sh (wrapper module)
+    target: mem.py subprocess
+    purpose: agent-facing CLI delegation
+    invariants:
+      - argv-based content passing (no shell concat)
+
+  - id: hooks-session-start-inject
+    type: motor + autonomic
+    source: hooks/SessionStart bootstrap
+    target: claude-code/codex/opencode agent context
+    purpose: inject IR + CS + role-bundle + general-relevant memories
+    invariants:
+      - Multi-tier: IR always / CS active / role-bundle filtered / general query-only
+      - Bootstraps per `BH Core Brief` startup injection
+
+  - id: memory-dream-consolidate
+    type: autonomic
+    source: memory-scripts/memory-dream.sh
+    target: mem.py metabolism-plan + dedup-cleanup
+    purpose: periodic dedup + decay + promote
+    invariants:
+      - Dream cycle: scan recent → dedup candidates → decay score → promote
+      - Dedup decisions queued for Arthur review (not auto-applied)
+
+  - id: pending-fallback-flush
+    type: motor + recovery
+    source: "`.memory/pending/*.json`"
+    target: "`mem.py cmd_flush` → PG `store_memory` or `.memory/quarantine/`"
+    purpose: replay transient-DB fallback records without poison head-of-line blocking or silent evidence loss
+    invariants:
+      - Every source is locally prevalidated before DB submission; malformed JSON is an explicit invalid record, never a skip
+      - Valid replay preserves the original content, letting PG `content_hash` enforce idempotency on retry
+      - Invalid records move byte-for-byte to quarantine with a `.error.txt` receipt containing source path, SHA-256, error type, and error text
+      - Only inability to persist the payload+receipt pair stops the batch; a durable quarantine continues to later records
+      - A successful store whose pending-source unlink fails retains the source and reports replay cleanup pending; later records still run
+
+  - id: pretool-memory-first-hook
+    type: sensory (we receive)
+    source: .bh/hooks/pretool-memory-first.sh
+    target: mem.py search (auto-fired before tool calls)
+    purpose: IR-memory-discipline enforcement
+    invariants:
+      - find/verify/clarify/gather → search FIRST
+      - hit count surfaced as interoception
+
+  - id: skill-cache-bridge
+    type: sensory
+    source: memory-scripts/skill-cache-query.sh
+    target: mem.py filtered search
+    purpose: fast skill metadata lookup
+    invariants:
+      - Skill rows tagged for fast retrieval
+
+# === gates ===
+
+gates:
+
+  - id: pg-connection-required
+    when: any mem.py invocation
+    criteria:
+      - PG reachable
+    on_fail: stderr error + exit non-zero; wrapper bails
+
+  - id: content-string-literal-safe
+    when: mem.py store with --content
+    criteria:
+      - Content does not break PL/pgSQL parser (unescaped quotes / multiline)
+    on_fail: '"unterminated string literal" error; caller simplifies content'
+
+  - id: schema-version-matches-code
+    when: mem.py start
+    criteria:
+      - init.sql schema matches code expectations
+    on_fail: schema-drift error; needs migration
+
+  - id: pending-quarantine-durable
+    when: one pending record fails local validation or DB store
+    criteria:
+      - quarantine payload and paired `.error.txt` receipt both persist, or the payload rollback to pending succeeds
+    on_fail: raise `PendingQuarantineDurabilityError`; stop before replaying any later pending record
+
+# === close-gates ===
+
+close_gates:
+
+  - id: id-returned-after-store
+    when: store succeeds
+    check: stdout has id=NNNNN scope=X db=Y format
+    on_partial: re-call status; verify PG state
+
+# === runtime surfaces ===
+
+runtime_surfaces:
+
+  - id: pg-database
+    address: PG host on default port / Work-memory database
+    purpose: canonical memory storage
+    owners: [mem.py writes; bh-memory.sh wrapper proxies]
+
+  - id: schema-init-sql
+    address: Project/skills/skills/skill-system-memory/init.sql
+    purpose: schema definition for fresh installs / audit
+    owners: [Finch maintains]
+
+  - id: hooks-dir
+    address: Project/skills/skills/skill-system-memory/hooks/
+    purpose: SessionStart bootstrap
+    owners: [Finch maintains; all agents consume]
+
+  - id: deprecated-mcp
+    address: Project/skills/skills/skill-system-memory/mcp/
+    purpose: legacy MCP server (DEPRECATED 2026-05-07)
+    owners: [do not extend]
+
+# === known bugs / friction ===
+
+known_bugs:
+
+  - id: pending-flush-poison-silent-skip
+    detected: 2026-07-23 (Aster Q1=B repair, memory:56110)
+    root_cause: malformed JSON was omitted by `_pending_records`; DB-only validation and stdout-only quarantine left no durable per-item forensic receipt
+    fix_status: fixed — prevalidation + paired SHA-256 receipt + durability rollback regression-covered by `test_flush_poison_quarantine.py`
+
+  - id: content-string-literal-error-frequent
+    detected: 2026-05-25 / 2026-05-26 (multiple sessions)
+    root_cause: bash heredoc / multi-line content with quotes triggers PL/pgSQL syntax error in mem.py store
+    fix_status: workaround only (ASCII single-line content); backend escape hardening = follow-up
+
+  - id: mcp-server-deprecated-but-files-remain
+    detected: 2026-05-07 (Arthur directive bundle)
+    fix_status: SK system deprecated overall; full removal pending migration window
