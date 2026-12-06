@@ -87,8 +87,9 @@ def new_revision(parent, changed, removed, label):
         shutil.rmtree(tmp)
     else:
         os.rename(tmp, final)
-    push_peers(addr)
+    pushed = push_peers(addr)
     point(parent, addr, req)
+    push_pointers(addr, [h for h, rc in pushed.items() if rc == 0])
     return addr
 
 
@@ -115,6 +116,34 @@ def push_peers(addr):
         last = H / ".selected-cache" / "mirror-last"; last.mkdir(parents=True, exist_ok=True)
         with open(last / "push-log.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"at": now().isoformat(timespec="seconds"), "revision": addr[:12], "push": out}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    return out
+
+
+# PO-Finch r1718（12-07 05:15）：node-a 的 Harness 在 Windows 磁碟，Syncthing 掃 2.6 萬檔要很久，指標常晚到約 1 小時。
+# 新版資料夾推到某節點成功後，把指標（current.json、ACTIVE.json、PROMPT/MANIFEST.yaml、current 捷徑）也直接推過去。
+def push_pointers(addr, hosts):
+    import subprocess
+    out = {}
+    for h in hosts:
+        w = PEER_ROOTS.get(h)
+        if not w:
+            continue
+        hd = f"{w}/Obsidian/BH/Harness"
+        files = [p for p in ("current.json", "ACTIVE.json", "PROMPT/MANIFEST.yaml") if (H / p).exists()]
+        try:
+            r = subprocess.run(f"tar cf - -C '{H}' {' '.join(files)} | timeout 35 ssh -o BatchMode=yes -o ConnectTimeout=8 {h} "
+                               f"'test -f {hd}/revisions/{addr}/REVISION.json && tar xf - -C {hd} && "
+                               f"if [ -L {hd}/current ]; then ln -sfn revisions/{addr} {hd}/current; fi'",
+                               shell=True, capture_output=True, text=True, timeout=45)
+            out[h] = r.returncode
+        except Exception as exc:
+            out[h] = type(exc).__name__
+    try:
+        last = H / ".selected-cache" / "mirror-last"; last.mkdir(parents=True, exist_ok=True)
+        with open(last / "push-log.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": now().isoformat(timespec="seconds"), "revision": addr[:12], "pointers": out}, ensure_ascii=False) + "\n")
     except Exception:
         pass
     return out
