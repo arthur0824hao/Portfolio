@@ -1,0 +1,101 @@
+module: bh-cns-plugin
+type: wire-book
+schema_version: 1
+owner: finch
+last_audited: '2026-05-25'
+tier: 1
+
+wires:
+
+  - id: session-start-to-bootstrap
+    type: motor
+    source: Codex/OpenCode/CC SessionStart hook
+    target: BH-CNS plugin bootstrap
+    purpose: load IR + CS + terminology + role bundles at session start
+    invariants:
+      - load order: IRON_RULES → CLAUDE.md → persona → memory (per CLAUDE.md load-order spec)
+
+  - id: knowledge-to-agent
+    type: sensory
+    source: registry/knowledge/*.yaml
+    target: agent context injection
+    purpose: provide IR / CS / terminology to agent
+    invariants:
+      - YAML must be valid (pre-commit lint)
+      - changes auto-projected to `.bh/policies/IRON_RULES.md` markdown
+
+  - id: cron-daemon-to-state
+    type: autonomic
+    source: bh-cns daemon module
+    target: registry/cron/state.yaml + discovered.yaml
+    purpose: register BH.cron.* entries (NOT system crontab)
+    invariants:
+      - per IR-no-syslog: NO new system crontab entries
+      - state.yaml = declarative; discovered.yaml = runtime reconcile
+
+  - id: immune-tests-to-bh-immune
+    type: immune
+    source: BH-CNS plugin tests
+    target: bh-immune.sh module discovery
+    purpose: plugin-sourced immune test definitions
+    invariants:
+      - each test must return JSON with ok/pass/fail/total
+      - failure emits antigen to .bh/sentinel-state/antigen/
+
+  - id: discord-adapter-to-external
+    type: pathway
+    source: BH-CNS discord-adapter module
+    target: Discord channel (Arthur)
+    purpose: bi-directional Arthur ↔ agent messaging
+    invariants:
+      - condition-gated (per IR-wren-cc-self-mod-hook-discipline — no unconditional auto-fire)
+      - rate-limited to avoid Discord spam
+
+sensors:
+  - id: plugin-loaded
+    type: prerequisite
+    detect: Project/skills/skills/skill-system-bh-cns/SKILL.md exists + readable
+    interval: bh-immune.sh skill registry-exists
+    on_fail: critical — agent cannot bootstrap IR/CS
+
+  - id: knowledge-yaml-valid
+    type: prerequisite
+    detect: yaml.safe_load passes for all registry/knowledge/*.yaml
+    interval: pre-commit + manual on edit
+    on_fail: P0 — knowledge broken affects every SessionStart
+
+  - id: cron-coverage
+    type: immune
+    detect: state.yaml ↔ discovered.yaml diff is empty
+    interval: bh-immune.sh cron (existing module)
+    on_fail: emit warning + propose reconcile
+
+close_gates:
+  - id: plugin-files-exist
+    check: SKILL.md + behavior.yaml + meta.yaml + spec.yaml + bin/bh-cns
+    blocker: yes
+  - id: knowledge-loadable
+    check: all yaml in registry/knowledge/ parse
+    blocker: yes
+  - id: cron-registry-consistent
+    check: state.yaml ↔ discovered.yaml diff allowed-drift acceptable
+    blocker: medium
+
+nerve_registry_entries:
+  - note: BH-CNS plugin files are NOT in nerve-registry directly (they're a plugin not nerves). The nerves that DEPEND on plugin (bh-memory.sh, bh-cns-keepalive.sh, bh-cns-send-to-cortex.sh) are registered tier-1/2.
+
+skills:
+  - name: bh-cns (existing)
+    path: Project/skills/skills/skill-system-bh-cns/SKILL.md
+    note: pre-existing canonical skill doc; covers plugin invocation patterns. Matches Tier-1 dedicated-skill requirement per Finch-80 Q4.
+
+depends_on:
+  - external: Codex / OpenCode / Claude Code plugin loader
+  - internal: PG (memory backend via Work-memory DB)
+  - internal: Discord (adapter; gated)
+
+incidents:
+  - ts: 2026-05-07
+    summary: MCP deprecation directive — all BH-CNS access must be plugin-direct (no mcp__bh-cns__* calls)
+    fix: agents updated to use `/skill bh-cns:*` instead
+    memory: 15912 / 15914

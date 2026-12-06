@@ -86,6 +86,10 @@ BH 本體在私人庫，裡面有主機設定和憑證，所以不公開。這�
 | 送出喚起訊號後，怎麼判斷有沒有人接到？ | [WAG](./wag/README.md) |
 | 各個代理學到的教訓、決定和使用者原話存在哪裡，下一手怎麼查到？ | [bh-mem（共用記憶）](./bh-mem/README.md) |
 | 系統有哪些工具，如何查它們彼此的關係？ | [Nerve](./nerve/README.md) |
+| 排程、開機復原和健康檢查由誰執行？ | [core（基礎腳本）](./core/README.md) |
+| 代理每一步前後被檢查什麼？ | [hooks（檢查點）](./hooks/README.md) |
+| 有哪些排程與元件，怎麼知道它們還正常？ | [bh-cns（登記表）](./bh-cns/README.md) |
+| 人在主機外怎麼打開 Workbench？ | [web-gateway（外部入口）](./web-gateway/README.md) |
 | 工具請求從哪裡進入執行環境？ | [bh-engine](./bh-engine/README.md) |
 | 人從哪裡看工作進度、回覆待決事項？ | [Workbench](./workbench/README.md) |
 | 怎麼看出有哪些證據還沒補齊？ | [Panel](./panel/README.md) |

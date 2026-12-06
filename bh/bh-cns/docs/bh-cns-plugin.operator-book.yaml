@@ -1,0 +1,75 @@
+module: bh-cns-plugin
+type: operator-book
+schema_version: 1
+owner: finch
+last_audited: '2026-05-25'
+tier: 1
+purpose: |
+  BH-CNS (Central Nervous System) plugin module. Provides knowledge registry
+  (IR + CS) + cron-coverage validation + module-level immune tests + behavior
+  schemas + cron registration + consciousness routing + discord adapter +
+  neural pathway primitives. Loaded by Codex/OpenCode/Claude Code at SessionStart.
+
+cli:
+  invoke_skill:
+    command: "/skill bh-cns:<subskill>"
+    when: agent needs BH-CNS operation (memory / cron / immune / etc.)
+    note: subskill list per SKILL.md
+
+  check_loaded:
+    command: "ls Project/skills/skills/skill-system-bh-cns/"
+    expected: README/SKILL.md/SKILL.behavior.yaml/SKILL.meta.yaml/SKILL.spec.yaml + bin/docs/modules/registry/tests dirs
+
+  list_knowledge:
+    command: "ls Project/skills/skills/skill-system-bh-cns/registry/knowledge/"
+    expected: iron_rules.yaml / common_sense.yaml / terminology.yaml / role_bundles.yaml etc.
+
+  list_cron:
+    command: "ls Project/skills/skills/skill-system-bh-cns/registry/cron/"
+    expected: state.yaml + discovered.yaml (BH.cron.* registry)
+
+  run_immune:
+    command: "bh bash .bh/scripts/bh-immune.sh"
+    note: full sweep includes nerve/icd/gpd/workbench/etc. tests sourced from this plugin
+    expected: ALL PASS
+
+failure_modes:
+  - id: F1-plugin-not-loaded
+    trigger: agent SessionStart but BH-CNS plugin missing from manifest
+    detect: "/skill bh-cns:* unavailable"
+    fix: verify ~/.codex/plugins/ OR equivalent contains bh-cns plugin manifest
+
+  - id: F2-knowledge-yaml-broken
+    trigger: iron_rules.yaml or common_sense.yaml has yaml syntax error
+    detect: agent SessionStart fails OR knowledge query returns parse error
+    fix: "python3 -c 'import yaml; yaml.safe_load(open(\"<path>.yaml\"))'"
+    rollback: git restore <yaml>
+
+  - id: F3-cron-registry-drift
+    trigger: discovered.yaml differs from active crons
+    detect: bh-immune.sh cron coverage test FAIL
+    fix: "bh bash .bh/scripts/validation/bh-cron-coverage.py --reconcile"
+
+  - id: F4-routing-stale
+    trigger: consciousness routing config references retired agent (e.g. Corvus)
+    detect: agent dispatch to retired target succeeds but no receipt
+    fix: update modules/consciousness routing per CLAUDE.md tier definitions
+
+invariants:
+  - BH-CNS plugin is **source of truth for IR / CS / terminology** post-M4 migration
+  - All BH cron entries go through `registry/cron/state.yaml` — NOT system crontab
+  - Memory-first IR (IR-memory-discipline) enforced via pretool-memory-first hook
+  - Plugin must support Codex + OpenCode + Claude Code (cross-agent compatibility)
+  - YAML schemas must pass `python3 -c 'yaml.safe_load(...)'` before commit
+
+runbook:
+  daily_check:
+    - bh bash .bh/scripts/bh-immune.sh (full sweep, plugin-sourced tests included)
+    - bh-memory.sh status
+  on_knowledge_edit:
+    - validate yaml syntax pre-commit
+    - if iron_rules.yaml: sync `.bh/policies/IRON_RULES.md` markdown projection
+    - if terminology.yaml: agent terminology auto-validates next SessionStart
+  on_cron_change:
+    - update registry/cron/state.yaml (never raw system crontab)
+    - bh-immune.sh cron registry-coverage check

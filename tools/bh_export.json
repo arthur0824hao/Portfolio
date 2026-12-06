@@ -20,7 +20,11 @@
    "board-cards",
    "thread",
    "work-items",
-   "bh-mem"
+   "bh-mem",
+   "core",
+   "hooks",
+   "bh-cns",
+   "web-gateway"
   ]
  },
  "subsystems": {
@@ -304,14 +308,91 @@
    ],
    "docs": [
     ".bh/docs/portfolio/bh-mem/ARCHITECTURE.md",
-    ".bh/scripts/memory/memory-scripts.structure-book.md",
-    ".bh/scripts/memory/memory-scripts.wire-book.yaml",
-    ".bh/scripts/memory/memory-scripts.operator-book.yaml",
-    ".bh/scripts/memory/memory-scripts.metabolism.yaml",
-    "Project/BH-skills/skills/system/skill-system-memory/memory-backend.structure-book.md",
-    "Project/BH-skills/skills/system/skill-system-memory/memory-backend.wire-book.yaml",
-    "Project/BH-skills/skills/system/skill-system-memory/memory-backend.operator-book.yaml",
     "Project/BH-skills/skills/system/skill-system-memory/schema-diagram.md"
+   ]
+  },
+  "core": {
+   "src": [
+    ".bh/scripts/core/bh-action.py",
+    ".bh/scripts/core/bh-capabilities.py",
+    ".bh/scripts/core/bh-cns-cron-dispatcher.py",
+    ".bh/scripts/core/bh-cns-keepalive.sh",
+    ".bh/scripts/core/bh-health-aggregate.py",
+    ".bh/scripts/core/boot-recover.sh",
+    ".bh/scripts/core/bh-pg-lifecycle.sh",
+    ".bh/scripts/core/bh-pg-backup.sh",
+    ".bh/scripts/core/bh-log-retention.sh",
+    ".bh/scripts/core/bh-agent-registry.py",
+    ".bh/scripts/core/bh_paths.py",
+    ".bh/scripts/core/bh-json.py",
+    ".bh/scripts/core/bh-audit-jsonl.py",
+    ".bh/scripts/core/metab.py"
+   ],
+   "docs": [
+    ".bh/scripts/core/core-scripts.structure-book.md",
+    ".bh/scripts/core/core-scripts.operator-book.yaml",
+    ".bh/scripts/core/core-scripts.wire-book.yaml",
+    ".bh/scripts/core/core-scripts.metabolism.yaml",
+    ".bh/docs/portfolio/core/ARCHITECTURE.md"
+   ]
+  },
+  "hooks": {
+   "src": [
+    ".bh/hooks/husk-stop-hook.sh",
+    ".bh/hooks/husk-enforce-core.sh",
+    ".bh/hooks/endstate-guard.sh",
+    ".bh/hooks/pretool-bash-group-dispatch.sh",
+    ".bh/hooks/pretool-bash-group-dispatch-core.py",
+    ".bh/hooks/pretool-memory-first.sh",
+    ".bh/hooks/pretool-three-book-preedit.py",
+    ".bh/hooks/pretool-clobber-family-guard.sh",
+    ".bh/hooks/bh-rm-approval-hook.sh",
+    ".bh/hooks/compaction-state.py",
+    ".bh/hooks/injection-surface-stop-hook.sh",
+    ".bh/hooks/canon-store-miss-ledger.sh",
+    ".bh/hooks/defer-excuse-advisory.sh",
+    ".bh/hooks/posttool-unified-log.sh"
+   ],
+   "docs": [
+    ".bh/hooks/hooks.structure-book.md",
+    ".bh/hooks/hooks.operator-book.yaml",
+    ".bh/hooks/hooks.metabolism.yaml",
+    ".bh/docs/portfolio/hooks/ARCHITECTURE.md"
+   ]
+  },
+  "bh-cns": {
+   "src": [
+    "Project/skills/skills/system/skill-system-bh-cns/bin/bh-cns",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/component_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/cron_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/behavior_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/immune_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/knowledge_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/consciousness_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/neural_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/memory_component.py",
+    "Project/skills/skills/system/skill-system-bh-cns/modules/registry_support.py",
+    "Project/skills/skills/system/skill-system-bh-cns/tests/test_cli_smoke.py",
+    "Project/skills/skills/system/skill-system-bh-cns/tests/test_component_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/tests/test_cron_registry.py",
+    "Project/skills/skills/system/skill-system-bh-cns/tests/test_behavior_registry.py"
+   ],
+   "docs": [
+    "Project/skills/skills/system/skill-system-bh-cns/README.md",
+    "Project/skills/skills/system/skill-system-bh-cns/SKILL.md",
+    "Project/skills/skills/system/skill-system-bh-cns/docs/architecture.md",
+    "Project/skills/skills/system/skill-system-bh-cns/bh-cns-plugin.structure-book.md",
+    "Project/skills/skills/system/skill-system-bh-cns/bh-cns-plugin.operator-book.yaml",
+    "Project/skills/skills/system/skill-system-bh-cns/bh-cns-plugin.wire-book.yaml",
+    ".bh/docs/portfolio/bh-cns/ARCHITECTURE.md"
+   ]
+  },
+  "web-gateway": {
+   "src": [
+    ".bh/modules/web-gateway/gateway-keepalive.sh"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/web-gateway/ARCHITECTURE.md"
    ]
   }
  }

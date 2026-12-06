@@ -1,0 +1,94 @@
+# hooks.metabolism.yaml — hooks body 代謝書（三件式神經書的第四本）
+# ============================================================================
+# body = .bh/hooks/（BH 的 Claude Code hook 系統：SessionStart / Stop(husk) / PreToolUse / PostToolUse…約 38 支）。
+# owner = Finch。
+#
+# ★★hook 的「orphan」語意【不同】於一般 scripts body：hook 不是被別的 script import/呼叫，而是由
+#   【settings 註冊】或【dispatcher hook 呼叫子 hook】而 fire。所以「referenced」= 出現在
+#   settings.template.json ∪ 別的 hook(dispatcher 呼叫) ∪ wire-book。若用一般 scripts 的 grep-in-scripts
+#   會大幅 over-count（2026-07-15 實測：錯的 detector 報 25/38「orphan」；registry-aware 準確版=7）。
+#   ★而且 main-tree 沒有 .bh/registry/hooks/hook-registry.yaml(只在 worktree/archive) → 別把它當存在的機制查。
+#
+# ★ban_needs_steward_terminal：digestion 只 auto 或 plant-wpt。所有 detector Finch land 前實跑驗證。
+# ============================================================================
+
+body: hooks
+owner: finch
+version: 1
+last_reviewed: 2026-07-15
+
+metabolites:
+
+  - id: done-waste
+    enabled: false
+    reason: "hook 不產 WPT/ticket 終態物件；done-waste 屬 BH body 代謝書。"
+
+  - id: stale-state
+    enabled: false
+    reason: "hook 無自有 state 目錄（實測）；其輸出/state 落 .bh/sentinel-log 與 sentinel-state，屬那些表面的代謝。"
+
+  # ③ drift — 三書提到的 hook 檔是否還存在
+  - id: drift
+    what: "hooks 三書提到 .bh/hooks/ 的檔名，該檔已不存在 = book↔code 漂移。"
+    detector: "for f in $(grep -ohE '\\.bh/hooks/[A-Za-z0-9_.-]+\\.(sh|py)' .bh/hooks/hooks.*book* 2>/dev/null | sort -u); do [ -e \"$f\" ] || echo \"$f\"; done | wc -l"
+    threshold: 3
+    digestion: plant-wpt
+    completion_check: "for f in $(grep -ohE '\\.bh/hooks/[A-Za-z0-9_.-]+\\.(sh|py)' .bh/hooks/hooks.*book* 2>/dev/null | sort -u); do [ -e \"$f\" ] || echo \"$f\"; done | wc -l"
+    expected: "<= 3（2 land 時；三書記錄演變史容許少量已刪 hook）"
+    severity: P2
+
+  # ④ duplication — 超大 hook 需拆分
+  - id: duplication
+    what: "hook 超過 1500 行 = 該向下拆分（dispatcher hook 也不該這麼大）。"
+    detector: "find .bh/hooks -maxdepth 1 -name '*.sh' -o -name '*.py' | xargs wc -l 2>/dev/null | awk '$1>1500 && $2!=\"total\"' | wc -l"
+    threshold: 0
+    digestion: plant-wpt
+    completion_check: "find .bh/hooks -maxdepth 1 -name '*.sh' -o -name '*.py' | xargs wc -l 2>/dev/null | awk '$1>1500 && $2!=\"total\"' | wc -l"
+    expected: "0"
+    severity: P2
+
+  # ⑤ orphans — ★registry-aware（非 grep-in-scripts）：hook 由 settings 註冊 / dispatcher 呼叫而 fire。
+  #   referenced = basename 出現在 settings.template.json ∪ 別的 hook ∪ wire-book。都無 = 疑似死 hook 候選。
+  #   ★★threshold 放寬且【交人判】：其中有些可能在 live ~/.claude/settings.json 註冊卻沒進 committed
+  #     template（template↔live drift，非真死）。detector 只 surface 候選,不 assert dead（third-box）。
+  - id: orphans
+    what: "hook 的 basename 在 settings.template.json / 別的 hook / wire-book 全找不到 = 疑似死 hook 候選（或 template↔live drift）。"
+    detector: "c=0; for f in .bh/hooks/*.sh .bh/hooks/*.py; do [ -f \"$f\" ]||continue; b=$(basename \"$f\"); grep -qF \"$b\" .bh/config/claude-settings.template.json 2>/dev/null && continue; grep -qF \"$b\" .bh/hooks/hooks.wire-book.yaml 2>/dev/null && continue; o=$(grep -rlF \"$b\" .bh/hooks --include='*.sh' --include='*.py' 2>/dev/null | grep -v \"/$b\\$\"); [ -n \"$o\" ] && continue; c=$((c+1)); done; echo $c"
+    threshold: 10
+    digestion: plant-wpt
+    completion_check: "same as detector"
+    expected: "<= 10（7 land 時；★交人判『真死 hook』vs『live-template drift』，不 auto 刪）"
+    severity: P2
+
+  # ⑥ landing-debt — hook 內 TODO/FIXME/XXX
+  - id: landing-debt
+    what: "hook 內未落地的 TODO/FIXME/XXX 累積。"
+    detector: "grep -rEc 'TODO|FIXME|XXX' .bh/hooks/*.sh .bh/hooks/*.py 2>/dev/null | awk -F: '{s+=$2} END{print s+0}'"
+    threshold: 15
+    digestion: plant-wpt
+    completion_check: "grep -rEc 'TODO|FIXME|XXX' .bh/hooks/*.sh .bh/hooks/*.py 2>/dev/null | awk -F: '{s+=$2} END{print s+0}'"
+    expected: "<= 15"
+    severity: P2
+
+  # ⑦ growth — hooks 目錄體積
+  - id: growth
+    what: "hooks 目錄體積趨勢（純腳本，應極小）。"
+    detector: "du -sm .bh/hooks 2>/dev/null | cut -f1"
+    threshold: 20
+    digestion: plant-wpt
+    completion_check: "du -sm .bh/hooks 2>/dev/null | cut -f1"
+    expected: "< 20（1M land 時）"
+    severity: P2
+
+# ── hooks 特有代謝項 ─────────────────────────────────────────────────────
+body_specific:
+  # ★dangling registration：settings.template.json 註冊了一個【不存在】的 hook 檔 → 那個 hook 靜默不 fire。
+  #   這比 orphan 更嚴重：orphan 是「檔在但沒人叫」，dangling 是「有人叫但檔沒了」= 一個以為裝了的 guard 其實沒裝。
+  - id: dangling-hook-registration
+    what: "settings.template.json 註冊的 .bh/hooks/X 檔案不存在 → 該 hook 靜默不 fire（以為裝了的 guard 其實沒裝）。"
+    detector: "c=0; for h in $(grep -oE '\\.bh/hooks/[A-Za-z0-9_.-]+\\.(sh|py)' .bh/config/claude-settings.template.json 2>/dev/null | sort -u); do [ -e \"$h\" ] || c=$((c+1)); done; echo $c"
+    threshold: 0
+    digestion: plant-wpt
+    completion_check: "c=0; for h in $(grep -oE '\\.bh/hooks/[A-Za-z0-9_.-]+\\.(sh|py)' .bh/config/claude-settings.template.json 2>/dev/null | sort -u); do [ -e \"$h\" ] || c=$((c+1)); done; echo $c"
+    expected: "0（0 land 時；★>0 = 有 guard 註冊了卻沒檔,靜默失效,P1 級）"
+    severity: P1

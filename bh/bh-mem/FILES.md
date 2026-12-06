@@ -21,13 +21,7 @@
 | src | [memory-tier-inject.py](./src/memory-tier-inject.py) | 130 | memory-tier-inject — emit role_bundle (L1) + CS always-set (curated full + index) for a role. |
 | src | [memory-timescale.py](./src/memory-timescale.py) | 185 | Read-only capsule/notes/transcript projection over Work-memory.""" |
 | src | [mem_work.py](./src/mem_work.py) | 27 | SCRIPT_DIR = Path(__file__).resolve().parent |
-| docs | [memory-scripts.structure-book.md](./docs/memory-scripts.structure-book.md) | 137 | memory-scripts — Structure Book |
-| docs | [memory-scripts.wire-book.yaml](./docs/memory-scripts.wire-book.yaml) | 344 | module: memory-scripts |
-| docs | [memory-scripts.operator-book.yaml](./docs/memory-scripts.operator-book.yaml) | 122 | module: memory-scripts |
-| docs | [memory-scripts.metabolism.yaml](./docs/memory-scripts.metabolism.yaml) | 85 | memory-scripts.metabolism.yaml — memory-scripts body 代謝書（三件式神經書的第四本） |
-| docs | [memory-backend.structure-book.md](./docs/memory-backend.structure-book.md) | 131 | memory-backend — Structure Book |
-| docs | [memory-backend.wire-book.yaml](./docs/memory-backend.wire-book.yaml) | 156 | module: memory-backend |
-| docs | [memory-backend.operator-book.yaml](./docs/memory-backend.operator-book.yaml) | 150 | module: memory-backend |
+| docs | [ARCHITECTURE.md](./docs/ARCHITECTURE.md) | 91 | bh-mem 架構 |
 | docs | [schema-diagram.md](./docs/schema-diagram.md) | 495 | Memory System Schema |
 
 這次沒有公開 4 個檔（只列檔名與原因，不列內容）：

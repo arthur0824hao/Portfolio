@@ -1,0 +1,455 @@
+module: core-scripts
+type: operator-book
+schema_version: 1
+owner: merlin
+last_audited: '2026-05-25'
+tier: 1
+purpose: |
+  Foundational BH nerves — load-bearing scripts that other modules depend on.
+  Includes bootstrap, keepalive, send-to-cortex, memory wrapper, git wrapper,
+  health aggregate, storm detection, log retention, PG backup, self-compact,
+  task spec, web-fetch, and Python path helpers.
+
+cli:
+  panel_read_frontier:
+    command: "python3 -B .bh/scripts/po/panel.py {head,tail,peek} --seat <current-seat>"
+    expected: "Head retains verified root SHA/MID; historical read files are opaque lstat exclusions only. Tail tracks fresh root/read identities across moves and deduplicates identical sources."
+    disposition: "New read arrivals require ledger source_sha256 plus done/delegated:<seat>/blocked:<who>. Filename disposition remains valid only for the same identity verified at head; moving to read is not DONE."
+    failure_meaning: "Unknown/changed invalid sources rc3 before loop/release, undisposed fresh read rc1. Filename-only heads require explicit migrate-head --seat <ID> --expected-head-sha256 <original-head-SHA>; never reset the cutoff just to release. Existing3-item/Arthur threshold and max3 loops remain."
+    migration: "Same boot/local filesystem only; retain original head bytes, epoch, manual/PRE and loop under locked SHA CAS. Historical read exclusions require local inode mtime AND ctime strictly before the old head; PRE names always native-verify. Consumed PRE History also needs exact-SHA disposition. Clock discontinuity/foreign filesystem is not a supported migration authority."
+    verification: "20 consumer regressions PASS; installed private migration CLI preserves cutoff/manual/preimage and fresh-read obligation. Actual Finch migration rc3 correctly preserves cf950752 head: original Teal9897 packet lacks member SHA. Evidence R1306-PANEL-MIGRATION-NATIVE-SMOKE.json under .bh/TEMP/Raven/ACP-R1294-20261119T100833. No old904 reopening, live custody or release claim."
+  injection_surface_watch:
+    command: "bh injection-surface-watch [--snapshot] [--check]"
+    when: "post-checkout／post-merge各呼叫一次；讀取觸發checkout的注入面，不重播Git動作。"
+    expected: "最近registered Work祖先優先ambient WORK_ROOT；無祖先才explicit env或script-relative root。snapshot位於該Work/.bh/sentinel-state/injection-surface.snapshot.json，linked checkout不借用main snapshot。"
+    failure_meaning: "optional hook任何watcher非0仍exit0；第一次／壞snapshot沿原明示語義重建，不冒無變動。候選測試與actual hook採用分帳。"
+    pat: ".bh/scripts/tests/git-hooks-host-root-ncs.py"
+  locate:
+    command: "bh locate <exact-filename> --json [--seconds-per-address 15] [--max-entries 300000]"
+    when: "R1029／Study-Heron r653；原記憶／L1／panel未找到實檔時，讀已配置地址簿，不取代內容搜尋。"
+    expected: "各命中有host／path／SHA256／address provenance；15個地址按序，Work depth4；擴展預算需明示且上限120s／200萬entries。"
+    failure_meaning: "rc3 PARTIAL含缺目錄、讀權、SSH、deadline或hash race；已驗命中仍可用，不把未覆蓋範圍當空。bh bare locate保留OS plocate。"
+    pat: ".bh/scripts/tests/test_locate.py；R1029真RAMO_C.zip兩路徑同SHA，datasets缺目錄另帳。"
+  husk_persona_lifecycle:
+    command: "bh .bh/scripts/persona-inject.sh {startup,resume,compact,reload,new,fork,tree}"
+    when: "既有Pi／OMP shared session adapter依成功lifecycle事件重組；before_agent_start只附同一generation cache，不每回查PG。"
+    expected: "同session／compaction只保一個managed system block；retained startup判resume，session_tree即使共享compaction祖先也刷新；失敗banner留在context，不沿用舊成功內容。"
+    failure_meaning: "Source與configured shared file可回退採用，不冒現有process已reload或自然compact成功；不restart、不切換goal，不把手動composer冒自然caller收據。"
+    pat: ".bh/husk/omp/bh-pi-session-inject/index.test.ts；從該目錄執行bun test ./index.test.ts，測試暫存在HOME/.cache。"
+  metab:
+    command: "bh metab {thread,plan,temp} {aggregate,modularize,distill,purge,reconcile} --seat <ID> --binding <JSON> --run <ID> [--review <JSON>] [--dry-run] [--candidate]"
+    when: "B020001原四步；thread/plan/temp共用現行metab.py，不取代Librarian metab-apply或R1018 purge-expired。"
+    expected: "aggregate明確group/完整semantic排名與Plan lineage；modularize exact byte coverage歸核准既有模組；distill核完整coverage/PG semantic SHA再核evo APPLIED、同signal accepted/duplicate且零rejected；purge僅stage到_to_delete，SHA帳保留。"
+    failure_meaning: "現行契約用 rules.mode=selected-marking-spec：exact selected MARKING-SPEC＋GLOBAL path/SHA，從唯一目標段讀 retention；registered owner、實際 host/uid、地址簿 canonical own thread/plan/temp roots及自有模組輸出缺一即拒絕。舊 machine-table binding 仍按其原契約；candidate只限HOME-cache。INTENT/UNKNOWN只reconcile，不以binding冒current actor Native採用，purge不執行永久DELETE。"
+    pat: ".bh/scripts/tests/test_metab.py；B020-EVO-CURRENT-DELTA/evidence/PARENT-SMOKE.py"
+  evo:
+    command: "bh evo intake --root <Work> --source <fresh-primary-signals> --kind {rml,forage,distill,processed} [--dry-run]; bh evo reconcile --root <Work> --metrics <next-circuit-primary> [--dry-run]"
+    when: "B022001 S1；只交同一backend，不重播已交Librarian的68 accepted／62 backlog／68 duplicates。"
+    expected: "source locator/SHA/record identity先於duplicate承認；fresh source SHA產生新SID、僅explicit cause合併。caller owner/layer/phenomenon/proposal不等primary則UNKNOWN並保原signal；impact field_sources取真measurement source。缺指標UNKNOWN，不降RETRY；既有gate不擴權。"
+    failure_meaning: "INTENT缺RESULT只讀UNKNOWN、不重播；source變更拒絕不冒duplicate。live queue原件、actor採用、Librarian驗收與CIRCUIT S2各自另帳；不以library採入冒live CLI/queue Native。"
+    pat: ".bh/scripts/tests/test_evo_intake.py；B020-EVO-CURRENT-DELTA/evidence/PARENT-CONSUMERS.py"
+  claude:
+    command: "bh claude [Claude Code arguments...]"
+    when: "node-a 原生 Claude 工具入口；固定 seat ID 與當前 OMP husk各自沿既有綁定。"
+    expected: "既有 registry → bh-agent-runtime-entrypoint.sh → $HOME/.local/bin/claude；argv、stdio與exit status原樣交接，路徑固定為既有HOME-local binary。"
+    failure_meaning: "本機binary缺失或權限錯誤沿exec原始非0；OAuth由原credential owner處理，Source、Native採用與認證恢復各有獨立收據。"
+    pat: ".bh/scripts/tests/test_claude_launcher.py"
+  metab_apply:
+    command: "bh metab-apply --once [--request <exact-inbox.json> ...] [--dry-run] [--census-budget <seconds>]"
+    when: "Librarian沿selected POLICY/TEMP-DIRECTORY-AUTHORITY.json的root_by_node[實際host]/Librarian-Goose/metab/inbox提交v1 request；每10分鐘job與單次CLI共用executor。無BH/TEMP fallback；指定request只處理原件。"
+    expected: "合法葉以原manifest／claim／intent對帳：source-only且原generation一致續NOT_STARTED；destination-only核完整postimage後補完成收據，既成STAGED不再MOVE；雙在僅原child plan的完整disjoint partition可續。DrvFS整夾無效拒絕後逐子項intent/result可逆搬移，回退記實際新目錄postimage。唯一terminal-result錨接request custody，不覆舊PARTIAL。"
+    failure_meaning: "碰撞、雙無、變更file或無法觀察維持具名UNKNOWN。readonly census保原頁bytes與affected-child provenance續checkpoint，metadata不套MOVE owner／writable／generation gate，link只計opaque；真不可讀保UNKNOWN。census／terminal custody共用各request的writer lock，長census不鎖其他request的done；payload MOVE仍沿原control writer lock。R015學術分類只豁免exact TEMP/Forage-Goose/graph-b-token-evolution-r53及其可逆stage拼法的該component，後代credential／secret／token／env不豁免。noreplace不fallback；exclusive-rename不宣稱同UID隔離。永久DELETE另由每日purge負責。"
+    blocked_looms_census: "R1081獨立新request的census清單可列selected root_by_node[實際host]/<current Full-ID>/blocked-looms絕對根；沿既有metadata cursor計每個package，輸出host／owner／absolute path／package identity。僅census放寬，不改MOVE／custody scope；no-follow，錯誤原文為UNKNOWN且hot-scope拒絕不自動重試。舊TEMP／Thread request與checkpoint不加根、不重掃。"
+    claim_refusal: "另一manifest／run已持source claim時仍逐item回UNKNOWN_PREVIOUS_SOURCE_CLAIM_BINDING，只附原claim與run locator，不自動展開／hash該run所有payload；顯式reconcile與同binding原intent續點不變，dry-run零寫，不代queue owner撤回preview或重播MOVE。"
+    rollback: "bh metab-apply --rollback-intent <absolute-control-v2/run/intent-N.json> [--dry-run]"
+    pat: ".bh/scripts/tests/test_metab_apply_moves.py／test_metab_apply_census.py／test_metab_apply_recovery.py；queue與Vault payload scope分離，queue metadata不得當payload搬移。R1051真filesystem smoke驗terminal custody跨根重綁仍COMPLETE、原request／payload SHA不變、census frontier不變及exact-postimage回退；Native採用另看MOVE-RESULT與SOURCE-ADOPTION及公開CLI回讀。"
+  metab_purge_expired:
+    command: "bh .bh/scripts/core/metab.py purge-expired --work-root ~/Work --dry-run"
+    when: "R992／R1012／R1018七日永久清理及中斷唯讀對帳；短名registry採入另帳。"
+    expected: "讀selected identities的canonical ledger／summary、B020 STATE／LEDGER、既有_to_delete/METABOLISM.jsonl及本機temp_root(work)下current-ID direct History/*.jsonl與sibling sidecar。items[]／files[]繼承parent並由child覆蓋；origin／staged／content_dest及OB:BH/／.bh:僅在讀取邊界正規，不覆raw。實體hot sidecar的TEMP/<同ID>/ prefix按該carrier正規original／stage／content destination；其餘seat／Thread／absolute locator保原binding。hot migration只補內容去處，不補completed stage或年齡。exact stage滿七日、有內容去處、無rollback，且file SHA或dir items＋bytes及全entry mtime吻合，才以durable DELETE_INTENT後FD-relative no-follow unlink。明列SHA的目錄同時核SHA。"
+    failure_meaning: "UNKNOWN只對帳不重播；hot metadata逐row／item具名coverage，foreign locator不讀payload，不遞迴TEMP、不SSH；同一metadata context沿discovery至apply重新讀回，無local History時只向既有相關hot journal追加新delete事件。不自造same-UID fence、eligibility或PG schema准入；advisory locks不宣稱隔離。既有MOVE scope及daily排程不變；未索引／遠端範圍不冒全清。"
+    pat: ".bh/scripts/tests/test_metab_purge.py＋test_metab_apply_ledger.py；R1037母席52＋22真filesystem consumers通過，真Finch sidecar保原at與bytes後為NOT_SEVEN_DAYS；完整Main逐件dry-run另存。"
+    distillation_hold: "R131L75／r1210：stage bundle或任一nested DO-NOT-DELETE.md、INDEX.jsonl任一distill_to=PENDING_DISTILL拒刪；無法讀／不合法INDEX為UNKNOWN。preview、DELETE_INTENT前及unlink前重新核同一guard，保原七日、references、no-follow與UNKNOWN no-replay；標題INDEX本身不是distill。"
+  husk:
+    command: "bh husk {detect,read,discover} <canonical-ID> [--local-only]; bh husk current [--session-id <native-ID>]; bh husk backfill <ID> --actor <selected-local-Prime> --pane <pane> --session <endpoint> --pid <runtime-PID> --source <receipt> --expected-before <SHA256|ABSENT> [--dry-run]; bh husk rollback --actor <selected-local-Prime> --receipt <actual-receipt>"
+    when: "R992/R997固定席位與實際husk分離；launcher寫binding，既有process只一次backfill，不restart。"
+    expected: "selected Registry核ID；Herdr pane/session與kernel boot/PID/start/executable ancestry共同驗真，不使用name/tab label。可綁定的新OMP注入BH_SEAT_ID並嘗試recorder；Goose由同一composer讀selected L1-L3，不需Agent slot。"
+    failure_meaning: "ORG-67／R1022：identity、persona、binding或recorder觀測失敗只警告UNKNOWN，仍單次native exec；已有KNOWN不重綁。detect/read失敗維持UNKNOWN，不當idle；舊process補binding不宣稱env回灌。rollback仍按真receipt做bytes/mode CAS，不停止runtime。"
+    pat: ".bh/scripts/tests/test_husk_runtime_consumers.py；R992/native-smoke真kernel/rollback另驗，不冒fixture為Native。"
+    local_prime: "dry-run/live-backfill/exact rollback 要求唯一 selected non-metadata Prime value及agent_hosts實際本機assignment；opaque display key不解碼成host，已配置machine key仍須同group，矛盾／重複／foreign拒絕。R1294保舊foreign-cluster回歸後56 consumers PASS；實際Raven5154／Finch5155 canonical backfill及detect KNOWN，未restart／送鍵。"
+    node_source: "WORK_ROOT可指immutable code；binding state優先取explicit root／BH_DATA_WORK_ROOT，保symlink拒絕。舊source未註冊husk或script原mode644時，以bh bare <genuine-python> -B <original-Work-husk.py>同一原腳本放電，不chmod、不改disable。current與writer掃已選roster只讀existing bindings，命中後仍完整load驗真，避免每個缺席ID重驗整個Harness。"
+    recovery: "R1307原motor：Merlin13785／Woodpecker13786／Owl2118948／Corvus2118949均BOUND後detect rc0 KNOWN；Raven5544／Finch5539 timeout原effect自然完成，按原receipt對帳不重播。WAG canonical node-source仍可回舊runtime／composer unknown；binding修復不冒wake-ready或四席工作驗收，disable移除與Minun Raven live-controller transfer另有owner gate。"
+  omp_memory_scope:
+    command: "bh omp-memory-scope [--dry-run] [OMP arguments...]"
+    when: "R515 Herdr互動shell啟動／恢復OMP；正常審查後由zshrc載入core/herdr-omp-memory.zsh。"
+    expected: "HERDR_ENV=1且有pane ID才定義omp函式；原ELF不變，user scope3G/4G/1G。裸resume/continue原樣交原生；可解explicit resume達300MB／七天／>50compactions時，嘗試抽取Plan旁digest再fresh。原件留待本人蒸餾／引用遷移／READY，不自動宣稱可刪。"
+    failure_meaning: "ORG-67／R1022：resume metadata、Plan或digest輔助失敗只警告並保原argv，不猜peer Plan、不擋原生啟動；真binary／kernel scope與recursion保護保留，不回落unbounded。--dry-run不抽取；partial digest不覆寫。安裝、逐pane採用與自然loaded generation分帳，不操作goal。"
+    pat: ".bh/scripts/tests/test_wsl_memory_pressure.py"
+  omp_session_digest:
+    command: "bh omp-session-digest --session <exact-jsonl> --output <TEMP/seat/session-digest/id.md>"
+    when: "R522 Arthur22:30對話代謝；機器抽取與本人語意蒸餾／READY／處置分開。"
+    expected: "installed jq --stream；只保user／final／summary／failed-tool500字，不載入累積details／preserveData；source stat前後固定。"
+    failure_meaning: "EXTRACTED_NOT_READY；解析、預像改變或partial輸出拒絕，不代本人READY或授權刪除。"
+    pat: ".bh/scripts/tests/test_omp_session_digest.py"
+  omp_session_metabolism:
+    command: "bh omp-session-metabolism {migrate,prepare,dispose} ..."
+    when: "本人先將digest蒸餾PG/Plan lessons/work_queue，再處置自己的舊會話；不是代peer READY。"
+    expected: "dispose須本人SELF_READY、Plan/PG/reference讀回及exact授權；--herdr-session重核全部pane：target path/UUID不分agent拒絕，缺agent或OMP缺session亦拒絕。持久intent先於逐entry identity重核及unlink/rmdir。"
+    failure_meaning: "UNKNOWN／partial不重播；不rmtree、不resume、不kill、不改goal。"
+    pat: ".bh/scripts/tests/test_omp_session_metabolism.py"
+  wsl_memory_pressure:
+    command: "bh wsl-memory-pressure [--dry-run]"
+    when: "bh.cron.wsl-memory-pressure沿既有engine每60秒執行；不是第二個WAG daemon。"
+    expected: "實讀MemAvailable、SwapFree、memory PSI、單層/proc top10 RSS；15%／50%嚴格門檻，壓力episode雙PO各一次；每小時由temp_root(work)解析至Work/.bh/TEMP/Raven/mem-YYYYMMDD.jsonl。"
+    failure_meaning: "publisher前fsync spent intent；timeout／crash／無物理ZIP回條保持UNKNOWN不重播。成功sample明示ALERT_RECONCILIATION_PENDING且rc0，來源／讀數／state寫入失敗仍非0。"
+    pat: ".bh/scripts/tests/test_wsl_memory_pressure.py"
+    root_handoff: "R1020切換先持原production state lock並暫停未來dispatch，自然排空原run；直屬日誌先copy/SHA及last-delta，再切writer並恢復同一job。保完整日誌，不以單leaf搬遷代表整根；PG1000006309。"
+  wsl_disk_pressure:
+    command: "python3 -B .bh/scripts/core/wsl-disk-pressure.py [--dry-run]"
+    when: "bh.cron.wsl-disk-pressure 每60秒沿既有bh-engine執行；ext4可用<5%與Windows D:<10%各有獨立episode。"
+    expected: "statvfs實讀bytes及百分比；低於嚴格門檻時更新原disk WPT stage、Arthur COD know（WB serving來源）及雙PO原生Thread；不改VHDX上限、不重試原因未明的sparse。"
+    failure_meaning: "每個target先fsync spent intent；timeout／crash／無物理SHA回條保UNKNOWN且不重送。來源可讀但投遞未對帳回ALERT_RECONCILIATION_PENDING；來源不可讀仍非0。恢復時保留未明episode待對帳。"
+    state: "~/.local/state/bh/wsl-disk-pressure/current.json；D槽在windows-d/current.json；兩者不共用episode。"
+    acceptance: "ACP-Thread-20261116T020532Z：原episode雙PO實體ZIP CRC/SHA已對帳，Arthur COD know經公開WB登入及items200讀到；此收據不是收件者採用或Windows壓縮驗收。"
+    pat: ".bh/scripts/tests/test_wsl_disk_pressure.py"
+  user_unit_restart_pressure:
+    command: "python3 -B .bh/scripts/core/user-unit-restart-pressure.py [--dry-run]"
+    when: "bh.cron.user-unit-restart-pressure 每60秒沿既有bh-engine觀察全部已載入user services；不停止或reset任何unit。"
+    expected: "同boot且相鄰觀測不超180秒才累計NRestarts增量；只以觀測區間起點仍在滾動一小時內的下界嚴格>20通知owner與PO-Heron。首次觀測、換boot或長缺口不把歷史累計值冒作最近一小時。"
+    routing: "owner沿既有service-policy.yaml與selected CURRENT-SEATS解析；未登記者明示Raven修復保管、抄PO-Heron，不猜owner。"
+    failure_meaning: "來源部分缺漏回非0；每target先fsync spent intent，timeout／無物理ZIP讀回保UNKNOWN不重播。恢復、unit卸載或換boot保原episode供對帳。"
+    state: "~/.local/state/bh/user-unit-restart-pressure/current.json"
+    pat: ".bh/scripts/tests/test_user_unit_restart_pressure.py"
+
+  vault_shape_watch:
+    command: "bh vault-shape-watch --vault /mnt/d/Work/Obsidian/BH [--notify]"
+    when: "R1119–R1123：既有bh-engine每5分鐘沿bh.cron.vault-shape-watch執行，timeout280秒；不建第二排程器。"
+    expected: "先完成頂層白名單，再no-follow串流計數；上限150秒／500000項／深度128，排除.git內部、不排除違規子樹以偽造完整。COMPLETE才更新檔數基線；違規、增長或不完整各帶原始計數與coverage通知PO-Heron。"
+    failure_meaning: "PARTIAL的files=null且保前一完整baseline；spent intent先fsync，UNKNOWN不重播；partial去重不取不穩定prefix count，真增長再現以新episode區分。實體ZIP與SHA成功不冒收件者採用；不搬檔、不移別名、不改Obsidian外觀。"
+    pat: ".bh/scripts/tests/test_vault_shape_watch.py"
+    acceptance: "PG1000006724：10項消費者回歸PASS；真vault完整426443項／356177檔，physical PO-Heron Thread7587e7533a4d已核SHA；後續自然job與當代檔數另讀latest.json及engine run。"
+
+  safe_unlink_checkout:
+    command: "bh safe-unlink [--dry-run] --reason <reason> -- <exact-path>"
+    when: "在已核對的 .bh/worktrees/<checkout> 內處置自有生成物；其他 checkout 與 foreign WIP 不在授權範圍。"
+    expected: "繼承 main WORK_ROOT 時，git 核對的巢狀 cwd checkout 決定本地 trash／custody 邊界；不相關的 explicit fixture root 仍優先。foreign、dirty、metadata、live surface 與 cross-device guards 不放寬。"
+    failure_meaning: "不從 seat 名或目錄名推導權限；Main cwd 仍拒絕其他 worktree。Source smoke／正常提交與 Main native 採用分帳。"
+    pat: ".bh/scripts/tests/bh-trash-ncs.py"
+
+  git_wpt_cleanup:
+    command: "bh bh-git wpt-cleanup [-h|--help]"
+    when: "明示無operand才執行既有全WPT cleanup；--help/-h只顯示usage。"
+    expected: "id、--dry-run、unknown flag及trailing args在repo resolution／audit／iteration／prune前回2；help在repo不可用時亦回0，不寫audit。無operand仍只清merged＋clean，保dirty／unmerged與refs。"
+    failure_meaning: "不支援targeted或dry-run API；不可把給了id誤當定向清理。未在shared main重跑無operandcleanup驗收；真效果只於own home-cache fixture驗。"
+    pat: ".bh/scripts/tests/bh-git-cleanup-argv-ncs.py; --mutant須回1"
+  list:
+    command: "ls .bh/scripts/core/"
+    expected: ~21 files (per current count)
+
+  git_linked_binding:
+    command: "BH_GIT_REPO=<exact-registered-linked-worktree> bh bh-git rev-parse --show-toplevel --git-common-dir"
+    when: "既有 submodule 的 relative core.worktree 令 linked checkout 的普通 Git root resolution 失敗。"
+    expected: "只恢復 exact registered non-main checkout；independent common-dir／caller checks 後，以 command-scoped GIT_WORK_TREE 保持 guard 與 dispatch 同 target。"
+    failure_meaning: "copied gitfile／unregistered、跨 common-dir dual binding、implicit Main mismatch 仍拒絕；不改 shared config／refs，也不宣稱未包裝 Git、Main metadata 或 fleet 全健康。"
+
+  git_sparse:
+    command: "BH_GIT_REPO=<exact-linked-worktree> bh bh-git sparse-checkout init --no-cone; BH_GIT_REPO=<same-linked-worktree> bh bh-git sparse-checkout set <patterns...>"
+    when: "只在已註冊 non-main linked checkout 啟用或改動 sparsity；先核對 BH_GIT_REPO_SELECTED 的實際 checkout。"
+    expected: "guard 與 dispatch 使用 resolve_repo_binding 選出的同一 REPO；implicit Main及explicit Main不因cwd在linked而放行。explicit linked／Git -C（含同common-dir的雙binding與重複relative -C）仍可用。"
+    failure_meaning: "跨common-dir雙binding、unregistered target或Main sparse拒絕；list唯讀、disable保留recovery方向。Git2.34.1的set不支援--no-cone／--cone，mode由init選，set只給patterns。候選fixture驗證不證明Main／自然caller／fleet採用，也不授權清除foreign WIP。"
+
+  which_book:
+    command: "bh which-book {-h|--help|<file> [<file>...]}"
+    when: "修改行為 code 前查 body 與其 canonical 三書；help 為純 usage。"
+    expected: "-h／--help 回0，不讀 body-code-map.yaml、不載 PyYAML；無參數保留 rc2。實際分類仍依 WORK_ROOT 的宣告，body／bookless 回0，未宣告回1。"
+    failure_meaning: "help 不驗 registry 健康，也不證明分類通過；實際查詢的 UNCLASSIFIED 仍須補宣告，不能以 help 回0略過書 gate。"
+
+  log_redact:
+    command: "bh log-redact {--text <synthetic-text>|--self-test}"
+    when: "用合成字串核對 .bh/scripts/bh-log-redact.py 的 canonical redaction；真 credential 不放 command argv。"
+    expected: "高信度 token shapes（含長 HF access token）、敏感 key/value 與 credential-bearing URL 被遮蔽；一般 identifier 與 placeholder 保留。純 formatter 不寫 persisted sink。"
+    failure_meaning: "rc0 不等於所有秘密已清除；--self-test 只涵蓋明列的正負例。body-code-map.yaml 歸 core-scripts，不以 bookless 豁免；caller 的實際 sink wiring／既存原件 custody 與 token revocation 另驗，不由 formatter 授權。"
+
+  prompt_derived_fields:
+    command: "bh .bh/scripts/prompt-assembly/derived-fields.sh --self-test; bh .bh/immune-tests/prompt-assembly/test-suite.sh"
+    when: "核對 shared prompt projections；pa_inbox_flag／pa_inbox_line 為 generic Thread Inbox API，不代表退役 physical inbox。"
+    expected: "未讀提示導向本席 Thread 與 bh thread-inbox status；recipient 使用實際 Full-ID，不猜 lower-case physical path。workset 經既有 registry guard，依 owner/status/CSV 分區；self-test 只讀 hermetic fixture。"
+    failure_meaning: "顯示 prose／tag 不作 golden；書 gate 必須含 core 宣告與語義書變更。現行 self-test PASS 不證明 Sep2 19:00／19:07 原始 caller 成因；該兩份原 log 尚缺。手動 smoke 不冒稱自然 caller 或 fleet adoption。"
+
+  pg_boot_recovery:
+    command: "bh pg-boot-autostart-install {--status|--install|--rollback}; bh pg-lifecycle status"
+    when: "調和 Minun 既有 user-scope PG 開機單元；不得重建 DB、重啟主機或以重複 start 打斷 recovery。"
+    expected: "外層 TimeoutStartSec=30min 覆蓋預設 3*300s start + 2*20s retry + 600s recovery；輸出只追加到自有 Work/.bh/sentinel-log/pg-boot-autostart.log。調整內層等待前須同步核對外層預算。"
+    failure_meaning: "--install 只部署、reload、enable，不 start/stop；已載入設定與 PG UP 不等於下次 cold boot 已驗。保留單元前像，rollback 不停止健康 postmaster。"
+
+  pg_socket_recovery:
+    command: "BH_PGDATA=$HOME/.local/pgsql-goose18-data BH_PGPORT=5435 bh pg-lifecycle reconcile-socket --dry-run"
+    when: "Goose local canonical PG socket lock 在重開機後阻擋 start；host~/port/system_identifier 必須符合 pg-cold-sync.yaml。"
+    expected: "只保留前次 boot 的 own regular lock；無活 postmaster、Unix/TCP listener 才可 hard-link custody、fsync 後移除原 lock。dry-run 不寫；reconcile-socket --self-test 跑隔離 filesystem/kernel regression。"
+    failure_meaning: "ACTIVE_HOLDER 非 dry-run 回3；未知、fresh、symlink、collision 拒絕。非此 canonical target 回78 NOT_APPLICABLE，start 保留原 shared-host double-postmaster semantics。source/loaded user unit 不等下次 cold boot已驗；不重啟 live PG驗收。"
+
+  mobile_vault_watch:
+    command: "bh .bh/scripts/tailnet/mobile-vault-watch.py [--notify <seat>]"
+    when: "既有bh.cron.mobile-vault-watch每60s觀測configured Syncthing folders；vault只讀，不合併或刪衝突原件。"
+    expected: "files明示syncthing_local_index；native DB browse只作候選，drawing/conflict還核local ignored/deleted/invalid及精確實體路徑。不walk folder樹。不改drawing SHA receipts、physical-deletion checks或既有conflict NOTICE semantics；UTC每日每vault實際總數conflict_counts、新增identity counts及七日gate原子寫WORK/.bh/state/mobile-vault-conflicts.json。首個完整觀測只立baseline，新增數null；同日identity取聯集，刪除／重現不扣回。"
+    failure_meaning: "API／marker／permission／native folder error使rc1與conflicts_complete=false；舊drawing與已通知conflict保留，不造deleted或恢復後重複通知。missing day、不完整scan、vault set變更／無baseline保持pending；七個已結束UTC日每日全庫合計新增<=3才pass，當日暫定且新錯誤或超標即撤pass。保七個closed日＋當日，獨立flock／atomic replace；API unavailable不walk。Source資格／natural採用分帳，50s／60s／原breaker不改。"
+    r1306_timeout_cause: "2666 indexed candidates，School2418；實測24件School resolve1.342193s＋stat0.321148s，API file僅0.064805s，舊serial DrvFS實體檢查超出50s。"
+    r1306_fix: "同一folder最多8個read-only filesystem workers；保每件escape/local/stat/hash檢查及主執行緒順序收據，不skip未變index、不walk、不改排程／timeout／通知。"
+    r1306_proof: "6 existing behavioral tests PASS；原native CLI11.386s完成，非rc124；rc1如實列ob-bh HTTP500、conflicts_complete=false，該folder舊state保留，不能冒全健康。R1306-MOBILE-NATIVE-SMOKE.json。"
+
+  advisor_tunnel_ordering:
+    command: "systemctl --user cat bh-engine-advisor-tunnel-client.service"
+    when: "核對 node-a 既有 Advisor tunnel 的 source／installed parity；source 為 .bh/systemd/bh-engine-advisor-tunnel-client.service，不是跨主機 template。"
+    expected: "After/Requires=bh-engine-mcp.service；ExecStartPre 在最多120次、每次0.25秒的輪詢內等待既有127.0.0.1:18900 listener，未就緒則拒絕啟動tunnel。"
+    failure_meaning: "source 收錄不會 install、reload 或 restart。保留既有 runtime wrapper／securestore／profile，不建立新 identity。listener 就緒不等 MCP authenticated provider 驗收；冷開機與遠端 adoption 另計。"
+
+  optional_stage_startup:
+    command: "systemctl --user show default.target shinobi-stage-forward.service shinobi-stage-tunnel.service -p ActiveState -p SubState -p ExecStartPre; systemctl --user list-jobs --no-pager"
+    when: "核原Shinobi stage冷開機依賴：2026-11-15舊180秒API等待曾阻default.target；2026-11-20原Docker為socket activation，直接kubectl會在API未起時反覆退出。"
+    expected: "canonical Source .bh/config/systemd/user/shinobi-stage-forward.service 僅以一次 /usr/bin/docker info --format={{.ServerVersion}} 啟動既有socket依賴，再執行原kubectl。無180秒poll／TimeoutStartSec、新cluster、Docker enable/restart或健康檢查重啟迴圈；daemon-reload後由原Restart自然採用。"
+    failure_meaning: "2026-11-20 boot376844c1原ExecStartPre rc0、forward PID33663/NRestarts31保持，/join HTTP200；不等UI產品或冷開機全流程驗收。新unit未恢復舊180秒等待。原preimage及Native證據在.bh/TEMP/Raven/ACP-R1294-20261119T100833/r1314-original-obsidian-lifecycle/NEWBOOT2-SHINOBI-*；Docker/API仍失敗時保原錯誤，不盲重啟或新建cluster。"
+    r1294: "外部actor於02:25:10Z啟動原k3d containers；worker只讀到三原image ImagePullBackOff。父席找到Docker原tag exact SHA，先讀CRI cache缺席、持久化intent，沿bh bare k3d image import --cluster arthur --mode direct只載入原frontend/foundry/backend三像（rc0），無pull/build/retag/deployment edit/cluster或unit restart。四原pod自然Ready，原31080 /join HTTP200及Chromium真join頁已驗；forward原Restart自行恢復active/running PID174247。未改credential/exposure或壓error；Librarian registry owner待定不再冒runtime blocker。證據STAGE-EXACT-IMPORT-RESULT.json／STAGE-PODS-AFTER-EXACT-IMPORT.json／STAGE-ACTUAL-UI.json。"
+
+  nerve_index:
+    command: "WORK_ROOT=<target> bh nerve-index-regen"
+    when: "從 registry 再生指定 Work tree 的索引；未指定 target 時使用呼叫位置的 git root"
+    expected: "native launcher 以 BH_CALLER_WORK_ROOT 保存 caller 的 target；完整 command runtime 的 WORK_ROOT 不改變索引寫入位置。沒有 caller target 且 cwd 不在 git repo 時拒絕。"
+    failure_meaning: "rc 3 表示無 invocation root；rc 2 表示 target registry 不可讀。不得改寫其他 Work tree 的 index。"
+
+  selected_harness_cache_dependency:
+    command: "BH_HARNESS_ROOT=<HOME-local-mirror> python3 -B .bh/scripts/lib/canonical_identity.py <canonical-seat> --plain"
+    when: "selected current.json can arrive before its exact revision files; both identity and harness-inject call shared selected-cache admission before reading identity/injection."
+    expected: "Complete selected revision passes existing K5; missing/incomplete HOME-local mirror fetches only revisions/<selected revision> original bytes from canonical BH-Harness Git SSH or a same-origin BH_HARNESS_SOURCE_REPO object cache. Verified canonical stage and immutable before-bytes preimage precede dir-fd O_NOFOLLOW per-missing-file atomic hardlink publication; existing bytes are never overwritten. Readers fail closed until final complete manifest/aggregate verification admits the revision; pointer remains unchanged and origin/commit/file-hash receipt is retained under .selected-cache."
+    failure_meaning: "HARNESS_SELECTED_DEPENDENCY_UNAVAILABLE prints exact revision and missing members (manifest unavailable explicitly marks unknown full list); source/revision/manifest mismatch, conflicting existing bytes, unsafe paths or selector/concurrent partial drift refuse adoption. One verified-stage/hardlink path is used on all platforms; NFS4 renameat2 NOREPLACE/EXCHANGE errno22 does not authorize weakened guards. No old seats, latest selection, remote mutation or restart; source, parent tests and real native adoption remain separate."
+    regression: "python3 -B .bh/scripts/tests/test_canonical_identity.py"
+    native_acceptance_recipe: "BH_HARNESS_NATIVE_SOURCE=<canonical-real-local-clone> python3 -B .bh/scripts/tests/test_canonical_identity.py NativeCanonicalConsumers"
+    native_parent_receipt: "Main 2026-11-15 回報：NV 真 HOME-local cold consumer 1→134 files、canonical warm consumer 134 files 均 PASS，selector 11403aa499c2 不動；Goose helper 14 cases（含1個native skip）PASS，新增late-writer conflict保原bytes。Source f629b1e 前綴。Minun helper205f＋combined identity CAS10dd 後，真 native CLI＋Thread L64 134 files PASS、3.33s，selector不變；不外推全fleet或全部自然SessionStart採用。"
+    native_boundary: "The opt-in recipe creates only HOME/.cache temporary partial mirror, uses real canonical Git objects through actual identity and injector, asserts exact originals and unchanged pointer, and prints commit/revision/file-count receipt. No Thread publication, live remote effect, installed-code or fleet adoption claim."
+    sessionstart_deadline: "The existing persona-inject.sh harness-inject invocation now uses the established bounded 300s caller ceiling, allowing canonical SSH cold dependency admission instead of the old 5s cache-only budget. Nonzero/empty remains rc78 fail-closed; persona-envelope pre-admission is a separate caller, and this source change does not claim all SessionStart routes adopted."
+
+  work_folder:
+    command: "bh work-folder {ensure --path <Work-relative> --owner <ID> --request-id <ID>|review-due --owner <ID>|metabolize --owner <ID> --request-id <ID>}"
+    when: "new Work folder requires Arthur-signed exact leaf approval; otherwise allocate in configured existing TEMP and review after 30 days inactivity"
+    expected: "canonical_identity.resolve_id只讀selected CURRENT-SEATS，casefold解析canonical Full-ID，unknown/retired拒絕；TEMP僅讀bh-engine-clusters.yaml work_folder.temp_root，exact Work/.bh/TEMP/<ID>/<request>；policy JSON不再另存root。歷史marker casing可讀但不改寫；active review僅metadata，既有signed exact cleanup grant另驗。"
+    failure_meaning: "REVIEW_BLOCKED identifies corrupt/foreign custody or the exact unsafe entry for manual custody; it never deletes TEMP or grants new Work folders. No cron schedule is implied by invoking review-due."
+
+  managed_worktree:
+    command: "bh worktree new --owner <canonical-ID> --request-id <ID> [--repo <Work/Project/repo>] [--ttl-hours 24] [--code-path <exact-tracked-code>] [--effect-id <exact-effect>]; bh worktree done --owner <same-ID> --request-id <same-ID>"
+    when: "R131L78 managed TEMP lifecycle; one active tree per owner/repository, including existing canonical agent/<ID> registered trees. Never whole-Work copy, tool-managed isolated retry or arbitrary cache worktree."
+    expected: "Canonical configured TEMP/<owner>/<request>/tree plus durable outside-tree owner/request/repo/TTL marker. Default no-checkout; explicit tracked code scopes only. done checks actual files, ignored/untracked contents, unique commits and positive exact-tree process bindings before Git no-force remove. TTL is review only."
+    failure_meaning: "UNKNOWN, dirty/ignored/untracked/unique commits, active or unobservable exact effect stay PRESERVED; unrelated unreadable /proc entries remain explicit PARTIAL, not a global false veto. Existing canonical owner worktree refuses a second tree; no force/prune/branch deletion."
+    return_archive: "Registered thread-inbox archive delegates only typed Agent Weaver-return consumption to the existing WAG verifier. After rename and SHA readback, cleanup separately requires selected immutable Weaver native terminal BODY_CLOSED/QUIESCENT plus exact request/effect/origin/writer and current run/worker evidence. ARCHIVED never implies cleanup DONE, product acceptance or live Weaver release adoption."
+    regression: "python3 -B .bh/scripts/tests/test_worktree_lifecycle.py"
+
+  seat_temp_quota:
+    command: "bh seat-temp-quota --dry-run; bh seat-temp-quota; bh seat-temp-quota --reconcile [--episode-id seat-quota-<hex>]"
+    when: "R131L78 local per-seat TEMP plus owned HOME cache exceeds30GiB; native gated cron supplies the periodic tick."
+    expected: "Allocated st_blocks*512, hardlinks counted once; sparse apparent size reported separately. Selected CURRENT-SEATS supplies owners/management PO; existing exact objects.yaml paths supply cache ownership. Global entry/time budgets reserve each remaining root a fair share, so an early large seat cannot starve later owners; unused shares flow forward. Unknown/glob/cross-owner claims never become Raven-owned; incomplete coverage remains visible and cannot prove recovery."
+    notification: "One durable per-owner episode sends exact owner and selected management PO canonical LLM source ZIPs plus Arthur WB source. Source verification is not recipient adoption or authenticated web rendering. Spent UNKNOWN is reconcile-only; completed below-threshold coverage rearms a new episode without deleting unresolved receipts."
+    failure_meaning: "No payload reads, secret content, SSH, node-x access or data removal. Bounded partial observations retain lower-bound alerts and unknown coverage; actual source failure or unknown publication is nonzero, not silently swallowed."
+    regression: "python3 -B .bh/scripts/tests/test_seat_temp_quota.py"
+    cadence: "Goose native gated cron every300s; scan<=200000 entries/30s, timeout240s. rc0 observed (including explicit partial), rc1 source unavailable/unsafe/IO, rc3 unknown/unreconciled publication. No claim of full cache attribution or all seats below30GiB from a partial tick."
+
+  work_folder_temp_relocation:
+    command: "bh work-folder {relocation-prepare|relocation-probe|relocation-plan|relocation-copy|relocation-stage|relocation-reconcile|relocation-rollback} --host <physical-host> --home <exact-home> --owner <canonical-ID> --manifest <exact-json> --address-book <staged-bh-engine-clusters.yaml> --address-book-sha256 <sha>"
+    when: "B020002／PG1000005929／PO-Heron r982+r989授權可回退TEMP搬家，無新人工gate；每次只收一個已分類inactive自有source leaf。Source交付不表示技術writer fence已滿足。"
+    expected: "temp_relocation.py沿B018 pinned O_NOFOLLOW parent、bounded exact membership、uid/gid/mode及streaming copy+SHA；staged engine book／manifest／freeze均CLI SHA pin。先copy讀回再live參照cutover，最後stage；每phase獨立INTENT/RESULT。owner freeze涵蓋source/destination全部writer，非human approval；renewed freeze可驗原copy讀回而不重播copy。stage只同source parent/_to_delete/<leaf> no-replace；explicit rollback須pin stage-RESULT與fresh原件preimage，恢復舊根且保新copy，無永久DELETE。"
+    failure_meaning: "active/foreign/credential/selected KEEP；symlink/hardlink/mount/special拒絕；碰撞或INTENT後中斷保持雙側原件與UNKNOWN，僅reconcile觀察、不重播或自動rollback；沒有stop/restart任何writer的權限。"
+    pat: ".bh/scripts/tests/test_b020_temp_cutover.py"
+    preparation: "relocation-prepare僅以pinned Source地址簿建立exact新TEMP/<ID>與Work/.bh/migrations/temp/<ID>/<run> owned控制目錄；不讀payload、不搬檔、不產freeze或批准。Native先持owner writer fence再plan，manifest完成後同owner綁SHA收據。"
+    writer_safety: "probe沿B018同UID /proc cwd/fd metadata，拒live或無法觀測，絕不讀environ/cmdline；probe不是跨機freeze。plan/copy/stage/rollback重核probe與owner fence；控制run固定Work/.bh/migrations/temp/<ID>/<source-leaf>，不能改run逃過舊INTENT，已存在manifest亦不覆寫。"
+    stage_contract: "stage另必帶--cutover <run/receipt.json> --cutover-sha256 <sha>；bh/temp-reference-cutover/v1綁owner/exact manifest/source/destination、copy-RESULT SHA、authority與writer_fences。完整source-backed census須COMPLETE、非空有界inspected_files、逐檔postimage identity/SHA；references精確覆蓋REFERENCE集合，內容已無舊TEMP且有exact新對應。空references僅在具來源完整census明示NO_REFERENCES時可用；缺/UNKNOWN在INTENT前拒絕，rename前重核。"
+    indirect_references: "reference_kind=LITERAL須含exact新參照；RESOLVER須逐exact required_content snippets驗actual source，resolver_path指同census的LITERAL新TEMP地址簿（exact old/new roots）。間接bh_paths caller仍列REFERENCE，不得誤報NO_REFERENCE；historical Source/custody anchors不屬runtime census、不為過gate改寫。"
+    evidence_contract: "bh/temp-writer-fence-evidence/v1須同freeze row的writer_id/authority_ref/fence_id/HELD/valid_from/valid_until與exact scope，並含new/cross-host/reference三項true。schema/SHA驗證不是跨host fence實效證明；實際owner持續持有外部fence仍是技術前置，不加人工批准。"
+    credential_names: "沿KEEP finite component-before-open，.ssh/.aws/.gnupg/.kube等credential目錄與id_ed25519/id_rsa等無副檔名key一律KEEP，不open payload。"
+    rollback_reference_switch: "先持原scope owner fence，pin stage-RESULT執行explicit rollback還原舊根；確認fresh原件後再逐reference以cutover postimage identity/SHA CAS切回原preimage。CAS不符保留owner hunk並reconcile；新copy與全部journal保留，無自動回播或DELETE。"
+
+  weaver_cluster_rollout:
+    command: "bh .bh/scripts/core/weaver-cluster-rollout.py deploy --host {node-c|node-b}"
+    when: "Only the Arthur-approved c361b87865e7116e3660636f4c310bcfbe78d5560939b4e0b701bf338cb3b58a release paths on the two named cluster primes."
+    expected: "Reconciles selected 2.3.1 to declared 2.5.61 without editing source_parent, verifies all declared files, retains old release and selector preimage, and reads back the live weaver launcher."
+    failure_meaning: "A source digest, remote host, approved directory, selector CAS, or native consumer mismatch refuses; never deploys Teal."
+
+  skill_source_import:
+    command: "bh skill-digest-admission {check|promote} <package-dir> --upstream-dir <source-root> [--json]; bh skill-digest-admission --help"
+    when: "Only a copy, translation, or derivative of third-party Skill text/code/assets needs mechanical source-bearing import review. An independently written BH-native digest of observed design or behavior does not use this per-source gate (Arthur mem67806)."
+    expected: "check reports pinned provenance, size and copy-only decisions without mutation; promote writes only pending-independent-review metadata to external-watch.yaml after mechanical checks. --help and -h print usage without checking a package or running --self-test."
+    failure_meaning: "A mechanical pass grants neither applicable rights nor independent review, canonical landing or runtime adoption; missing provenance, unreadable pinned source and copy-only content refuse."
+
+  nerve_layer_compute:
+    command: "bh nerve-layer-compute --json; bh nerve-layer-compute --lint"
+    when: "四來源去重盤點與真 Source call graph；不執行來源神經。--source-inputs 提供 Work-relative locators 與 exact Engine SHA pins。"
+    expected: "Engine sensor/motor L0，composition=1+max child depth，僅L0–L3；UNKNOWN/cycle/depth>3明列。raw file/network/process effect不冒充原子神經。--write需兩個expected SHA，lock下重驗Source與registry，單一canonical registry及CLI projection同次更新；沒有--write-map。"
+    shell_wrappers: "既有command/env/timeout逐層取literal executable；GNU env支援-u/--unset（含attached值），--或首個assignment結束option解析。GNU timeout已知signal/kill-after與foreground/preserve-status/verbose不遮實際邊；env/timeout help/version和command -v/-V不執行operand。動態prefix/target或未支援選項仍UNKNOWN，不猜call。"
+    failure_meaning: "Bash需宿主已選Conda control prefix的tree-sitter==0.25.2＋tree-sitter-bash==0.25.1+bh.1；非此pair可見UNKNOWN，不regex fallback。讀registry或部分分類不是完整圖／runtime健康，亦不證明Skill contains或跨機採用。"
+    parser_source: "MIT upstream a06c2e4415e9bc0346c6b86d401879ffb44058f7＋.bh/scripts/nerve/tree-sitter-bash-0.25.1-bh1.patch；修quoted case fragments與parameter-alternative括號，保nested command substitution AST及malformed syntax拒絕。依nerve-cli-layering-principle.md rebuild recipe驗wheel與宿主selection，不換experiment env。"
+  statusline_peers:
+    command: "bh statusline --agent <seat> [--json]; bh seat-host-io snapshot-all"
+    when: "Read current host-bound peer runtime state without dispatching work."
+    expected: "statusline projects seat-host-io agents independently of dispatcher planning. Unknown/failed observations remain unknown; absent panes are pane-missing; idle never implies an empty Thread/WPT queue. JSON includes the same peers text."
+    failure_meaning: "The upstream dynamic-open-set source can still refuse before statusline rendering. A 30-second peer sensor timeout is unknown, not an empty fleet; no service or Pi husk is started. Historical Herdr/Pi NCS retirement is not live runtime acceptance."
+  local_action:
+    command: "bh action {list|run|verify} --repo <trusted-repo> [--workflow <name>] --json"
+    when: "Inspect or execute the supported local Linux workflow run-step subset; not an EP experiment bypass."
+    expected: "All selected workflows preflight before any step. Unsupported runner/control/expression and non-finite timeout refuse. Owned step groups are killed/reaped on normal exit, failure, timeout and handled interruption."
+    failure_meaning: "0 local steps passed; 1 failed; 2 invalid/unsupported; 3 incomplete due to named uses omissions. Hosted equivalence, detached sessions and uncaught SIGKILL are not guaranteed."
+  seat_dispatch:
+    command: "bh seat-dispatch {plan|status|apply} [--seat <seat>] --json; bh seat-dispatch-loop {status|once|loop|stop}"
+    when: "Read a canonical runtime/WPT/Thread plan; apply or resident loop only with applicable non-frozen service admission."
+    expected: "Fresh target-qualified submit, matching host/pane receipt, hold/cooldown, atomic guard and pending no-replay. Remote recipient owns its own same-version admission and effect."
+    failure_meaning: "Absent service-policy entry denies effects. Source presence does not grant service start; oversized canonical prompt refuses rather than truncates. Uncertain delivery remains pending."
+  idle_compact_observer:
+    command: "bh self-compact-when-idle <seat> --dry-run --json --idle-timeout-ms <positive-ms>"
+    when: "Observe the outside-turn compact boundary; actual compact/wake requires applicable effect authority."
+    expected: "Canonical exact host-tagged idle/done target; local per-target lock spans observation, compact and wake. Private/changed targets refuse, and native submit is verified."
+    failure_meaning: "Working/unknown targets or timeout refuse without send. Local lock is not a cross-controller global lock; activity/rest is not semantic compaction proof."
+  pi_bridge_activity:
+    command: "bh pi-nerve-bridge-liveness --json --stale-min <positive-minutes>"
+    when: "Measure local Pi process denominator and both bridge ledger addresses without running a model or loading an extension."
+    expected: "Validate ledger seat/event/time and report source digest/freshness; remote runtimes are excluded from local denominator. Recent activity remains session-unbound."
+    failure_meaning: "PARTIAL and SESSION_UNBOUND exit 2. NO_LOCAL_PI_OBSERVED is a scoped observation, not fleet health or runtime adoption. Legacy bh goal registration is retired; native goal interface and read-only wpt-inspect remain separate."
+  canonical_skill_lookup:
+    command: "bh find-canonical-skill <name> [--json] [--lines]; bh find-canonical-skill --help"
+    when: "Read a host-local canonical authoring path; this does not select a loaded session or fleet epoch."
+    expected: "-h/--help exits 0 using shell builtins before WORK_ROOT resolution or filesystem helpers, including unavailable roots. Normal canonical/prefix/legacy lookup and staging-duplicate reporting remain read-only."
+    failure_meaning: "An unresolved name returns 4 without a result. A remote host's older source or absent ACP lookup is not current adoption; never blind-sync injection surfaces to repair a path lookup."
+  glossary_proposal:
+    command: "bh glossary --propose '<詞>' '<建議定義>' --wpt-id <active-id> --sender <owner-seat> [--approval-file <Arthur-exact-grant> --signature-file <sig>]"
+    when: "Registered bh glossary lookup stays read-only; a proposal must bind an active WPT and go through signed Agent Finch Thread. --thread-root selects approved TEMP fixture only."
+    expected: "A proposal receipt names Agent Finch and its BODY/MANIFEST hash; pending terminology v2 rows require Finch's separate complete authorship, not this CLI."
+    failure_meaning: "No WPT or missing exact kind/parent/leaf folder grants exits 4 before a new permanent folder or SoT write; TEMP is not Finch consumption."
+  glossary_db_projection:
+    command: "bh glossary-sync {sync-db|backfill|gen-md}"
+    when: "將已授權 terminology YAML 投影到本 cluster 的 Work-memory；backfill 是既有一次性反向匯入，不是新增 canonical 定義的授權。"
+    expected: "DB 動作沿 workmem_pg.psql_args 解析本機 route；agent login 綁本人精確 passfile，忽略其他席的 ambient password/passfile。sync-db 全部 upsert 在單交易內，成功後才回報 count，文字與 aliases 原樣保存。"
+    failure_meaning: "psql 連線、權限或 SQL 失敗回非零與真 stderr；sync-db rollback，backfill 不改 YAML。source/隔離 PG 驗收不等 live DB 同步、遠端採用或 credential grant；gen-md 不連 DB。"
+  glossary_crosswalk:
+    command: "bh glossary-ssot-crosswalk --accp ~/Work/Obsidian/BH/Harness/ACP/01-BH-Glossary.md --only-divergent --json"
+    when: "Read the selected physical ACP glossary and the local definition-bearing terminology projection; --accp is mandatory, never a guessed stand-in."
+    expected: "Report source hashes, union/shared/divergent denominators, both texts with lines and same-source duplicate definitions. Only exact labels or printed Latin IDs join; authority stays UNRESOLVED."
+    failure_meaning: "DIVERGENT or NO_SHARED_TERMS exits 1 (not agreement); unavailable/invalid source exits 2. No SoT, ACP, or terminology definition is auto-rewritten."
+  acp:
+    command: "bh acp {catalog <verb>|cry|gate|thread|loom|weave|authoring <verb>}"
+    when: "R1045 canonical operator runtime is Harness/ACP/runtime; catalog reads the current Harness/ACP digest, not the retired Project/BH-ACP authoring profile."
+    expected: "Work bridge invokes Python -B independently of cwd; explicit BH_HARNESS_ROOT binds another host-local Harness. Authoring validate/build-lock/probe/storage-fabric/apply require an explicit dedicated-clone --repo-root. Weaver uses its exact selected resident; active run pins and journals remain unchanged."
+    cry: "bh acp cry --wpt <active-or-blocked-id> --sender <seat> --request-id <unique-id> --body-file <report> --host <host> --location <infra-path-or-缺> --receipt-dir <owned-dir> [--kind Heron --recipient PO-Heron]. Stdout供caller對Arthur chat expose；既有Thread motor通知責任人，package_result=false。STARTED_UNKNOWN先落盤；同ID拒絕重播，rc0只證motor返回，非收件／採用／驗收。help不讀source或呼叫motor。"
+    failure_meaning: "Missing canonical source fails, never falls back to the old checkout. Digest lookup is not execution, source validation is not runtime adoption, and no selector/credential/paid effect is authorized by discovery."
+
+  bootstrap:
+    command: "bh bash .bh/scripts/core/bh-bootstrap.sh"
+    when: BH initialization OR after major migration
+    note: idempotent
+
+  body_environment:
+    command: "bh .bh/scripts/core/bh-body-env-bootstrap.sh emit --agent raven --no-memory-probe"
+    expected: agent role exports its exact passfile path; non-agent PGUSER clears stale PGPASSFILE.
+    route_helper: ".bh/scripts/lib/workmem_pg.py --shell [--passfile PATH]"
+    identity: Default passfile follows resolved agent role, never ambient PGPASSFILE; explicit override is opt-in.
+    boundary: No credential creation or rotation; body-env emit does not install the generated environment.
+
+  engine_guardian:
+    command: "bh engine guardian status"
+    cron: 既有單一 bh-engine guardian（IR-no-syslog；c2r35-G1=A）
+    purpose: 唯讀觀察現有 guardian；本次名稱修復不安裝／改寫 cron 或 service
+
+  send_to_cortex:
+    command: "bh bash .bh/scripts/core/bh-cns-send-to-cortex.sh <agent> <message>"
+    use: tmux send-keys based agent dispatch (legacy fallback; prefer inbox + WPT)
+
+  memory:
+    command: "bh bash .bh/scripts/core/bh-memory.sh {status|search|store|...}"
+    note: actually a symlink to memory/bh-memory.sh; core/ wrapper provides PATH convenience
+
+  storm:
+    command: "bh bash .bh/scripts/core/bh-storm.sh {check|status|clear|history}"
+    purpose: multi-source storm aggregator (inbox/WAG/network/cron/API)
+    note: "bh-storm inbox count reads arthur-workbench via lib/workmem_pg.py --db arthur-workbench (node-c singleton)"
+
+  pg_backup:
+    command: "bh bash .bh/scripts/core/bh-pg-backup.sh [--help|--status]"
+    cron: scheduled via BH.cron registry (NOT system crontab); node-a daily job proposed to the bh.cron lane 2026-10-01
+    purpose: PG dump for Work-memory + arthur-workbench + ExperimentPipeline-database + FraudDetect-experiment
+    target: "$WORK_ROOT/.bh/backup/pg (never created by the script; BH_PG_BACKUP_DIR = another existing folder)"
+    env: "PG_BIN (pg_dump dir, used as given), BH_PG_BACKUP_USER (default arthur0824hao), PG_DUMP_TIMEOUT (600s)"
+    verify: "bh bash .bh/scripts/pg-restore-verify.sh Work-memory  # scratch restore on this host's own PG"
+    exit: "0 all OK; 1 partial/total fail (FAIL line per DB); 3 folder absent or no pg_dump"
+    authority: "Work-memory uses this node's route; WB/Fraud use the shared route. EP streams over canonical bh-ssh to node-b PG18:5432, guarded by hostname, HOME and system identifier 7676973015628695582."
+    failure_safety: "No route-helper failure or EP authority mismatch falls back to shared/stale EP. Failed streams remove partial new files; total failure preserves last-good manifest/latest. Regression: test_pg_backup_ep_authority.py."
+
+  self_compact:
+    command: "bh bash .bh/scripts/core/self-compact.sh <agent> <resume-prompt>"
+    use: trigger /compact for an agent pane (per Arthur 2026-05-22 context-low policy)
+
+  handoff_router_boundary:
+    command: "bh handoff run Work#<issue>:<exact-id>"
+    implementation: .bh/scripts/bh-router.sh deliberately shadows an installed PATH handoff when the registry entry exists
+    stale_router_fallback: ~/.local/bin/handoff
+    replay_marker_contract: result-pointer effect/terminal markers are exact normalized KV lines; namespaced keys such as WANDB_INIT_BEFORE_EFFECT_STARTED never count as EFFECT_STARTED
+    verify: bh bh-handoff-run-pat
+  gh_repo_metabolism:
+    command: "bh gh-repo-metabolism {sense|run} <repo>|--all [--apply] [--json] [--exclude <repo> ...]"
+    when: "GitHub branch/PR metabolism onto the dev/base topology (Arthur mem68394/68397). sense first; run --apply per repo or --all. Exclude a repo whose live code is not on its default yet (e.g. BH.Github while the handoff integration is open)."
+    expected: "Per repo: backup reused or re-run and verified, branch metabolism applied, readback CONVERGED (default dev/base, heads compliant or the frozen alias). Summary ledger under .bh/sentinel-state/gh-metabolism/_summary/. rc 0 only when every repo converged."
+    failure_meaning: "BACKUP_FAIL = archive host/clone/bundle/verify problem; nothing was mutated on GitHub for that repo. NOT_CONVERGED = read the branch ledger log (failed step, conflict target, or a new non-compliant head); rerun is idempotent."
+  gh_repo_backup:
+    command: "bh gh-repo-backup {sense|run} [<repo>|--all] [--json] [--host node-c|local] [--archive-dir <dir>]"
+    when: "Before any destructive GitHub metabolism, or to check that the archive still covers live heads."
+    expected: "sense OK with today_verified/covered; run DONE with verify OK and zero unarchived heads. Rollback of a deleted ref: `git push origin <sha>:refs/heads/<name>` from the mirror/bundle, sha from snap/<repo>-<stamp>.json."
+    failure_meaning: "STALE = a live head commit is not in the latest bundle (run again); VERIFY_FAIL/NO_MIRROR = archive damage, do not metabolize that repo."
+  gh_branch_metabolism:
+    command: "bh gh-branch-metabolism sense <repo> [--json] [--verdicts <branches.json>]; bh gh-branch-metabolism run <repo> --apply [--json]"
+    when: "Single-repo plan/apply; normally reached through gh-repo-metabolism after a verified backup."
+    expected: "Plan lists keep/alias/move/delete/close_prs; apply log has zero rc!=0 steps and a ledger with flipped_at."
+    failure_meaning: "A failed create keeps the old ref (nothing lost); a target conflict needs a manual rename decision; ARCHIVED repos are skipped by design."
+  gh_alias_expire:
+    command: "bh gh-alias-expire {sense|run} <repo>|--all [--apply] [--json] [--flipped-at YYYY-MM-DD]"
+    when: "From 7 days after the dev/base flip (the 2026-09-30 batch: from 2026-10-07)."
+    expected: "EXPIRED_CONTAINED aliases deleted; FROZEN untouched; EXPIRED_UNCONTAINED listed for decision."
+    failure_meaning: "AGE_UNKNOWN = no ledger records the flip; pass --flipped-at only with a known date. Uncontained = the alias has commits dev/base lacks (e.g. Trpg-FVTT-shinobi main on 2026-09-30); distill or decide before deleting by hand."
+
+failure_modes:
+  - id: F1-bh-engine-guardian-dead
+    trigger: 既有單一 guardian 缺失或不健康
+    detect: "bh engine guardian status"
+    fix: 依 bh-engine 三書核對既有 effect；名稱修復不代為安裝或改 service
+
+  - id: F2-pg-backup-stale
+    trigger: bh-pg-backup not run for >24h
+    detect: backups dir mtime stale
+    fix: "bh bash .bh/scripts/core/bh-pg-backup.sh then verify backup file timestamp"
+
+  - id: F3-storm-detected
+    trigger: bh-storm.sh check returns active storm state
+    detect: "`.bh/sentinel-state/storm-guard.json` active"
+    fix: investigate source (inbox/WAG/network/cron/API); apply storm-specific recovery
+
+  - id: F4-script-syntax-error
+    trigger: edited script has bash syntax error
+    detect: bash -n FAIL
+    fix: bash -n {file}; locate line; revert or fix
+
+invariants:
+  - all core scripts MUST log to `.bh/sentinel-log/` (per IR-no-syslog HIGHEST)
+  - SYSTEM CRONTAB single entry = bh-engine guardian ONLY
+  - core scripts must support cross-agent invocation (Codex/OpenCode/CC)
+  - bh-memory wrapper MUST work regardless of MCP state (post-2026-05-07 MCP deprecation)
+  - bh-storm thresholds documented + tunable via runtime settings
+
+runbook:
+  daily_check:
+    - bh bash .bh/scripts/bh-immune.sh nerve  # critical-scripts test covers core/
+  weekly_check:
+    - bh bash .bh/scripts/core/bh-pg-backup.sh + verify file timestamp
+    - bh bash .bh/scripts/core/bh-storm.sh history (review last 7d)
+  on_core_script_change:
+    - bash -n {script}
+    - test via dry-run if possible
+    - bh-immune.sh nerve registry-coverage (Finch-75 Phase 4 lint)
+
+semantic_endpoint_runbook:
+  inspect: python3 .bh/scripts/core/bh-chatgpt-endpoint-resolve-v1.py node-a
+  expected: semantic_cluster=arthur and session=dev_arthur
+  forbidden_probe: python3 .bh/scripts/core/bh-chatgpt-endpoint-resolve-v1.py dev_goose
+  forbidden_expected: non-zero with FORBIDDEN_ENDPOINT_PROJECTION
+  repair_rule: route every active shell/Python caller through the canonical resolver; never add a dev_<hostname> fallback
+  effect_rule: do not report delivery, workspace creation, handoff start, or runtime state without the command/result receipt that proves it
