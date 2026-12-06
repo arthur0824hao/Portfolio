@@ -84,6 +84,7 @@ BH 本體在私人庫，裡面有主機設定和憑證，所以不公開。這�
 | 工作包交出去後，怎麼知道哪些步驟做完了？ | [Weaver](./weaver/README.md) |
 | 實驗結束後，如何把結果對回原紀錄？ | [EP（ExperimentPipeline）](./ep/README.md) |
 | 送出喚起訊號後，怎麼判斷有沒有人接到？ | [WAG](./wag/README.md) |
+| 各個代理學到的教訓、決定和使用者原話存在哪裡，下一手怎麼查到？ | [bh-mem（共用記憶）](./bh-mem/README.md) |
 | 系統有哪些工具，如何查它們彼此的關係？ | [Nerve](./nerve/README.md) |
 | 工具請求從哪裡進入執行環境？ | [bh-engine](./bh-engine/README.md) |
 | 人從哪裡看工作進度、回覆待決事項？ | [Workbench](./workbench/README.md) |

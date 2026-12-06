@@ -19,7 +19,8 @@
    "blocked-action",
    "board-cards",
    "thread",
-   "work-items"
+   "work-items",
+   "bh-mem"
   ]
  },
  "subsystems": {
@@ -275,6 +276,42 @@
    "src": [],
    "docs": [
     ".bh/docs/portfolio/live/ARCHITECTURE.md"
+   ]
+  },
+  "bh-mem": {
+   "src": [
+    ".bh/scripts/memory/bh-memory.sh",
+    ".bh/scripts/memory/memory-dream.sh",
+    ".bh/scripts/memory/memory-dream.py",
+    ".bh/scripts/memory/bh-memory-tag-validate.sh",
+    ".bh/scripts/memory/bh-memory-tag-validate.py",
+    ".bh/scripts/memory/memory-explain.py",
+    ".bh/scripts/memory/memory-obsidian-mirror.py",
+    ".bh/scripts/memory/memory-schema-apply.sh",
+    ".bh/scripts/memory/husk-memory-sync.py",
+    ".bh/scripts/memory/embedding-v2-backfill.py",
+    ".bh/scripts/memory/skill-cache-query.sh",
+    ".bh/scripts/lib/workmem_pg.py",
+    ".bh/scripts/bh-memory-recall.py",
+    ".bh/scripts/memory-rehydrate.py",
+    ".bh/scripts/memory-tier-inject.py",
+    ".bh/scripts/memory-timescale.py",
+    "Project/BH-skills/skills/system/skill-system-memory/scripts/mem.py",
+    "Project/BH-skills/skills/system/skill-system-memory/scripts/mem_work.py",
+    "Project/BH-skills/skills/system/skill-system-memory/init.sql",
+    "Project/BH-skills/skills/system/skill-system-memory/migrate-v2-postgres-first.sql",
+    "Project/BH-skills/skills/system/skill-system-memory/migrate-v3-memory-metabolism.sql"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/bh-mem/ARCHITECTURE.md",
+    ".bh/scripts/memory/memory-scripts.structure-book.md",
+    ".bh/scripts/memory/memory-scripts.wire-book.yaml",
+    ".bh/scripts/memory/memory-scripts.operator-book.yaml",
+    ".bh/scripts/memory/memory-scripts.metabolism.yaml",
+    "Project/BH-skills/skills/system/skill-system-memory/memory-backend.structure-book.md",
+    "Project/BH-skills/skills/system/skill-system-memory/memory-backend.wire-book.yaml",
+    "Project/BH-skills/skills/system/skill-system-memory/memory-backend.operator-book.yaml",
+    "Project/BH-skills/skills/system/skill-system-memory/schema-diagram.md"
    ]
   }
  }
