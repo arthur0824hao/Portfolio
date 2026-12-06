@@ -114,13 +114,14 @@
       "status": "draft"
     },
     {
-      "world": "Study",
+      "world": "Portal",
       "domain": "Socratic",
       "seats": [
-        "Study-Heron"
+        "Portal-Heron",
+        "Portal-Goose"
       ],
       "scope": "Socratic 課堂對話",
-      "status": "draft：Study 還是 Portal 待 Arthur"
+      "status": "定案：Arthur 2026-12-07 03:13 討論卷｜BH 題 5 回「Portal」（PO-Heron r1686 寫入）"
     },
     {
       "world": "School",
