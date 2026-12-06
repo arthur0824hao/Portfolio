@@ -17,5 +17,5 @@
 | src | [ep-owner-supersession-lint.py](./src/ep-owner-supersession-lint.py) | 166 | Fail closed on active text that revives EP/body owner as a permission gate.""" |
 | src | [launcher.py](./src/launcher.py) | 32 | Node-local EP CLI binding to the accepted node-b PostgreSQL authority.""" |
 | src | [ep_analytics.py](./src/ep_analytics.py) | 171 | EP Analytics MVP endpoints (P-Lark-27 Phase B, Arthur 2026-05-29 Q2=A). |
-| src | [exp_assembler.py](./src/exp_assembler.py) | 305 | WB 實驗組裝台（Portal-Heron 2026-12-06）。 |
+| src | [exp_assembler.py](./src/exp_assembler.py) | 678 | WB 實驗組裝台（Portal-Heron 2026-12-06）。 |
 | docs | [ARCHITECTURE.md](./docs/ARCHITECTURE.md) | 62 | EP 架構 |

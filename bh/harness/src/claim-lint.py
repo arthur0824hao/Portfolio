@@ -30,7 +30,9 @@ def main():
         key = ids[0] if ids else "L%d:%s" % (n, l.strip()[2:24])
         if ids and any(i in claimed for i in ids):
             continue
-        if key in ex or (not ids and "L%d" % n in claimed):
+        # r1700：沒有 R131L 編號的條以「L<行號>:<開頭>」當鍵，插入新條會讓行號整段位移；改以開頭文字比對（行號只當提示）。
+        head = l.strip()[2:24]
+        if key in ex or (not ids and ("L%d" % n in claimed or any(k.startswith("L") and k.split(":", 1)[-1] == head for k in list(ex) + list(claimed)))):
             continue
         miss.append((n, key, l.strip()[2:60]))
     if a.init_exempt and miss:

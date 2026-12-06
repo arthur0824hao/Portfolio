@@ -2,7 +2,7 @@
 """醒來帳（PO-Heron r1670，PR-PO-Heron-429）。Arthur 2026-12-03 20:16「你說得出H跟G各自醒了幾次 再什麼時候嗎？」。
 每個席位每次醒來的第一個指令順手記一行；panel 與 summary 彙整每席每天幾次、什麼時候、誰叫醒的。
 目標函數：最小化「數不到的醒來」（漏記＋漏醒）；限制：每次醒來多出的 token ≤ 300。
-帳：<WORK>/Obsidian/BH/agent/wake-ledger/<YYYY-MM-DD>.jsonl（三台同步，只追加）。
+帳：<WORK>/Obsidian/BH/agent/wake-ledger/<YYYY-MM-DD>.<節點>.jsonl（每台只追加自己的檔，三台同步；r1699 前的 <YYYY-MM-DD>.jsonl 與衝突副本照樣讀）。
 代謝（r1672）：panel 每輪跑 roll——14 天前的日帳彙整進 wake-ledger/summary/<年-月>.json（每席每天幾次、誰叫醒、時間），原檔移 wake-ledger/_cold/，只搬不刪。
 觀察（r1672）：panel 每輪印 WAKE_GAP（同席兩次醒來隔超過 90 分：查是漏醒還是本來就閒，用來調自醒間隔、該叫醒 G 側就開卡）、
   WAKE_STALE（發版後才醒卻讀到舊版 Harness：當發版沒到齊處理）、WAKE_DUP（同一事件記兩筆：add 已去重，彙整也只算一次）。
@@ -83,7 +83,8 @@ def add(seat, kind, trigger="", fired_at="", ledger_dir=None, delivery_id=""):
             up = up or (r is rec and upg)
     if not rec["delivery_id"]:
         del rec["delivery_id"]
-    with open(d / (t.strftime("%Y-%m-%d") + ".jsonl"), "a", encoding="utf-8") as f:
+    # r1699（Study-Heron 12-06 19:09 回報：多台同時追加同一日帳→Syncthing 衝突、29 份副本）：每台各寫 <日期>.<節點>.jsonl，讀取一律收同日全部檔
+    with open(d / (t.strftime("%Y-%m-%d") + "." + rec["node"] + ".jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     # 識別升級列照寫（留住 delivery_id，之後另一個 id 才認得是另一次），回報成 duplicate、彙整只算一次
     return dict(rec, duplicate=True, upgrade=True) if up else rec

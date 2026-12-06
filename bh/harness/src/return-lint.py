@@ -598,8 +598,8 @@ def wake_ledger_gate(seat, now=None, ledger_dir=None, window_min=55, text=None):
     d = Path(ledger_dir or (WORK / "Obsidian/BH/agent/wake-ledger"))
     hits = []
     for day in {now.strftime("%Y-%m-%d"), (now - _dt.timedelta(minutes=window_min)).strftime("%Y-%m-%d")}:
-        p = d / (day + ".jsonl")
-        if p.exists():
+        # r1699：每台各寫 <日期>.<節點>.jsonl；同日所有檔（含舊日帳、Syncthing 衝突副本）都算
+        for p in sorted(x for x in d.glob(day + "*.jsonl") if x.is_file()):
             for line in p.read_text(encoding="utf-8").splitlines():
                 try:
                     r = _json.loads(line)
@@ -615,6 +615,66 @@ def wake_ledger_gate(seat, now=None, ledger_dir=None, window_min=55, text=None):
     if hits:
         return []
     return [{"clause": "WAKE_LEDGER", "expected": "本輪醒來在醒來帳記一行（wake-log.py add --seat %s --kind …；GLOBAL 醒來帳條）" % seat, "actual": "最近 %d 分鐘沒有 %s 的紀錄" % (window_min, seat)}]
+
+# R131L192（Arthur 2026-12-06 21:09「你不要再繼續憑空想像了 cluade的問題就是死都不查 …還會出問題的都是要查的問題好嗎」、
+# 21:10「所有BH中的llm都是」；協調者 21:13 補「還沒試就宣稱做不到」；PO-Heron r1700）：
+# 回覆與回報卡裡的因果宣稱、「無法／連不上」宣稱，同一行要附證據（指令、座標、sha、出處）或標「推測／查不到」。
+EVID_CLAIM = re.compile(
+    r"(因為|由於|原因是|根因|導致|造成|所以才|是因|"
+    r"無法|沒有權限|沒權限|連不上|連不到|打不開|開不了|做不到|不能(?:讀|寫|連|存取|開|跑|用)|不支援|讀不到|拿不到|進不去|權限不足)")
+EVID_MARK = re.compile(
+    r"(`[^`]+`|\b(?:rc|exit|returncode)\s*=|sha|[0-9a-f]{10,}|Work@|Obsidian\.\w+:|https?://|/[\w.-]+/[\w./-]+|"
+    r"\bR131L\d+|\bMID\b|\bcmsg_|P&R-|出處|證據|讀回|實測|輸出|錯誤原文|錯誤：|報錯|stderr|指令|"
+    r"推測|待查|查不到|未驗證|沒驗證|假說|"
+    r"\d{1,2}:\d{2}「|原話)")
+
+
+def evidence_claim_gate(text):
+    bad, fence = [], False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("```"):
+            fence = not fence
+            continue
+        if fence or not s or re.match(r"^\|?\s*:?-{3,}", s) or s.startswith(">"):
+            continue
+        m = EVID_CLAIM.search(s)
+        if not m or EVID_MARK.search(s):
+            continue
+        bad.append({"clause": "EVIDENCE_CLAIM",
+                    "expected": "因果／無法宣稱同一行附證據（指令與輸出、座標、sha、出處），或標「推測：…（怎麼驗證）」「查不到」（R131L192）",
+                    "actual": s[:160]})
+    return bad[:8]
+
+
+
+# r1701（R131L193；Arthur 2026-12-06 21:23「所以又沒在用bh-mem了?」）：記憶一律寫 bh.mem。
+MEM_SIDE = re.compile(r"(專案記憶|project memory|/channel_private|channel_private/|MEMORY\.md|memory_write|memory_append|memory_str_replace|Claude ?記憶|Claude memory)", re.I)
+MEM_WRITE = re.compile(r"(寫|存|記(?!憶)|搬|新增|更新|補|wrote|write|append|save)", re.I)
+MEM_OK = re.compile(r"(bh\.mem|bh-mem|bh-memory|bh_mem|\b1000\d{6}\b|指標|pointer)", re.I)
+CANON_QUOTE = re.compile(r"Arthur[^\n]{0,40}?\d{1,2}:\d{2}[^\n]{0,6}「")
+CANON_OK = re.compile(r"(arthur-canon|bh\.mem\s*#?\d|\b1000\d{6}\b|bh-memory\.sh store|bh_mem)", re.I)
+
+
+def memory_sink_gate(text):
+    bad, fence = [], False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("```"):
+            fence = not fence
+            continue
+        if fence or not s or s.startswith(">"):
+            continue
+        if MEM_SIDE.search(s) and MEM_WRITE.search(s) and not MEM_OK.search(s):
+            bad.append({"clause": "MEMORY_SINK",
+                        "expected": "記憶寫 bh.mem（bh-memory.sh store）並附 id；Claude 專案記憶只放指標（R131L193）",
+                        "actual": s[:160]})
+    if CANON_QUOTE.search(text) and not CANON_OK.search(text):
+        bad.append({"clause": "ARTHUR_CANON_UNSTORED",
+                    "expected": "引用 Arthur 原話（時間＋「」）的回覆要附 arthur-canon 的 bh.mem id（R131L19 當輪固化、R131L193）",
+                    "actual": CANON_QUOTE.search(text).group(0)[:120]})
+    return bad[:8]
+
 
 def main():
     if len(sys.argv) != 2:
@@ -672,6 +732,10 @@ def main():
     diffs += hot_link_only_gate(seat)
     diffs += queue_dfs_gate(text)
     diffs += metab_table_gate(text)
+    diffs += evidence_claim_gate(reading if reading is not text else text)
+    diffs += memory_sink_gate(reading if reading is not text else text)
+    if reading is not text:
+        diffs += evidence_claim_gate(text)
     diffs += inbox_root_gate(seat)
     # PO-Heron r1595（Portal-Heron e773d3dd61d0；Arthur 11-30 10:5x「drift:fallbackchain呢」）：被擋後不把動作推回給 Arthur
     # r1654：只擋 (a1)；安全類 (a2) 本來就交 Arthur 本人，(a1) 的最終 fallback 也是 Arthur 親做（Arthur 12-02 23:33）
