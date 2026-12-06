@@ -125,6 +125,13 @@ def summary(date=None, seat=None, ledger_dir=None):
     return by
 
 
+def on_demand_only(seat):
+    """r1710（Arthur 2026-12-07 01:05「Finch一樣有所有domain的Finch 你是PO-Finch 但不同的是 Goose ,Heron都是各席自醒 你是只有你自己醒並按需叫你手下的domain Finch」）：
+    Finch 集群只有 PO-Finch 自醒；<Domain>-Finch 由 PO-Finch 按需叫醒，不排自醒、隔太久不算缺醒。"""
+    s = (seat or "").strip()
+    return s.endswith("-Finch") and s != "PO-Finch"
+
+
 def observe(date=None, ledger_dir=None, current="", released_at=None, gap_min=90):
     """觀察（r1672）：GAP＝同一席兩次醒來隔超過 gap_min 分；STALE＝發版後才醒卻讀舊版 Harness；DUP＝同一事件記了兩筆。"""
     out = []
@@ -137,7 +144,7 @@ def observe(date=None, ledger_dir=None, current="", released_at=None, gap_min=90
         ts = [datetime.datetime.fromisoformat(r["started_at"]) for r in lst if r.get("started_at")]
         for a, b in zip(ts, ts[1:]):
             g = (b - a).total_seconds() / 60
-            if g > gap_min:
+            if g > gap_min and not on_demand_only(seat):
                 out.append({"kind": "GAP", "seat": seat, "from": a.strftime("%H:%M"), "to": b.strftime("%H:%M"), "min": int(g)})
         if current and released_at:
             for r in lst:
@@ -208,7 +215,7 @@ def main(argv=None):
     if a.json:
         print(json.dumps(s, ensure_ascii=False, indent=1)); return 0
     for k, v in s.items():
-        print(k, v["n"], "次（自醒 %d、Arthur %d、收信 %d）：" % (v["self"], v["arthur"], v["thread"]) + " ".join(v["times"]))
+        print(k, v["n"], "次（自醒 %d、Arthur %d、收信 %d）：" % (v["self"], v["arthur"], v["thread"]) + " ".join(v["times"]) + ("（按需叫醒席，不算缺醒、不計自醒率）" if on_demand_only(k) else ""))
     print("醒來帳", a.date or now().strftime("%Y-%m-%d"), "共", sum(v["n"] for v in s.values()), "次")
     return 0
 

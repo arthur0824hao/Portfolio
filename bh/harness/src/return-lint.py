@@ -196,6 +196,9 @@ def next_wake_gate(text, seat):
     panel 有 check:next_wake 的席位：Endstate 觸發點要有「下次自醒 <YYYY-MM-DD HH:MM>」，時間在未來且不超過 8 天。"""
     if "next_wake" not in _panel_checks(seat):
         return []
+    # r1710（Arthur 2026-12-07 01:05）：Finch 集群只有 PO-Finch 自醒，<Domain>-Finch 按需叫醒，不要求排下次自醒
+    if (seat or "").endswith("-Finch") and seat != "PO-Finch":
+        return []
     from datetime import datetime, timedelta, timezone
     tz = timezone(timedelta(hours=8)); now = datetime.now(tz)
     body = text.split("Endstate")[-1]

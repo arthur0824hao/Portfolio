@@ -10,7 +10,7 @@
 | src | [primary-lease.py](./src/primary-lease.py) | 124 | 主節點租約（PO-Heron r1690；Arthur 12-06 05:06「那他開不了就不應該是主節點啊 BH節點網要自動處理啊」）。 |
 | src | [claim-lint.py](./src/claim-lint.py) | 52 | claim-lint（PO-Heron r1692）：GLOBAL 裡宣告系統會自己做的事，檢查書要有 claim 指到它的 R131L 編號。 |
 | src | [checkbook.py](./src/checkbook.py) | 171 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
-| src | [return-lint.py](./src/return-lint.py) | 778 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
+| src | [return-lint.py](./src/return-lint.py) | 781 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
 | src | [registry-coverage.py](./src/registry-coverage.py) | 57 | registry-coverage — 物件註冊表覆蓋檢查（PO-Heron r1561）。 |
 | src | [harness-project.py](./src/harness-project.py) | 460 | harness-project.py -- bh harness-project: render .bh/config/harness-book.yaml into per-platform |
 | src | [test_harness_mirror_regress.py](./src/test_harness_mirror_regress.py) | 37 | 指標倒退防護測例（PO-Heron r1672，PR-PO-Heron-432）：看過的舊指標檔回流要蓋回；新 request_id 的回滾照做。""" |
