@@ -3,7 +3,7 @@
 
   revisions/<hash>/ 是 cold 歷史；Harness/ 外層的 GLOBAL、GENERAL、CLUSTER、PERSONAS…是 current.json 那一版的副本，大家讀外層。
   外層被直接改了（Arthur 在 Obsidian 改）：先把改動做成新的一版 revision（parent＝原版），current 指過去，外層再對齊它。改動不會被蓋掉。
-  current.json 換版了（發布流程）：外層跟著換；外層有、新版沒有的檔移到 Harness/_to_delete/mirror-<時間>/。
+  current.json 換版了（發布流程）：外層跟著換；外層有、新版沒有的檔移到 Work/_to_delete/harness-mirror-<時間>/（R131L194）。
   兩邊同時變：外層改動先存到 Harness/_mirror-conflict/<時間>/，外層對齊新版，印 CONFLICT。
   只在主節點（.bh/Thread/.cluster/PRIMARY.json）寫；其他節點靠 Syncthing 收外層。--check 只讀。PO-Heron r1351。"""
 import datetime, hashlib, json, os, re, shutil, socket, sys
@@ -87,8 +87,37 @@ def new_revision(parent, changed, removed, label):
         shutil.rmtree(tmp)
     else:
         os.rename(tmp, final)
+    push_peers(addr)
     point(parent, addr, req)
     return addr
+
+
+# PO-Finch r1716（12-07 03:58）：de1370 發版時 current.json 經 Syncthing 先到 node-a、revision 資料夾還沒到，
+# node-a bh-engine 讀 revisions/<新版>/REGISTRY 失敗，兩條 BH connector 斷約 2 分。改成先把新版資料夾推到各節點，再換指標。
+PEER_ROOTS = {"node-a": "~/Work", "node-c": "<WORK_ROOT>", "node-b": "<WORK_ROOT>"}
+
+
+def push_peers(addr):
+    import subprocess
+    me = socket.gethostname().split(".")[0]
+    out = {}
+    for h, w in PEER_ROOTS.items():
+        if h == me:
+            continue
+        rd = f"{w}/Obsidian/BH/Harness/revisions"
+        try:
+            r = subprocess.run(f"tar cf - -C '{H / 'revisions'}' {addr} | timeout 35 ssh -o BatchMode=yes -o ConnectTimeout=8 {h} 'mkdir -p {rd} && tar xf - -C {rd} && test -f {rd}/{addr}/REVISION.json'",
+                               shell=True, capture_output=True, text=True, timeout=45)
+            out[h] = r.returncode
+        except Exception as exc:
+            out[h] = type(exc).__name__
+    try:
+        last = H / ".selected-cache" / "mirror-last"; last.mkdir(parents=True, exist_ok=True)
+        with open(last / "push-log.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": now().isoformat(timespec="seconds"), "revision": addr[:12], "push": out}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    return out
 
 
 def point(parent, addr, req):
@@ -277,7 +306,7 @@ def main():
     for rel in sorted(set(known) - set(want)):
         src = H / rel
         if src.exists():
-            dst = H / "_to_delete" / f"mirror-{ts}" / rel
+            dst = WORK / "_to_delete" / f"harness-mirror-{ts}" / rel  # R131L194：_to_delete 只在 Work/ 下
             dst.parent.mkdir(parents=True, exist_ok=True); shutil.move(str(src), dst)
     wrote = 0
     for rel, h in want.items():

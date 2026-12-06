@@ -1,9 +1,9 @@
 {
  "harness": {
-  "revision": "de1370c7c01e",
-  "revisions_kept": 152,
-  "global_rule_tags": 170,
-  "global_lines": 363,
+  "revision": "fbe93689d689",
+  "revisions_kept": 153,
+  "global_rule_tags": 171,
+  "global_lines": 364,
   "ir_rules": 20,
   "contracts": 23
  },
