@@ -44,12 +44,12 @@ REWRITE = [
     (r"\\\\wsl[^\s`]*", "<WSL_PATH>"),
     (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<IP>"),
     (r"\b(?:\d{1,3}\.){2,3}[xX*]\b", "<IP>"),
-    (r"\b[\w.-]+\.(?:PRIVATE_DOMAIN)\b", "<PRIVATE_HOST>"),
-    (r"\bgoose\b", "node-a"),
-    (r"\bnv960(?:-bh)?\b", "node-b"),
-    (r"\bminun\b", "node-c"),
-    (r"\b(node-x|node-x|node-x|node-x)\b", "node-x"),
 ]
+
+
+# 主機名、網域這類代稱規則本身就是私人資訊，放在公開庫外的 ~/.config/bh/portfolio-private-rules.json；
+# 沒有那個檔就整個不跑（寧可不同步，也不能漏換）。
+REWRITE += [tuple(x) for x in sanitize_check.PRIVATE.get("rewrite", [])]
 
 
 def rewrite(text):
@@ -158,6 +158,11 @@ STATS_MD = """# BH 現況（自動產生）
 {skipped}"""
 
 
+def _require_private():
+    if not sanitize_check.PRIVATE:
+        sys.exit("bh_sync: 找不到 ~/.config/bh/portfolio-private-rules.json，停止同步")
+
+
 def main(out_root):
     live = Path(out_root) / "bh/live"
     (live / "harness").mkdir(parents=True, exist_ok=True)
@@ -197,4 +202,5 @@ def main(out_root):
 
 
 if __name__ == "__main__":
+    _require_private()
     sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "."))

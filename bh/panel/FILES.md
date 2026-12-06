@@ -16,4 +16,4 @@
 
 這次沒有公開 1 個檔（只列檔名與原因，不列內容）：
 
-- `docs/PANEL.md`：掃描命中：cloudflare-tunnel-id
+- `docs/PANEL.md`：掃描命中：cloudflare-tunnel-id、private-name

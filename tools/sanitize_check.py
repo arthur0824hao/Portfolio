@@ -16,15 +16,25 @@ PATTERNS = {
     "slack-token": r"\bxox[baprs]-[A-Za-z0-9-]{10,}",
     "conn-string-password": r"[a-z]+://[^\s:/@]+:(?!<REDACTED>)[^\s@/]{3,}@",
     "private-abs-path": r"(/home/[a-z0-9_]+/|/share/nas\d+|/datas/store\d+|[A-Z]:\\\\Work|\\\\wsl)",
-    "internal-host": r"\b(node-b|node-c|node-x|node-x|node-x|node-x)\b",
     "private-ip": r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
 }
+# 內部主機名清單本身不公開：從公開庫外的設定檔讀進來。
+PRIVATE_RULES = os.path.expanduser("~/.config/bh/portfolio-private-rules.json")
+PRIVATE = {}
+if os.path.exists(PRIVATE_RULES):
+    import json
+    PRIVATE = json.load(open(PRIVATE_RULES, encoding="utf-8"))
+    if PRIVATE.get("internal_host"):
+        PATTERNS["internal-host"] = PRIVATE["internal_host"]
 FORBIDDEN_NAMES = re.compile(r"(^\.env$|\.pem$|\.key$|_key$|^id_(rsa|ed25519)|\.sqlite3?$|^\.coverage$)")
 SKIP_DIRS = {".git", "__pycache__", ".venv", "node_modules"}
 ALLOW_FILE = "tools/sanitize_allow.txt"  # 每行「規則<TAB>相對路徑」，用於確認過的誤判
 
 
 def main(root):
+    if not PRIVATE:
+        print("sanitize_check: 缺 ~/.config/bh/portfolio-private-rules.json，視為未通過")
+        return 1
     allow = set()
     ap = os.path.join(root, ALLOW_FILE)
     if os.path.exists(ap):
