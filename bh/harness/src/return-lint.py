@@ -171,7 +171,7 @@ def _panel_checks(seat):
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         return {x.get("check") for x in mod.compile_panel(seat)["items"] if x.get("check")}
     except Exception as e:  # panel unreadable: the panel gate reports it; the sensor stays silent
-        print("PR_SENSOR_SKIP", seat, type(e).__name__)
+        print("PNR_SENSOR_SKIP", seat, type(e).__name__)
         return set()
 
 
@@ -230,7 +230,7 @@ def pr_sensor_gate(text, seat):
             return c[:10] == now.strftime("%Y-%m-%d")
         return c.startswith(today)
     rows = _pr_rows(seat)
-    clause = "PR_SENSOR"
+    clause = "PNR_SENSOR"
     if rows is None:
         return [{"clause": clause, "expected": f"Obsidian.BH:agent/{seat}/PR.md 存在（R131L125）", "actual": "沒有這個檔"}]
     bad = []
@@ -681,8 +681,8 @@ def memory_sink_gate(text):
 
 # r1705（R131L111；drift 1–9 BP，Arthur 12-06 14:14「那你做錯時該怎麼做」）：承認錯誤或宣告部分完成的 return 必附 P&R。
 ADMIT = re.compile(r"(承認智力有問題|做錯了|我做錯|本席做錯|錯在|沒照規矩|沒照 ?GLOBAL|是我的錯|\(3\)|（3）|部分完成|\(2\)|（2）)")
-PR_REF = re.compile(r"(P&R-[A-Za-z]+-[A-Za-z]+-\d+|P&R-[A-Za-z-]+-\d+)")
-PR_TABLE = re.compile(r"^\|\s*層\s*\|", re.M)
+PNR_REF = re.compile(r"(P&R-[A-Za-z]+-[A-Za-z]+-\d+|P&R-[A-Za-z-]+-\d+)")
+PNR_TABLE = re.compile(r"^\|\s*層\s*\|", re.M)
 
 
 def admit_without_pr_gate(text):
@@ -690,11 +690,45 @@ def admit_without_pr_gate(text):
     m = ADMIT.search(head)
     if not m:
         return []
-    if PR_REF.search(text) or (PR_TABLE.search(text) and re.search(r"Loss", text)):
+    if PNR_REF.search(text) or (PNR_TABLE.search(text) and re.search(r"Loss", text)):
         return []
-    return [{"clause": "ADMIT_WITHOUT_PR",
+    return [{"clause": "ADMIT_WITHOUT_PNR",
              "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 P&R：寫 P&R-<席>-n 編號，或附 Loss＋層表（R131L111）",
              "actual": m.group(0) + "｜全文沒有 P&R 編號或層表"}]
+
+
+def own_card_pending_gate(seat):
+    """OWN_CARD_PENDING（PO-Heron r1677；Arthur 2026-12-07 01:45「你錯哪了」、01:54、01:59、02:04「還是有錯」×2：
+    本席寫的 report卷｜BH（Processed＋LGTM＋兩則回答）與 討論卷｜BH（I&A＋三則回答）00:26 起留在 processing，五則回覆都沒處理）。
+    GLOBAL R131L31／R131L27：寫卡席每輪查 writer／executor＝本席、欄∈{Processed, Issue&&Agenda, Arthur 已回} 的卡，當輪處理；
+    管理 PO 後備。卡換欄 15 分鐘後還在這三欄＝本輪沒收，回覆不放行；管理 PO＝本席的卡 60 分鐘後還在＝後備沒收。"""
+    import time
+    out = []
+    lanes = ("Processed", "Issue&&Agenda", "Arthur 已回")
+    now = time.time()
+    for d in (WORK / "Obsidian/Main/scrumban/processing", WORK / "Obsidian/Main/human/hot"):
+        if not d.is_dir():
+            continue
+        for f in sorted(d.glob("*.md")):
+            try:
+                t = f.read_text(encoding="utf-8")
+            except Exception:
+                continue
+            if not t.startswith("---"):
+                continue
+            fm = t.split("\n---", 1)[0]
+            def val(k):
+                m = re.search(r"^" + re.escape(k) + r":\s*\"?([^\"\n]*)\"?\s*$", fm, re.M)
+                return m.group(1).strip() if m else ""
+            lane, writer, executor, mgr = val("欄"), val("writer"), val("executor"), val("管理 PO")
+            if lane not in lanes:
+                continue
+            age = (now - f.stat().st_mtime) / 60
+            if seat in (writer, executor) and age > 15:
+                out.append({"clause": "OWN_CARD_PENDING", "expected": "本席寫的卡進 Processed／I&A 後當輪處理（GLOBAL R131L31、R131L27）", "actual": f"{f.parent.name}/{f.name}｜欄={lane}｜{int(age)} 分鐘沒動"})
+            elif mgr == seat and age > 60:
+                out.append({"clause": "OWN_CARD_PENDING", "expected": "管理 PO 後備收卡（GLOBAL R131L27 (c)）", "actual": f"{f.parent.name}/{f.name}｜writer={writer}｜欄={lane}｜{int(age)} 分鐘沒動"})
+    return out
 
 
 def main():
@@ -759,6 +793,7 @@ def main():
     if reading is not text:
         diffs += evidence_claim_gate(text)
     diffs += inbox_root_gate(seat)
+    diffs += own_card_pending_gate(seat)
     # PO-Heron r1595（Portal-Heron e773d3dd61d0；Arthur 11-30 10:5x「drift:fallbackchain呢」）：被擋後不把動作推回給 Arthur
     # r1654：只擋 (a1)；安全類 (a2) 本來就交 Arthur 本人，(a1) 的最終 fallback 也是 Arthur 親做（Arthur 12-02 23:33）
     for m in re.finditer(r'在[^。\n]{0,6}(對話|chat)[^。\n]{0,4}說[^。\n]{0,4}或[^。\n]{0,4}自己跑|請你?自己跑', text):
