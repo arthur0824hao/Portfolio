@@ -10,8 +10,8 @@
  "p_and_r": {
   "ledgers": 30,
   "entries": 1335,
-  "open": 404,
-  "handed_over": 163,
+  "open": 403,
+  "handed_over": 164,
   "resolved": 432,
   "other": 336
  },
