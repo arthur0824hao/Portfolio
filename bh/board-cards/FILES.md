@@ -6,7 +6,7 @@
 |---|---|---:|---|
 | src | [card-lint.py](./src/card-lint.py) | 513 | card-lint — Human 卡寫完後的機器檢查（PO-Heron r1523，2026-11-24）。 |
 | src | [card-render-probe.py](./src/card-render-probe.py) | 43 | 卡片 meta-bind 實際渲染探測（PO-Heron r1541；Arthur 11-25 09:29 WB「drift: 這個metabbind寫法會導致異常顯示」）。 |
-| src | [hot-mover.py](./src/hot-mover.py) | 400 | hot 卡隨欄位自動進出（Arthur 2026-11-21 21:41 WB「標了processed可以自動移出hot嗎」）。 |
+| src | [hot-mover.py](./src/hot-mover.py) | 471 | hot 卡隨欄位自動進出（Arthur 2026-11-21 21:41 WB「標了processed可以自動移出hot嗎」）。 |
 | src | [review-queue.py](./src/review-queue.py) | 91 | 待審帳（PO-Heron r1662）。Arthur 2026-12-03 G-side 暫停期間卡上：「全部標待審即可  要有機制讓G知道要審哪些」。 |
 | src | [teach-answer-merge.py](./src/teach-answer-merge.py) | 24 | Merge Meta Bind answers between the two copies of a fill-in doc (non-empty wins; both set -> newer file wins). |
 | docs | [SCRUMBAN.json](./docs/SCRUMBAN.json) | 46 | "columns": [ |

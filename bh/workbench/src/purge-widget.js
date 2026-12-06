@@ -26,7 +26,7 @@
         '<span class="bad">' + (st.deleted ? '刪了 ' + st.deleted + ' 件，' : '') + esc(st.error || ((st.failed || []).length + ' 件刪不掉')) + (job.fallback && job.fallback.looms && job.fallback.looms[n.name] ? '；已寫刪除卡＋blocked loom' : '') + '</span>';
       rows += n.ok
         ? '<tr><td>' + esc(n.name) + '</td><td class="n">' + n.items + ' 件</td><td class="n">' + size(n.bytes) + '</td><td class="n">' + (n.skipped ? '跳過 ' + n.skipped : '') + (n.excluded_count ? '<br>封存內 ' + n.excluded_count + ' 處不算' : '') + '</td><td>' +
-          (n.partial ? '<span class="warn">沒掃完</span> ' : '') + (n.no_dest ? '<span class="warn">' + n.no_dest + ' 件沒記內容去處</span> ' : '') + res + '</td></tr>'
+          (n.pending ? '<span class="warn">這次先刪已掃完的；另有 ' + n.pending + ' 件沒掃完，下次再刪</span> ' : '') + (n.discovery_partial ? '<span class="warn">還有資料夾沒找完，下次繼續</span> ' : '') + (n.no_dest ? '<span class="warn">' + n.no_dest + ' 件沒記內容去處</span> ' : '') + res + '</td></tr>'
         : '<tr><td>' + esc(n.name) + '</td><td colspan="3" class="bad">連不上</td><td class="bad">' + esc(n.error || '') + ' ' + res + '</td></tr>';
     });
     var dirs = (pv ? pv.nodes : []).filter(function (n) { return n.ok && n.dirs.length; }).map(function (n) {
@@ -42,6 +42,7 @@
   }
   var scanWait = null;
   async function load(fresh) {
+    if (!pv) root.innerHTML = '<h2>清除 _to_delete <small>盤點中…（第一次要幾分鐘）</small></h2>';
     try {
       var r = await fetch('/api/purge/preview' + (fresh ? '?fresh=1' : ''), {credentials: 'same-origin', cache: 'no-store'});
       if (r.status === 401 || r.status === 403) { root.remove(); return; }

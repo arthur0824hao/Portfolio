@@ -676,6 +676,24 @@ def memory_sink_gate(text):
     return bad[:8]
 
 
+# r1705（R131L111；drift 1–9 BP，Arthur 12-06 14:14「那你做錯時該怎麼做」）：承認錯誤或宣告部分完成的 return 必附 P&R。
+ADMIT = re.compile(r"(承認智力有問題|做錯了|我做錯|本席做錯|錯在|沒照規矩|沒照 ?GLOBAL|是我的錯|\(3\)|（3）|部分完成|\(2\)|（2）)")
+PR_REF = re.compile(r"(P&R-[A-Za-z]+-[A-Za-z]+-\d+|P&R-[A-Za-z-]+-\d+)")
+PR_TABLE = re.compile(r"^\|\s*層\s*\|", re.M)
+
+
+def admit_without_pr_gate(text):
+    head = "\n".join(re.sub(r"「[^」]*」", "", l) for l in text.splitlines()[:40] if not l.lstrip().startswith(">"))  # 引用原話不算
+    m = ADMIT.search(head)
+    if not m:
+        return []
+    if PR_REF.search(text) or (PR_TABLE.search(text) and re.search(r"Loss", text)):
+        return []
+    return [{"clause": "ADMIT_WITHOUT_PR",
+             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 P&R：寫 P&R-<席>-n 編號，或附 Loss＋層表（R131L111）",
+             "actual": m.group(0) + "｜全文沒有 P&R 編號或層表"}]
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: return-lint.py <reply.md>")
@@ -734,6 +752,7 @@ def main():
     diffs += metab_table_gate(text)
     diffs += evidence_claim_gate(reading if reading is not text else text)
     diffs += memory_sink_gate(reading if reading is not text else text)
+    diffs += admit_without_pr_gate(text)
     if reading is not text:
         diffs += evidence_claim_gate(text)
     diffs += inbox_root_gate(seat)

@@ -91,7 +91,7 @@ def _summary(name: str, s: dict[str, Any]) -> dict[str, Any]:
     if "dirs" not in s:
         return {"name": name, "ok": False, "unreachable": s.get("unreachable", False), "error": s.get("error", "不明")}
     return {"name": name, "ok": True, "host": s.get("node"), "items": s["items"], "bytes": s["bytes"],
-            "skipped": s["skipped"], "no_dest": s["no_dest"], "partial": s["partial"], "digest": s["digest"],
+            "skipped": s["skipped"], "no_dest": s["no_dest"], "partial": s["partial"], "pending": s.get("pending", 0), "discovery_partial": s.get("discovery_partial", False), "digest": s["digest"],
             "problems": s["problems"], "excluded_count": s.get("excluded_count", 0), "held": s.get("held", [])[:20], "scanned_at": s["scanned_at"], "elapsed_s": s.get("elapsed_s"),
             "dirs": [{"path": d["path"], "items": len(d["items"]), "bytes": d["bytes"],
                       "skipped": d["skipped"][:20]} for d in s["dirs"] if d["items"] or d["skipped"]]}

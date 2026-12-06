@@ -291,6 +291,76 @@ def ensure_answer_block(dry):
 
 
 
+AUTO_ACCEPT_H = 24   # PO-Heron r1703（P&R-PO-Heron-436）：Processed 沒寫字超過 24 小時由機器代收
+BACKLOG_H = 6
+BACKLOG_OUT = WORK / "Obsidian/BH/agent/hot-mover/processed-backlog.json"
+_TPL = HUMAN.parent / "模板" / "Humanban 卡（hot 同用）.md"
+
+
+def _arthur_marks(t):
+    """L231：段落問題框、%%／== 標註也算 Arthur 寫字；模板本來就有的不算。"""
+    try:
+        tpl = _TPL.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        tpl = ""
+    body = t[t.find("\n---", 4) + 4:] if t.startswith("---\n") else t
+    ann = [a.strip() for a in re.findall(r"%%(.+?)%%", body, re.S) if a.strip() and a not in tpl]
+    hl = [h for h in re.findall(r"==([^=\n]{2,})==", body) if h not in tpl]
+    return ann + hl
+
+
+def auto_accept(dry):
+    """GLOBAL L146／L203／L231(c)：Arthur 按 Processed、其他與所有框都空白或只選 LGTM＝認可。
+    寫卡席與管理 PO 都沒收時，超過 AUTO_ACCEPT_H 由機器代收成 Accepted（已審核記 hot-mover）；
+    有寫字的不收，超過 BACKLOG_H 列進 processed-backlog.json 給寫卡席與管理 PO。常駐卷不收。"""
+    rows, backlog, now = [], [], time.time()
+    if not PROC.is_dir():
+        return rows
+    for p in sorted(PROC.glob("*.md")):
+        if p.name.startswith(".") or CONFLICT.search(p.name):
+            continue
+        try:
+            t = p.read_text(encoding="utf-8"); age_h = (now - p.stat().st_mtime) / 3600
+        except (OSError, UnicodeError):
+            continue
+        if lane(p) != "Processed" or age_h < BACKLOG_H:
+            continue
+        resident = str(_fm_field(t, "常駐") or "").lower() in ("true", "是", "yes")
+        f = _arthur_fields(t)
+        sel = f.get("選擇") if isinstance(f, dict) else None
+        lgtm_only = isinstance(sel, list) and all(str(x).strip().upper() == "LGTM" for x in sel)
+        blank = isinstance(f, dict) and all(k == "選擇" for k in f) and (sel in (None, []) or lgtm_only) and not _arthur_marks(t)
+        item = {"card": p.name, "writer": _fm_field(t, "writer"), "管理 PO": _fm_field(t, "管理 PO"),
+                "age_h": round(age_h, 1), "arthur_wrote": not blank, "resident": resident}
+        if blank and not resident and age_h >= AUTO_ACCEPT_H:
+            stamp = "hot-mover " + time.strftime("%m-%d %H:%M") + " 代收（Processed 沒寫字超過 %d 小時；P&R-PO-Heron-436）" % AUTO_ACCEPT_H
+            if not dry:
+                end = t.find("\n---", 4)
+                fm = re.sub(r'^欄:.*$', "欄: Accepted", t[4:end], count=1, flags=re.M)
+                lines, out, i, done = fm.split("\n"), [], 0, False
+                while i < len(lines):
+                    if lines[i].startswith("已審核:") and not done:
+                        out += ["已審核:", '  - "' + stamp + '"']; done = True; i += 1
+                        while i < len(lines) and lines[i].startswith((" ", "-")):
+                            i += 1
+                        continue
+                    out.append(lines[i]); i += 1
+                if not done:
+                    out += ["已審核:", '  - "' + stamp + '"']
+                p.write_text("---\n" + "\n".join(out) + t[end:], encoding="utf-8")
+            rows.append({"auto_accept": p.name, "writer": item["writer"], "age_h": item["age_h"]})
+        else:
+            backlog.append(item)
+    if not dry:
+        try:
+            BACKLOG_OUT.parent.mkdir(parents=True, exist_ok=True)
+            BACKLOG_OUT.write_text(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "backlog_h": BACKLOG_H,
+                                               "items": backlog}, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+    return rows
+
+
 def _is_primary_node():
     """單例寫入者跟著 PRIMARY.json 走（R131L42、R131L120）；讀不到指標時沿舊行為只認 node-a。"""
     import json as _json, socket as _socket
@@ -366,6 +436,7 @@ def main():
     rows = conflicts(dry)
     rows += mirror_scrumban(dry)
     rows += ensure_answer_block(dry)
+    rows += auto_accept(dry)
     rows += metabolize(dry)
     for d, want, to in ((HOT, OUT_LANES, PROC), (PROC, BACK_LANES, HOT)):
         if not d.is_dir():
