@@ -1,16 +1,16 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "fbe93689d68964ffc5239fb87025199a0326985227500144107ddafbc1147a7e",
+  "revision": "20a4b52abe637cab3964297c404006dc3b376debdfe67cbc768c5f11bed94a52",
   "parents": [
-    "de1370c7c01eca331a2836c4db6f991a801951390baa4f81be88c49d2523df32"
+    "fbe93689d68964ffc5239fb87025199a0326985227500144107ddafbc1147a7e"
   ],
-  "release_label": "MIRROR-EDIT-20261207T040343",
+  "release_label": "MIRROR-EDIT-20261207T041533",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T040343",
+  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T041534",
   "author": "PO-Heron（writer）；Arthur post-review",
-  "created_at": "2026-12-07T04:03:43+0800",
+  "created_at": "2026-12-07T04:15:34+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 GLOBAL/GLOBAL.md、GLOBAL/SOURCES.md。rollback＝current 指回 de1370c7c01eca331a2836c4db6f991a801951390baa4f81be88c49d2523df32",
+  "change": "外層直接修改：改 GLOBAL/GLOBAL.md、GLOBAL/SOURCES.md。rollback＝current 指回 fbe93689d68964ffc5239fb87025199a0326985227500144107ddafbc1147a7e",
   "changed_files": [
     "GLOBAL/GLOBAL.md"
   ]

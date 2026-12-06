@@ -135,6 +135,28 @@ def point(parent, addr, req):
         link.unlink(); os.symlink(f"revisions/{addr}", link)
 
 
+def heal_layer_links():
+    """r1717：根目錄的 L0–L3 捷徑若被別的程式以 os.replace 換成一般檔／資料夾，把新內容收回 L 層並補回捷徑。"""
+    healed = []
+    for L in ("L0", "L1", "L2", "L3"):
+        base = H / L
+        if not base.is_dir():
+            continue
+        for real in base.iterdir():
+            if real.name == "README.md":
+                continue
+            top = H / real.name
+            if top.is_symlink() or not top.exists():
+                if not top.exists() and not top.is_symlink():
+                    os.symlink(f"{L}/{real.name}", top); healed.append(real.name + ":relinked")
+                continue
+            if top.is_file() and real.is_file():
+                os.replace(top, real); os.symlink(f"{L}/{real.name}", top); healed.append(real.name + ":file-folded")
+            else:
+                healed.append(real.name + ":CONFLICT-dir")
+    return healed
+
+
 def is_primary():
     try:
         p = json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text())["primary"]
@@ -161,7 +183,7 @@ def residue(root=None, cfg_path=None):
     for f in sorted(files):
         if f.suffix not in (".md", ".json", ".yaml", ".yml"):
             continue
-        rel = f.relative_to(root).as_posix()
+        rel = _re.sub(r"^L[0-3]/", "", f.relative_to(root).as_posix())  # r1717：L0–L3 分層後照舊路徑比對 exclude／allow_in
         if any(rel.startswith(e) or rel == e for e in ex) or rel.startswith((".", "_")) or "/." in rel:  # r1672：_mirror-residue.json 等自己的輸出不算殘留
             continue
         try:
@@ -287,6 +309,12 @@ def main():
     if not (is_primary() or force):
         print(json.dumps(dict(report, action="SKIP_NOT_PRIMARY"), ensure_ascii=False)); return 0
     ts = now().strftime("%Y%m%dT%H%M%S")
+    try:
+        _healed = heal_layer_links()
+        if _healed:
+            report["layer_heal"] = _healed
+    except Exception as exc:
+        report["layer_heal"] = ["error:" + type(exc).__name__]
     if known and (changed or removed):
         if st.get("revision") == cur:
             if "GLOBAL/GLOBAL.md" in changed:  # 宣告配探針（PO-Heron r1692）：claim-lint FAIL 不發版
@@ -311,6 +339,8 @@ def main():
     wrote = 0
     for rel, h in want.items():
         dst = H / rel
+        if dst.is_symlink():  # r1717：L0–L3 分層後根目錄是捷徑，寫實體檔，別把捷徑換成一般檔
+            dst = Path(os.path.realpath(dst))
         if dst.is_file() and sha(dst.read_bytes()) == h:
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
