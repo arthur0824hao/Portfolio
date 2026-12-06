@@ -477,6 +477,14 @@ def lint_card(path):
                 _top = _blk[:600]
                 if not (re.search(r'這題要決定|議程', _top) and re.search(r'怎麼走到這裡|前因|來由', _top)):
                     add('CARD_TOPIC_NO_PREAMBLE', '每個題開頭先寫「**這題要決定**：…」與「**怎麼走到這裡**：…」', _head[:30])
+    # Portal-Heron 12-06 23:5x drift BP（Arthur 12-06 在〈report卷｜Socratic（常駐）〉其他欄「drift:沒有每topic下面放輸入框 我必須到這裡才能文字回應」）：
+    # 常駐 report卷「最新」裡每個 ### 件也要有自己的回應框；上面那段只管討論卷／plan卷，report卷漏掉。
+    if p.name.startswith('report卷'):
+        for _blk in re.split(r'(?m)^(?=### )', _sec('最新'))[1:]:
+            _head = _blk.splitlines()[0][4:].strip()
+            _bt = re.sub(r'(?ms)^```.*?^```[^\n]*$', lambda m_: m_.group(0) if 'INPUT[' in m_.group(0) else '', _blk)
+            if 'INPUT[' not in _bt:
+                add('CARD_TOPIC_NO_ANSWER_ZONE', 'report卷「最新」每一件結尾放自己的回應框（INPUT[textArea…:回報.<id>]）', _head[:30])
     _unproc = {b['actual'].split('@')[0] for b in bad if b['clause'] == 'CARD_ANSWER_UNPROCESSED'}
     bad = [b for b in bad if not (b['clause'] == 'CARD_INPUT_NOT_CLEARED' and b['actual'] in _unproc)]
     return bad
