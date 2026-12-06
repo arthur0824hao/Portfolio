@@ -46,7 +46,7 @@ def main(root):
         for f in files:
             p = os.path.join(d, f)
             rel = os.path.relpath(p, root).replace(os.sep, "/")
-            if rel == "tools/sanitize_check.py":
+            if rel in ("tools/sanitize_check.py", ".git"):  # git worktree 的 .git 是指標檔，不進 repo
                 continue
             if FORBIDDEN_NAMES.search(f):
                 hits.append(("forbidden-file", rel, 0))
