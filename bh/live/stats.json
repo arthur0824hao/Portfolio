@@ -18,7 +18,7 @@
  "blocked_actions": {
   "released": 0,
   "declined": 0,
-  "waiting": 2
+  "waiting": 1
  },
  "rule_sync": {
   "checks": 457,
