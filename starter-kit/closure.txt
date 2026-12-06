@@ -1,0 +1,4 @@
+# 種子：先放 M1–M3 入口，Raven 的閉包盤點出來後補齊
+.bh/scripts/po/harness-mirror.py
+.bh/scripts/po/checkbook.py
+.bh/scripts/po/panel.py
