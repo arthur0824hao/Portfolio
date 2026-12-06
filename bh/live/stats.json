@@ -1,7 +1,7 @@
 {
  "harness": {
-  "revision": "e7f4420d04e2",
-  "revisions_kept": 151,
+  "revision": "de1370c7c01e",
+  "revisions_kept": 152,
   "global_rule_tags": 170,
   "global_lines": 363,
   "ir_rules": 20,
@@ -26,15 +26,12 @@
  },
  "tracker": {
   "worlds": [
-   "Avatar",
+   "BH",
    "ETC",
-   "Governance",
    "Portal",
    "School",
-   "Study",
-   "TRPG",
-   "develop"
+   "Study"
   ],
-  "domains": 10
+  "domains": 14
  }
 }

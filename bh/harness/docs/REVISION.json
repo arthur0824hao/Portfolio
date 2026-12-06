@@ -1,16 +1,16 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "e7f4420d04e245ee23f3715c21b932dec464e48a82b1850d22159aa63a020ca0",
+  "revision": "de1370c7c01eca331a2836c4db6f991a801951390baa4f81be88c49d2523df32",
   "parents": [
-    "d1175f613b2d620371b53792cfe46e5dbdcdde29ea56e8331b083478394269b7"
+    "e7f4420d04e245ee23f3715c21b932dec464e48a82b1850d22159aa63a020ca0"
   ],
-  "release_label": "MIRROR-EDIT-20261207T011001",
+  "release_label": "MIRROR-EDIT-20261207T035803",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T011002",
+  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T035804",
   "author": "PO-Heron（writer）；Arthur post-review",
-  "created_at": "2026-12-07T01:10:02+0800",
+  "created_at": "2026-12-07T03:58:04+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 CLUSTER/Finch/GENERAL.md。rollback＝current 指回 d1175f613b2d620371b53792cfe46e5dbdcdde29ea56e8331b083478394269b7",
+  "change": "外層直接修改：改 CLUSTER/Finch/GENERAL.md、CONTRACTS/CIRCUIT.json、CONTRACTS/DOMAIN-REGISTRY.json、GLOBAL/GLOBAL.md、GLOBAL/SOURCES.md、PERSONAS/Finch/Portal-Finch/ROLE.json、PERSONAS/Finch/School-Finch/ROLE.json、PERSONAS/Finch/TRPG-Finch/ROLE.json。rollback＝current 指回 e7f4420d04e245ee23f3715c21b932dec464e48a82b1850d22159aa63a020ca0",
   "changed_files": [
     "GLOBAL/GLOBAL.md"
   ]

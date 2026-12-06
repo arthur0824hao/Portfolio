@@ -1,17 +1,95 @@
 {
-  "schema": "bh/domain-registry/v0-draft",
-  "source": "PO-Heron r1682 盤點：hot／processing 卡的 Domain 欄（BH 55、School 29、Study 17、Portal 8、Avatar 1、TRPG 1）＋ CONTRACTS/CIRCUIT.json PO-Goose domain 清單；Arthur 12-06 00:31 新增 Domain 層（Study／Speech／B）",
+  "schema": "bh/domain-registry/v1",
+  "source": "PO-Heron r1682 盤點：hot／processing 卡的 Domain 欄（BH 55、School 29、Study 17、Portal 8、Avatar 1、TRPG 1）＋ CONTRACTS/CIRCUIT.json PO-Goose domain 清單；Arthur 12-06 00:31 新增 Domain 層（Study／Speech／B）；v1：Arthur 2026-12-06 討論卷｜BH（常駐）題 5 回答「把Governance改成BH / BH下有各種domain是Governance的分項 比如worktime flow  代謝method   tracker...  各種體內的   Portal就是體外的部分 / Avatar作為Domain歸進Portal / TRPG作為Domain歸進Portal / Develop感覺好像要刪掉?  算了先做為Domain歸進Portal」（PO-Heron r1677 寫入）",
   "confirm": "hot〈討論卷｜BH（常駐）〉題 5",
   "domains": [
     {
-      "world": "Governance",
-      "domain": "BH",
+      "world": "BH",
+      "domain": "Harness",
       "seats": [
         "PO-Heron",
         "PO-Goose"
       ],
-      "scope": "Harness、規則、看板、bh-engine、Weaver",
-      "status": "draft（討論卷題 2 建議）"
+      "scope": "規則、注入、回覆版型",
+      "status": "Arthur 12-07 定 world；domain 細分 PO-Heron 擬"
+    },
+    {
+      "world": "BH",
+      "domain": "worktime",
+      "seats": [
+        "PO-Heron",
+        "PO-Goose"
+      ],
+      "scope": "各席 worktime flow（head／tail／view）",
+      "status": "同上"
+    },
+    {
+      "world": "BH",
+      "domain": "Metabolism",
+      "seats": [
+        "Librarian-Goose",
+        "PO-Heron"
+      ],
+      "scope": "代謝 method 與代謝 circuit",
+      "status": "同上"
+    },
+    {
+      "world": "BH",
+      "domain": "tracker",
+      "seats": [
+        "PO-Heron",
+        "PO-Goose"
+      ],
+      "scope": "看板、tracker、circuit 流程表",
+      "status": "同上"
+    },
+    {
+      "world": "BH",
+      "domain": "bh-engine",
+      "seats": [
+        "PO-Heron",
+        "PO-Goose"
+      ],
+      "scope": "bh-engine、Weaver、nerve、節點與主節點",
+      "status": "同上"
+    },
+    {
+      "world": "Portal",
+      "domain": "Portal",
+      "seats": [
+        "Portal-Heron",
+        "Portal-Goose"
+      ],
+      "scope": "Portal／Workbench、主機連線、tunnel",
+      "status": "Arthur 12-05 01:59 歸 Portal-Heron"
+    },
+    {
+      "world": "Portal",
+      "domain": "Avatar",
+      "seats": [
+        "Portal-Heron"
+      ],
+      "scope": "Avatar、CE",
+      "status": "Arthur 12-07 定歸 Portal"
+    },
+    {
+      "world": "Portal",
+      "domain": "TRPG",
+      "seats": [
+        "TRPG-Heron",
+        "TRPG-Goose"
+      ],
+      "scope": "桌遊（忍神）",
+      "status": "Arthur 12-07 定歸 Portal"
+    },
+    {
+      "world": "Portal",
+      "domain": "develop",
+      "seats": [
+        "Portal-Heron"
+      ],
+      "scope": "開發環境",
+      "status": "Arthur 12-07 定暫歸 Portal（之後可能刪）"
     },
     {
       "world": "Study",
@@ -32,61 +110,26 @@
         "Study-Heron",
         "Study-Goose"
       ],
-      "scope": "圖研究（CIRCUIT.json PO-Goose 清單的 Graph Research）",
+      "scope": "圖研究",
       "status": "draft"
     },
     {
       "world": "Study",
       "domain": "Socratic",
       "seats": [
-        "Socratic 相關席"
+        "Study-Heron"
       ],
       "scope": "Socratic 課堂對話",
-      "status": "draft：Study 還是 Portal 待確認"
+      "status": "draft：Study 還是 Portal 待 Arthur"
     },
     {
       "world": "School",
       "domain": "School",
       "seats": [
         "School-Heron",
-        "School-Goose-1",
-        "School-Goose-2"
+        "School-Goose"
       ],
       "scope": "學校事務、備審",
-      "status": "draft"
-    },
-    {
-      "world": "Portal",
-      "domain": "Portal",
-      "seats": [
-        "Portal-Heron"
-      ],
-      "scope": "Portal／Workbench、主機連線、tunnel",
-      "status": "draft（Arthur 12-05 01:59：develop 與 Portal 兩個 world 歸 Portal-Heron）"
-    },
-    {
-      "world": "develop",
-      "domain": "develop",
-      "seats": [
-        "Portal-Heron"
-      ],
-      "scope": "開發環境",
-      "status": "draft"
-    },
-    {
-      "world": "Avatar",
-      "domain": "CE",
-      "seats": [],
-      "scope": "Avatar／CE",
-      "status": "draft"
-    },
-    {
-      "world": "TRPG",
-      "domain": "TRPG",
-      "seats": [
-        "TRPG-Heron"
-      ],
-      "scope": "桌遊",
       "status": "draft"
     },
     {
@@ -96,5 +139,12 @@
       "scope": "其他",
       "status": "draft"
     }
-  ]
+  ],
+  "worlds": {
+    "BH": "體內：BH 本身的治理與運作",
+    "Portal": "體外：對外產品與開發環境",
+    "Study": "研究",
+    "School": "學習",
+    "ETC": "其他"
+  }
 }
