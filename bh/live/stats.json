@@ -16,8 +16,8 @@
   "other": 328
  },
  "blocked_actions": {
-  "released": 35,
-  "declined": 2,
+  "released": 0,
+  "declined": 0,
   "waiting": 1
  },
  "rule_sync": {

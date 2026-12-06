@@ -1,0 +1,61 @@
+# bh.engine component registry — hot-plug SSoT
+# Toggle enabled without uninstalling the plugin. Pi loads ONLY bh.engine;
+# every nerve/prompt/hook is a component of that plugin.
+plugin: bh.engine
+hot_plug: true
+# Read on session_start. Disable a component = next session omits it.
+
+components:
+  self-reload:
+    enabled: true
+    source: .bh/pi-extensions/bh-engine/self-reload.ts
+    description: Native same-session reload tool; queued is not loaded; fresh instance receipt required.
+
+  hooks:
+    enabled: true
+    source: .bh/pi-extensions/bh-nerves/index.ts
+    maps_to: bh.memory? false
+    description: CC hook table via compositor (SessionStart…Stop). One copy of nerves.
+
+  persona:
+    enabled: true
+    source: .bh/scripts/persona-inject.sh
+    description: SessionStart persona assembly (Claude). Pi currently thin-pointer.
+
+  memory:
+    enabled: true
+    source: .bh/scripts/bh-memory.sh
+    description: bh.memory — not yet a pi tool; still CLI/PG.
+
+  herdr-state:
+    enabled: true
+    source: herdr-managed
+    description: herdr overwrites ~/.pi/agent/extensions/herdr-agent-state.ts
+
+  husk-compact:
+    enabled: true
+    source: ~/.pi/agent/extensions/husk-auto-compact
+    description: fold into this plugin next; still a sidecar dir
+
+  prompts:
+    enabled: true
+    source: .bh/prompts
+    description: WAG/scenario prompts; hot-plug by file in that tree
+
+  # Arthur 2026-09-02: fleet scripts ran 1000s+ because pi bash has no default timeout.
+  script-timeout:
+    enabled: true
+    seconds: 600
+    source: .bh/pi-extensions/bh-engine/script-timeout.mjs
+    description: Cap every pi bash tool to 600s (env BH_SCRIPT_TIMEOUT_SECONDS overrides).
+
+  # Claude Code event chain (already compositor-fanout = hot-plug at hook layer)
+  cc-session-start:
+    enabled: true
+    source: .bh/hooks/persona-inject.sh
+  cc-stop-compositor:
+    enabled: true
+    source: .bh/hooks/stop-compositor.sh
+  cc-posttool-compositor:
+    enabled: true
+    source: .bh/hooks/posttool-compositor.sh

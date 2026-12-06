@@ -141,6 +141,141 @@
     "@H/CONTRACTS/CIRCUIT.json",
     "@H/CONTRACTS/PORTAL-PARALLEL-LINES.json"
    ]
+  },
+  "bh-engine": {
+   "src": [
+    ".bh/scripts/bh-engine/bh-engine.py",
+    ".bh/scripts/bh-engine/bh-engine-guardian.py",
+    ".bh/scripts/bh-engine/bh-engine-sentinel.py",
+    ".bh/scripts/bh-engine/bh_engine_journal.py",
+    ".bh/scripts/bh-engine/bh_cron.py",
+    ".bh/scripts/bh-engine/cluster_primary.py",
+    ".bh/scripts/bh-engine/cluster-primary.py",
+    ".bh/scripts/bh-engine/connector-canary.py",
+    ".bh/scripts/bh-engine/bh_engine_tui.py",
+    ".bh/engine/dispatch.py",
+    ".bh/Workbench/website/backend/routes/bh_engine.py",
+    "~/.local/share/bh-engine-host-routing/native/bh_engine_chatgpt_plugin/host_routing.py",
+    "~/.local/share/bh-engine-host-routing/native/bh_engine_chatgpt_plugin/remote_contract.py",
+    "~/.local/share/bh-engine-host-routing/native/bh_engine_chatgpt_plugin/remote_policy.py",
+    "~/.local/share/bh-engine-host-routing/native/bh_engine_chatgpt_plugin/remote_engine.py",
+    "~/.local/share/bh-engine-host-routing/native/bh_engine_chatgpt_plugin/execution_surface.py"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/bh-engine/ARCHITECTURE.md",
+    ".bh/engine/README.md",
+    ".bh/bh-engine/components.yaml"
+   ]
+  },
+  "workbench": {
+   "src": [
+    ".bh/Workbench/website/backend/app_factory.py",
+    ".bh/Workbench/website/backend/route_registry.py",
+    ".bh/Workbench/website/backend/resilient_provider.py",
+    ".bh/Workbench/website/backend/seat_target_worktree_projection.py",
+    ".bh/Workbench/website/backend/obsidian_projection.py",
+    ".bh/Workbench/website/backend/agent_state.py",
+    ".bh/Workbench/website/backend/hook_store.py",
+    ".bh/Workbench/website/backend/manual_transfer.py",
+    ".bh/Workbench/website/backend/kestrel_fleet.py",
+    ".bh/Workbench/website/backend/routes/checkup.py",
+    ".bh/Workbench/website/backend/routes/goals_board.py",
+    ".bh/Workbench/website/backend/routes/hang_watchdog.py",
+    ".bh/Workbench/website/backend/routes/bounded_probe_status.py",
+    ".bh/Workbench/website/backend/routes/skills.py",
+    ".bh/Workbench/website/backend/routes/themes.py",
+    ".bh/Workbench/website/backend/test_resilient_provider.py",
+    ".bh/Workbench/website/backend/test_seat_target_worktree_projection.py",
+    ".bh/Workbench/website/backend/test_obsidian_projection.py",
+    ".bh/Workbench/website/backend/test_hook_store.py",
+    ".bh/Workbench/website/backend/test_manual_transfer.py",
+    "~/.local/share/bh-primary-r1226/wb-source/.bh/Workbench/website/backend/routes/purge.py",
+    "~/.local/share/bh-primary-r1226/wb-source/.bh/Workbench/website/static/purge-widget.js"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/workbench/ARCHITECTURE.md"
+   ]
+  },
+  "ep": {
+   "src": [
+    ".bh/scripts/ep-where.py",
+    ".bh/scripts/ep-explain.py",
+    ".bh/scripts/ep-cite-resolve.py",
+    ".bh/scripts/ep-central-archive.py",
+    ".bh/scripts/ep-worker-liveness-sensor.py",
+    ".bh/scripts/ep-gpu-health.py",
+    ".bh/scripts/ep-progress-freshness-lint.py",
+    ".bh/scripts/ep-required-cohort-truth.py",
+    ".bh/scripts/ep-paper-run-preflight.py",
+    ".bh/scripts/ep-pod-pin-discipline-lint.py",
+    ".bh/scripts/ep-owner-supersession-lint.py",
+    "~/.local/share/ep-cli/launcher.py",
+    ".bh/Workbench/website/backend/routes/ep_analytics.py",
+    "~/.local/share/bh-primary-r1226/wb-source/.bh/Workbench/website/backend/routes/exp_assembler.py"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/ep/ARCHITECTURE.md"
+   ]
+  },
+  "weaver": {
+   "src": [
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/submission.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/admission.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/jobs.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/node_sensor.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/progress.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/lifecycle_v3.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/check_approval.py",
+    "~/.local/share/bh-weaver/resident/releases/bb7eacdd104487a78101068d48c41bbeb85917c9695a99b9127b17e85db368a6/cockpit/return_ingest.py",
+    ".bh/scripts/bh-engine/weaver-standing-bind.py",
+    ".bh/scripts/bh-engine/bh_engine_handover.py"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/weaver/ARCHITECTURE.md"
+   ]
+  },
+  "wag": {
+   "src": [
+    ".bh/scripts/wag-control.py",
+    ".bh/scripts/wag-driver.py",
+    ".bh/scripts/wag-standalone-restart.py",
+    ".bh/scripts/wag-list.py",
+    ".bh/scripts/wag-situation.py",
+    ".bh/scripts/wag-workset-block-classify.py",
+    ".bh/scripts/wag-cross-host-aggregate.py",
+    ".bh/scripts/wag-close-log.py",
+    ".bh/scripts/wag-wake-rhythm-contract.py",
+    ".bh/scripts/wag-prompt-budget.py",
+    ".bh/scripts/wag-doctor-recheck-snapshot.py",
+    ".bh/scripts/wag/wag-tier-baseline-daily.py",
+    ".bh/Workbench/website/backend/wag_health.py"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/wag/ARCHITECTURE.md"
+   ]
+  },
+  "nerve": {
+   "src": [
+    ".bh/scripts/nerve/nerve-layer-compute.py",
+    ".bh/scripts/nerve/nerve-manifest-lint.py",
+    ".bh/scripts/nerve/opencode-bh-nerve-gate.py",
+    ".bh/scripts/nerve/dynamic-nerve-engine.py",
+    ".bh/scripts/nerve/bh-glossary-propose.py",
+    ".bh/scripts/nerve/bh-glossary-obsidian.py",
+    ".bh/scripts/nerve/glossary-ssot-crosswalk.py",
+    ".bh/scripts/nerve-registry-add.py",
+    ".bh/scripts/nerve-index-regen.py",
+    ".bh/scripts/nerve-report.py"
+   ],
+   "docs": [
+    ".bh/docs/portfolio/nerve/ARCHITECTURE.md"
+   ]
+  },
+  "live": {
+   "src": [],
+   "docs": [
+    ".bh/docs/portfolio/live/ARCHITECTURE.md"
+   ]
   }
  }
 }

@@ -13,7 +13,3 @@
 | src | [install-panel-timer.sh](./src/install-panel-timer.sh) | 29 | PO-Heron 2026-11-22：每分鐘搬 hot 卡（hot-mover）＋重算 panel（cold-panel→seat-panels，5 分鐘內不重算）。 |
 | src | [worktime-board.py](./src/worktime-board.py) | 83 | Cold page: every LLM seat's worktime flow (head/tail), projected from Harness/WORKTIME. |
 | docs | [PO-REPORT.json](./docs/PO-REPORT.json) | 120 | "acp_report": { |
-
-這次沒有公開 1 個檔（只列檔名與原因，不列內容）：
-
-- `docs/PANEL.md`：掃描命中：cloudflare-tunnel-id、private-name
