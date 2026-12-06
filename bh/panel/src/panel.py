@@ -86,7 +86,7 @@ def template_panel():
         "CLUSTER": {},
         "LOCAL": {"state": "NOT_SELECTED", "source": str(FLOW_DIR / "<seat>.json"), "items": []},
     }
-    for kind in ("Heron", "Goose", "Agent"):
+    for kind in ("Heron", "Goose", "Agent", "Finch"):  # r1714
         path = FLOW_DIR / f"CLUSTER-{kind}.json"
         if not path.is_file():
             layers["CLUSTER"][kind] = {"state": "MISSING", "source": str(path), "items": []}
@@ -130,11 +130,11 @@ def _node_id():
 def pr_ledger(seat):
     ledger = read_pr_ledger(seat)
     if ledger["state"] != "OK":
-        print("PR_LEDGER MISSING", f"Obsidian.BH:agent/{seat}/PR.md", "（R131L125：建立本席的 P&R 帳）")
+        print("PNR_LEDGER MISSING", f"Obsidian.BH:agent/{seat}/PR.md", "（R131L125：建立本席的 P&R 帳）")
         return None
-    print("PR_LEDGER", json.dumps({"seat": seat, "open": ledger["open"], "total": ledger["total"]}, ensure_ascii=False))
+    print("PNR_LEDGER", json.dumps({"seat": seat, "open": ledger["open"], "total": ledger["total"]}, ensure_ascii=False))
     for row in ledger["rows"]:
-        print("PR_OPEN", row.get("編號"), "｜", row.get("問題", "")[:70], "｜誰能解：", row.get("誰能解", ""), "｜", row.get("狀態", "")[:40])
+        print("PNR_OPEN", row.get("編號"), "｜", row.get("問題", "")[:70], "｜誰能解：", row.get("誰能解", ""), "｜", row.get("狀態", "")[:40])
     return {"open": ledger["open"], "total": ledger["total"]}
 
 
@@ -666,7 +666,7 @@ def panel_liveness(stale_hours=24, report=None):
     registry_error = None
     try:
         reg = json.loads((WORK / "Obsidian/BH/Harness/REGISTRY/CURRENT-SEATS.json").read_text(encoding="utf-8"))
-        seats = [x for k in ("Agent", "Goose", "Heron") for x in reg.get(k, [])]
+        seats = [x for k in ("Agent", "Goose", "Heron", "Finch") for x in reg.get(k, [])]  # r1714
     except (OSError, ValueError) as exc:
         seats = sorted(last)
         registry_error = f"{type(exc).__name__}: {exc}"
