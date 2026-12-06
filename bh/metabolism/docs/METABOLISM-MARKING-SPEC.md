@@ -11,7 +11,7 @@ v2 起本規格以四步為骨架；v1 與四步有出入處一律以四步為�
 | 1 聚合 | 同類的放在一起（同主題、同產出源、同類型的檔或內容） | `group` | 執行者掃描時先填建議 group，Librarian 定案 |
 | 2 拆模組 | 每個 group 決定歸屬的現行模組（哪個唯一來源、哪個 owner 擁有）；不屬任何模組的就是「切下來的部分」 | `module`（`-`＝切下來的） | Librarian 定，owner 確認 |
 | 3 distill | 切下來的部分裡還有用的內容，蒸餾進對應模組的現行來源，回寫 evidence | `evidence` | 該模組 owner |
-| 4 delete | 蒸餾完、內容已有去處的原件永久刪除；先開 Arthur Human Gate 卡（先奏後斬），獲批範圍內才執行；MOVE／REBUILD／COMPACT 歸第 3 步 distill（R131L99） | `mark`、`status` | Raven |
+| 4 delete | 蒸餾完、內容已有去處的原件搬進同層 `_to_delete/`；永久刪除＝Arthur 按 WB 首頁「清除」（fallback：hot 刪除卡＋blocked loom）；MOVE／REBUILD／COMPACT 歸第 3 步 distill（GLOBAL〈代謝＝四步〉） | `mark`、`status` | 執行者搬；Arthur 清除 |
 
 順序不能跳：沒有 group 不定 module；module 為 `-` 且還沒 evidence 的不能 cleanse（REBUILD 類例外：可重建，不需蒸餾）。
 
@@ -19,7 +19,7 @@ v2 起本規格以四步為骨架；v1 與四步有出入處一律以四步為�
 
 - **標記不動檔。** 這一輪只產生標記，不搬、不刪、不改原檔；標記本身就是決策紀錄，可整批撤回。唯一例外見 §5（D 槽緊急）。
 - **標記放在旁邊的帳本，不寫進原檔、不改檔名。** 原檔的 SHA 不變，指標和連結不會壞。
-- **分工**：掃描與寫帳本＝執行者（Raven／Finch／subPO-Goose，機器活）；DELETE 的前提＝History JSONL 已有該件內容去處；_to_delete/ 內的件不再滿 7 天自動刪除：該部位 History JSONL 有它的「內容去處」（distill 去處，或與保留件同 sha256），且 Arthur 已在 DELETE Human Gate 卡授權該批，才由 Raven 永久刪除（R131L99 取代 7 天自動刪除）；沒有內容去處的不刪，退回 Librarian-Goose 補 distill（Arthur 11-04 19:59「可以」，回 PO-Heron 7 天自動清空提案）。 分類規則、模糊項判定、總帳，以及執行者沒做或做不完時的直接執行＝Librarian-Goose（最終 sink，BH-266）；可回退的先斬後奏（BH-267），不等抽樣核准。執行者照 §3 規則能自己判的直接標；判不了的標 `ASK`，交 Librarian。
+- **分工**：掃描與寫帳本＝執行者（Raven／Finch／subPO-Goose，機器活）；DELETE＝搬進同層 `_to_delete/`，前提＝該部位 History JSONL 已有該件內容去處（distill 去處，或與保留件同 sha256）；沒有內容去處的不搬，退回 Librarian-Goose 補 distill；`_to_delete/` 由 Arthur 按 WB 首頁「清除」永久刪除，按鈕不能用時席位在 hot 開刪除卡並打包 blocked loom（GLOBAL〈代謝＝四步〉）。 分類規則、模糊項判定、總帳，以及執行者沒做或做不完時的直接執行＝Librarian-Goose（最終 sink，BH-266）；可回退的先斬後奏（BH-267），不等抽樣核准。執行者照 §3 規則能自己判的直接標；判不了的標 `ASK`，交 Librarian。
 - 各席自己的 C24 代謝照舊；本帳本把各席回報也收進來，Librarian 核對數字。
 
 ## 1. 帳本位置與格式
@@ -48,7 +48,7 @@ v2 起本規格以四步為骨架；v1 與四步有出入處一律以四步為�
 | `DISTILL` | 有用內容還沒進現行來源 | owner 先蒸餾，回寫 evidence 後改標 MOVE |
 | `MOVE` | 已蒸餾或已無用，可移進同層 `_to_delete/`（可還原） | 執行者照 §4 執行 |
 | `REBUILD` | 可重建的快取或產物（套件快取、建置產物、可重下載的模型） | 執行者可直接清（§5） |
-| `DELETE` | 永久刪除；只限 Arthur 已授權「直接代謝掉」的類別 | Raven 執行 |
+| `DELETE` | 內容已有去處，搬進同層 `_to_delete/` 等 Arthur 按 WB「清除」 | 執行者搬；Arthur 清除 |
 | `COMPACT` | 不是刪檔，是回收空間（vhdx 壓縮、git gc、DB vacuum） | 需停服務者屬 Arthur gate |
 | `ASK` | 規則判不了、owner 不明、或可能是別人的進行中資料 | Librarian 直接判定並執行（可回退：preimage 進 _to_delete/、事後通知 owner）；只有不可回退的才問 Arthur |
 
