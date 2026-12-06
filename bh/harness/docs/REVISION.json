@@ -1,16 +1,16 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "ecc1d4d2d3d7b1d87c9093178f3701077bef2159f05f06ad7cfc6e1022a97fef",
+  "revision": "73eee049d11f1d66d2be5f4bd34bfff574743f2dd13d6d0c357e533745fc8afa",
   "parents": [
-    "605c7a0a0a6b231979c629a931afe2135337fb89d53aa19ef01f36d1efc4d4dd"
+    "ecc1d4d2d3d7b1d87c9093178f3701077bef2159f05f06ad7cfc6e1022a97fef"
   ],
-  "release_label": "MIRROR-EDIT-20261207T060001",
+  "release_label": "MIRROR-EDIT-20261207T065002",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T060002",
+  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T065002",
   "author": "PO-Heron（writer）；Arthur post-review",
-  "created_at": "2026-12-07T06:00:02+0800",
+  "created_at": "2026-12-07T06:50:02+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 CONTRACTS/DOMAIN-REGISTRY.json、GLOBAL/modules/實驗.md、PERSONAS/Heron/Study-Heron/PERSONA.md。rollback＝current 指回 605c7a0a0a6b231979c629a931afe2135337fb89d53aa19ef01f36d1efc4d4dd",
+  "change": "外層直接修改：改 GLOBAL/modules/節點網.md、REGISTRY/GLOSSARY.json。rollback＝current 指回 ecc1d4d2d3d7b1d87c9093178f3701077bef2159f05f06ad7cfc6e1022a97fef",
   "changed_files": [
     "GLOBAL/GLOBAL.md"
   ]
