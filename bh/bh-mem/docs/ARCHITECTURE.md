@@ -69,7 +69,7 @@ flowchart LR
 | [skill-cache-query.sh](../src/skill-cache-query.sh) | 查技能的中繼資料快取，查不到再退回一般搜尋 |
 | [memory-obsidian-mirror.py](../src/memory-obsidian-mirror.py) | 把記憶鏡射成筆記檔。它會先刪舊的輸出子目錄；曾經 `--out` 給錯路徑就會靜靜刪掉別處的檔，現在刪除目標必須落在宣告過的鏡像根目錄內，否則直接拒絕 |
 
-同一個目錄裡還有補算向量、套用資料表變更、說明搜尋結果、同步席位設定等幾支腳本（`husk-memory-sync.py` 未公開），用途見各檔開頭的說明，這裡不展開。
+同一個目錄裡還有補算向量、套用資料表變更、說明搜尋結果、同步席位設定等幾支腳本（含 [husk-memory-sync.py](../src/husk-memory-sync.py)），用途見各檔開頭的說明，這裡不展開。
 
 ## 三本書
 
