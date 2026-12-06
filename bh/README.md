@@ -1,5 +1,8 @@
 # BH（Become Human）
 
+> 這裡是展示用的節錄：挑出來的原始碼與設計文檔，已去識別化，不能直接安裝。可以自己架節點的 starter kit 正在製作中。
+> This is a curated, sanitized excerpt for reading, not an installable release. A starter kit for running your own node is in progress.
+
 BH 是我（郝東彥）一個人設計、維運的多代理工作系統。它讓 ChatGPT、Claude 這類 AI 代理分散在三台主機上，接手彼此的工作；碰到刪檔、重啟服務、對外發布這類動作，會停下來交給我決定。
 
 BH is a multi-agent system I designed and run by myself. It lets AI agents on three machines pick up each other's work, and makes them stop and hand risky actions (deleting files, restarting services, publishing) to a human.
