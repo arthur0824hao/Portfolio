@@ -1,8 +1,15 @@
-/* WB 首頁「清除」按鈕（Portal-Heron 2026-12-06）。放法：首頁加 <div id="bh-purge"></div> 與 <script src="/static/purge-widget.js" defer></script>。
+/* WB 首頁「清除」按鈕（Portal-Heron 2026-12-06；12-07 移進首頁內容）。放法：頁面加 <div id="bh-purge"></div> 與 <script src="/static/purge-widget.js" defer></script>。
+   有 #wb-root（WB 單頁）時，面板掛進首頁 .wb-home .wb-main（Arthur Panel 數量之下），換頁就收起，回首頁再掛回；沒有 #wb-root 時留在原位。
    顯示各節點 _to_delete 的件數與大小，連不上的節點標紅；按一次變成確認，再按一次才刪。 */
 (function () {
   var root = document.getElementById('bh-purge'); if (!root) return;
   if (root.dataset.path && location.pathname.replace(/\/$/, '') !== root.dataset.path) { root.remove(); return; }
+  var host = document.getElementById('wb-root');
+  if (host) {
+    root.remove(); root.removeAttribute('style');
+    var place = function () { var main = host.querySelector('.wb-home .wb-main'); if (main && root.parentNode !== main) main.appendChild(root); };
+    new MutationObserver(place).observe(host, {childList: true, subtree: true}); place();
+  }
   var css = document.createElement('style');
   css.textContent = '#bh-purge{border:1px solid var(--line,#2a4a55);border-radius:8px;padding:12px 14px;margin:12px 0;font-size:14px}' +
     '#bh-purge h2{font-size:16px;margin:0 0 8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}#bh-purge h2 small{font-weight:400;opacity:.7;font-size:12.5px}' +
