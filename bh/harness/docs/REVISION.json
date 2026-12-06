@@ -1,16 +1,16 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "20a4b52abe637cab3964297c404006dc3b376debdfe67cbc768c5f11bed94a52",
+  "revision": "74ee3865e876604ce53e87e837b3d2d2cea574f40ad8c4708bed508438799339",
   "parents": [
-    "fbe93689d68964ffc5239fb87025199a0326985227500144107ddafbc1147a7e"
+    "20a4b52abe637cab3964297c404006dc3b376debdfe67cbc768c5f11bed94a52"
   ],
-  "release_label": "MIRROR-EDIT-20261207T041533",
+  "release_label": "MIRROR-EDIT-20261207T051244",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T041534",
+  "request_id": "PO-Heron.Harness.MirrorEdit.20261207T051244",
   "author": "PO-Heron（writer）；Arthur post-review",
-  "created_at": "2026-12-07T04:15:34+0800",
+  "created_at": "2026-12-07T05:12:44+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 GLOBAL/GLOBAL.md、GLOBAL/SOURCES.md。rollback＝current 指回 fbe93689d68964ffc5239fb87025199a0326985227500144107ddafbc1147a7e",
+  "change": "外層直接修改：改 CONTRACTS/BLOCKED-LOOM.md、GLOBAL/GLOBAL.md、GLOBAL/modules/分工.md、GLOBAL/modules/卷面與卡片.md、GLOBAL/modules/實驗.md、GLOBAL/modules/設計.md。rollback＝current 指回 20a4b52abe637cab3964297c404006dc3b376debdfe67cbc768c5f11bed94a52",
   "changed_files": [
     "GLOBAL/GLOBAL.md"
   ]

@@ -5,4 +5,4 @@
 | 類別 | 檔案 | 行數 | 說明 |
 |---|---|---:|---|
 | src | [loom-shape-lint.py](./src/loom-shape-lint.py) | 21 | loom-shape-lint：寫件席交付前自檢（CONTRACTS/LOOM-SHAPE-LINT 的 L1–L8＋S1）。 |
-| docs | [BLOCKED-LOOM.md](./docs/BLOCKED-LOOM.md) | 35 | 被擋 loom（BLOCKED-LOOM）v1.2 |
+| docs | [BLOCKED-LOOM.md](./docs/BLOCKED-LOOM.md) | 38 | 被擋 loom（BLOCKED-LOOM）v1.2 |

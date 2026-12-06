@@ -14,6 +14,8 @@
 - 另附 BLOCKED.json（schema bh/blocked-loom/v1）：seat、request_id、effect_id（從未發過 effect 寫 NOT_STARTED）、blocked_action（一句話）、block_message_raw（擋下訊息原文）、tool_tried（被擋的工具與呼叫）、purpose、destination（寫到哪、哪台主機）、rollback、no_replay=true、created_at。
 - 附 README.md，三行給 Arthur：要做什麼、為什麼、會動到哪裡。
 
+- 在別台機器執行：WEAVE.json machines 寫 `{"id":"<節點>","route":{"type":"ssh","ssh_alias":"<節點>"},"work_root":"<該節點 WORK_ROOT>"}`，LOOM.json 每個節點寫 `"machine":"<節點>"`，並在 `inputs` 列出要帶過去的檔（scripts/、payload/）；Weaver 遠端只送 NODES/、ARTIFACTS/、PACKAGE.json、CONFIG.json 與 inputs（resident ef_runtime.remote()）。route 只寫字串時，r1684 起 Weaver 從字串或節點 id 推 ssh_alias。
+
 ## 放處
 `<WORK_ROOT>/.bh/Loom&Weave/blocked-looms/`（node-a：~/Work/.bh/Loom&Weave/blocked-looms/；R131L41）。Weaver 不掃描、不執行此資料夾（含 declined/、returned/）。
 
@@ -30,5 +32,6 @@
 ret 回到原席位後，原席位在 WB 卡留言附 ret 路徑與結果，管理 PO 移 Accepted。
 
 ## 不做的事
-- 不換工具、不改寫內容去閃過擋下（GLOBAL〈六〉）。
+- 不換工具、不改寫內容去閃過擋下（GLOBAL〈六〉）：閃過＝沒經 Arthur 放行就用別的路把被擋的動作做掉。
+- 包寫錯不是閃過（Arthur 2026-12-07 04:08「阿就是blocked loom pkg啊 你寫錯了就重寫一個」，bh.mem 1000008239）：Weaver 回 OWNER_MACHINE_INPUT、形狀不合、輸入沒帶到這類包本身的錯，原席位當輪照同一動作、同一目的地重寫一包，仍放 blocked-looms 等 Arthur 上移，舊包與 ret 留帳；卡上同一張更新，不另開。
 - 舊放在 `<WORK_ROOT>/.bh/TEMP/<ID>/blocked-looms/` 的包，原席位下一輪補成上面的形狀後搬到新放處；已放行但只有描述的 intake（BH-365 四包）由原席位補成可執行包。
