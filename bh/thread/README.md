@@ -33,3 +33,7 @@ WAG 可以提醒收件方查信。**讀取**留下看過哪份正文的憑據；
 [查看離線示範](./demo.py)
 
 [回子系統索引](../README.md) · [WAG](../wag/README.md) · [Panel](../panel/README.md) · [代謝](../metabolism/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

@@ -34,3 +34,7 @@ Thread 提供已封存的工作記錄。讀者可以先看代謝產生的摘要�
 [查看離線示範](./demo.py)
 
 [回子系統索引](../README.md) · [Thread](../thread/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

@@ -1,0 +1,68 @@
+{
+  "adoption": "ARTHUR_APPROVED",
+  "agenda": {
+    "definition": "CONTRACTS/CIRCUIT.json phases.agenda 與 residual",
+    "minimum": 10,
+    "unit": "domain"
+  },
+  "answer_format": "Arthur 以選項代號開頭，補充放在代號後",
+  "approval_id": "ARTHUR-ACP-2026-10-08-0754-PO-HERON-R69",
+  "arthur_input": "需要 Arthur 回應的事一律以 grill 題呈現；plan 重點只陳述狀態（Arthur 2026-10-01）",
+  "attack_verdicts": "第 1–8 輪與 J 批的攻擊裁定維持有效（Arthur 2026-10-05 23:17（PO-Heron chat））",
+  "classification": {
+    "DEFAULTABLE": {
+      "criteria": [
+        "implementation ordering",
+        "retry edge",
+        "receipt strategy",
+        "equivalent technical choice",
+        "minimal repair inside approved scope"
+      ],
+      "release": "Arthur omits → use declared DEFAULT",
+      "requirement": "show DEFAULT in question"
+    },
+    "MUST_REPLY": {
+      "criteria": [
+        "Arthur authority",
+        "IR mutation",
+        "infrastructure mutation",
+        "folder creation outside BH/TEMP",
+        "sensitive/destructive effect",
+        "new resource authorization",
+        "subjective product acceptance"
+      ],
+      "release": "explicit Arthur answer"
+    }
+  },
+  "classification_rule": "authority 歸屬題（誰決定、誰寫入、誰持有）一律 MUST_REPLY。題目只留給觸及 arthur_gates 的事（POLICY/ARTHUR-GATE-AUTHORITY-VNEXT.act_first）；其餘直接做完，寫進回報的〈我做了什麼〉；PO 以外的席位把做了什麼回報給 PO",
+  "item_source": "每題附 source（owner current plan、最新回件或 Arthur 原話的檔名／訊息識別）與 observed_at；來源屬現行者才列入。PO round 的題組依 agenda。實作偏離已批准設計時，修正屬已授權工作，寫進 L 並交 writer；留給 Arthur 的是設計本身的新決定（Arthur 2026-10-06 03:40（PO-Heron chat））。骨架、佔位與本席能直接做好的事直接做，放進 L，Arthur 在圖或 STAGE 上看到再指正；題目留給真正需要他決定的事（Arthur 2026-10-06 08:47（PO-Heron chat）：「你有功夫問我這個問題不如直接做好」）",
+  "labeling": "每題標示 MUST_REPLY 或 DEFAULTABLE；破壞性 effect（刪除、移除測試、移除器官）一律 MUST_REPLY",
+  "must_reply": [
+    "Arthur authority",
+    "IR mutation",
+    "infrastructure mutation",
+    "folder creation outside BH/TEMP",
+    "sensitive/destructive effect",
+    "new resource authorization",
+    "subjective product acceptance"
+  ],
+  "numbering": "每輪 Grill 的題號帶 c<circuit 次數>r<round> 前綴（例：c2r7-G1）；兩位 PO 各自計數（Arthur 2026-10-06，PO-Goose chat）",
+  "order": [
+    "選項與建議",
+    "展開各選項的必要說明"
+  ],
+  "pre_read": "寫 Grill 前先讀四處並去重：本席的 Plan、Thread/Arthur/TODO.md（各席待答題）、對面 PO 給本席的決議 Thread、該 domain Goose 的 Plan/CURRENT；Arthur 已答的事直接採用並標出處，他席已問而待答的題引用其題號（Arthur 於 PO-Goose chat，經 PO-Goose Thread 4173af741bbc）",
+  "reasoning": "建議的理由寫到二階：每題交代第一階影響（選了之後立刻改變什麼）、機制（為什麼會這樣）、二階影響（接著會帶出什麼）、反事實或代價（選另一邊會付出什麼）、authority 邊界（這題為什麼是 Arthur 的、或為什麼留白可採建議）；五項齊備才算完成（Arthur 於 PO-Goose chat，經 PO-Goose Thread 4e48f58e684a）",
+  "recap": "結尾附建議答案總表（題號＋建議選項），Arthur 可一行回覆代號",
+  "receiver_classes": {
+    "PO": "PO-Goose：domain 指揮、優先序、驗收規格、路由與權限缺口",
+    "PO-Heron": "基建、規則（RML）與設計的決定：Harness、格式、設計骨架與各階批准",
+    "domain_goose": "領域內容的決定與深談",
+    "source": "Arthur 2026-10-05 22:39（PO-Heron chat）"
+  },
+  "routing": "能以 Thread 向 Goose 或 Agent 取得的答案，放進 Thread。成熟的 grill 寫兩處：本席的 chat，以及一封 Thread 給 PO——Heron 席寫給 PO-Heron，Goose 席寫給 PO-Goose；PO 自己的 grill 寫給對面的 PO（PO-Heron 寫給 PO-Goose，PO-Goose 寫給 PO-Heron）。Arthur 在任一處回答即生效，先收到的有效回答為準；收到答案的一側以 Thread 把原話與來源送給另一側，另一側去重、讀回，同一題只留一個決定；一般深談與通知單寫一處。PO 收到各席的件後投影成三類：action（已授權、直接做或派工）、grill、通知（Arthur 頁的 know）（Arthur 2026-10-06 08:47（PO-Heron chat）：「PO就寫到對面PO去  Heron寫PO.H  Goose寫PO.G」；Arthur 於 PO-Goose chat，經 PO-Goose Thread 2c9f7b97ca04）",
+  "schema": "bh/acp-grill-protocol/v1",
+  "unanswered": "DEFAULTABLE 題留白＝採建議；MUST_REPLY 等 Arthur 明確回答，等待期間維持現狀。同一題在 chat 呈現兩輪後停駐為該席 Arthur 頁的 do 項（where＝該席 chat），之後的 need-grill 只計新題；Arthur 回答時照常生效。空白的 arthur.return＝DEFAULTABLE 且題面有明示建議的題逐題採建議、Arthur 零補充；MUST_REPLY 題照前句等 Arthur 明確回答（Arthur 2026-10-08 07:54（PO-Heron chat）；Arthur 2026-10-08 於 subPO-Goose chat，經 42bb7a407321）。當輪有明示答案的題以答案為準；採入後重新計算 need-grill，已答的題去重、之後的回報只留一行結論。每一題都寫出明示的建議",
+  "unit": "一題一單元",
+  "yes_no": "題目本身二選一時寫成是否題"
+}

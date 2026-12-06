@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""hot 卡隨欄位自動進出（Arthur 2026-11-21 21:41 WB「標了processed可以自動移出hot嗎」）。
+
+Obsidian.Main:human/hot/ 只放輪到 Arthur 的卡：
+  hot 裡 欄＝Processed／Issue&&Agenda（輪到寫的席位） → 移到 scrumban/processing/
+  processing 裡 欄＝Ready／Active（又輪到 Arthur）     → 移回 human/hot/
+Accepted 照 R131L127 由寫的席位代謝，不在這裡搬。worktime 兩個資料夾都讀，席位照樣收得到卡。
+由 Arthur 改卡的那台（.bh/Thread/.cluster/EDIT-NODE.json 指定，沒有就等於主節點）搬並寫心跳；主節點只在它心跳超過 10 分鐘時接手（PR-PO-Heron-422，PO-Heron r1668；原 r1574 只在主節點跑）；panel.py 每次 head／放行後呼叫。
+    python3 hot-mover.py [--dry-run]
+"""
+import time, json, os, re, socket, sys, time
+from pathlib import Path
+
+WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
+HUMAN = Path(os.environ.get("OBSIDIAN_MAIN_VAULT") or WORK / "Obsidian/Main") / "human"
+HOT, PROC = HUMAN / "hot", HUMAN.parent / "scrumban" / "processing"  # Arthur 11-26 16:50 WB「human下只留 hot 跟 cold」（PO-Heron r1565）
+OUT_LANES = {"Processed", "Issue&&Agenda"}
+BACK_LANES = {"Ready", "Active"}
+# Arthur 2026-11-23 15:20 WB「啊accpted怎麼沒人收」（PO-Heron r1475）：欄＝Accepted 的卡自動收到 scrumban/accepted/。
+ACC_LANES = {"Accepted"}
+ACC_DIR = HUMAN.parent / "scrumban" / "accepted"
+LOG = WORK / ".bh/state/hot-mover.jsonl"
+
+
+def lane(p):
+    try:
+        t = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    if not t.startswith("---\n"):
+        return None
+    m = re.search(r'^欄:\s*"?([^"\n]*?)"?\s*$', t[4:t.find("\n---", 4)], re.M)
+    return m.group(1).strip() if m else None
+
+
+def move(src, dst_dir, dry):
+    dst = dst_dir / src.name
+    if dst.exists():
+        return {"skip": src.name, "reason": "目的地已有同名檔"}
+    if not dry:
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        os.rename(src, dst)
+    return {"moved": src.name, "from": src.parent.name, "to": dst_dir.name}
+
+
+CONFLICT = re.compile(r"\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}")
+TRASH = HUMAN.parent / "_to_delete" / "sync-conflict-auto"
+
+
+def _other(t):
+    """frontmatter 其他 欄位（Arthur 留言）的文字行。"""
+    end = t.find("\n---", 4) if t.startswith("---\n") else -1
+    fm = t[4:end] if end > 0 else ""
+    m = re.search(r'^其他:(.*?)(?=^\S[^\n]*:|\Z)', fm, re.M | re.S)
+    if not m:
+        return []
+    return [x.strip().strip('"|').strip() for x in m.group(1).splitlines() if x.strip().strip('"|').strip()]
+
+
+def _arthur_fields(t):
+    """r1656d（PR-PO-Heron-407）：Arthur 會寫的欄位＝「其他」「選擇」＋卡上 meta-bind 輸入框綁定的欄位根（INPUT[...:討論.x] → 討論）。
+    回傳 {欄位: 值}，只收有值的；讀不懂 frontmatter 就退回只看「其他」。"""
+    end = t.find("\n---", 4) if t.startswith("---\n") else -1
+    if t.startswith("---\n") and end < 0:
+        return None  # r1658（PO-Goose e5b11e9e95ae）：frontmatter 開了沒關＝截斷，無法核對
+    _bind = re.findall(r"INPUT\[[^\]\n]*?:([^\]\s:]+)\]", t)
+    keys = {"其他", "選擇"} | {k.split(".")[0] for k in _bind}
+    try:
+        import yaml
+        fm = yaml.safe_load(t[4:end]) if end > 0 else {}
+        if fm is not None and not isinstance(fm, dict):
+            return None  # r1659（PO-Goose 54613bb1a291）：根不是 mapping（例如 sequence）＝無法核對
+        fm = fm if isinstance(fm, dict) else {}
+    except Exception:
+        return None  # r1657（PO-Goose 4de2038f9c5b）：讀不懂＝無法判定，呼叫端要留原處，不能當成沒有留言
+    for _b in _bind:  # r1658：綁 a.b 但 a 有值卻不是 dict＝資料根形狀不符，無法核對
+        _parts = _b.split(".")
+        _v = fm
+        for _p in _parts[:-1]:
+            _v = _v.get(_p) if isinstance(_v, dict) else _v
+            if _v is not None and not isinstance(_v, dict):
+                return None
+    out = {}
+    for k in keys:
+        v = fm.get(k)
+        if v not in (None, "", [], {}):
+            out[k] = v
+    return out
+
+
+def conflicts(dry):
+    """Syncthing 衝突副本（R131L131 維運自動化；School-Heron／Study-Heron 11-22 回報）：
+    副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 Main/_to_delete/sync-conflict-auto/<日>/（不刪）；
+    否則留在原地、記 review，交寫卡席位看。"""
+    rows = []
+    for d in (HOT, PROC):
+        if not d.is_dir():
+            continue
+        for p in sorted(d.glob("*.md")):
+            if not CONFLICT.search(p.name):
+                continue
+            stem = CONFLICT.sub("", p.name)
+            orig = next((q for q in (HOT / stem, PROC / stem) if q.is_file()), None)
+            row = {"conflict": p.name, "from": d.name}
+            try:
+                ct = p.read_text(encoding="utf-8")
+                ot = orig.read_text(encoding="utf-8") if orig else ""
+            except (OSError, UnicodeError) as e:
+                rows.append(dict(row, review=f"讀不到：{type(e).__name__}")); continue
+            if not orig:
+                rows.append(dict(row, review="找不到正本")); continue
+            older = p.stat().st_mtime <= orig.stat().st_mtime
+            missing = [x for x in _other(ct) if x not in ot]
+            _of = _arthur_fields(ot); _cf = _arthur_fields(ct)
+            if _of is None or _cf is None:  # r1657：任一邊 frontmatter 讀不懂就不搬，記 review 交寫卡席位
+                rows.append(dict(row, review="frontmatter 讀不懂（" + ("副本" if _cf is None else "正本") + "），無法核對 Arthur 欄位，留原處")); continue
+            missing += [k for k, v in _cf.items() if _of.get(k) != v and k != "其他"]  # r1656d：選擇與輸入框欄位也比
+            if older and not missing:
+                dst = TRASH / __import__("time").strftime("%Y%m%d") / d.name
+                if not dry:
+                    dst.mkdir(parents=True, exist_ok=True)
+                    os.rename(p, dst / p.name)
+                rows.append(dict(row, moved_to=str(dst.relative_to(HUMAN.parent))))
+            else:
+                rows.append(dict(row, review=("副本比正本新" if not older else "副本有正本沒有的 Arthur 留言"), missing=missing[:3]))
+    return rows
+
+
+STUB_MARK = "bh-hot-stub"
+SCRUMBAN = HUMAN.parent / "scrumban" / "cards"
+STUB_TRASH = HUMAN.parent / "_to_delete" / "hot-stubs"
+
+
+def _fm_field(t, key):
+    end = t.find("\n---", 4) if t.startswith("---\n") else -1
+    m = re.search(r'^' + key + r':\s*"?([^"\n]*?)"?\s*$', t[4:end], re.M) if end > 0 else None
+    return m.group(1).strip() if m else ""
+
+
+def mirror_scrumban(dry):
+    """Arthur 2026-11-23 15:11 WB「human/hot下要有active跟ready啊」（PO-Heron r1474）：
+    Humanban 的卡（scrumban/cards，跟 Notion 同步，不能搬）只要 類＝Human、欄＝Ready／Active，
+    就在 hot 放一張「↗ 卡名」入口，內容嵌入原卡；原卡離開 Ready／Active，入口移到 Main/_to_delete/hot-stubs/。"""
+    rows, want = [], {}
+    if SCRUMBAN.is_dir():
+        for c in sorted(SCRUMBAN.glob("*.md")):
+            try:
+                t = c.read_text(encoding="utf-8")[:6000]
+            except (OSError, UnicodeError):
+                continue
+            if _fm_field(t, "類") == "Human" and _fm_field(t, "欄") in BACK_LANES:
+                want["↗ " + c.name] = c
+    for name, c in want.items():
+        dst = HOT / name
+        body = f"%% {STUB_MARK}: scrumban/cards/{c.name} %%\n![[scrumban/cards/{c.stem}]]\n"
+        if dst.exists() and dst.read_text(encoding="utf-8") == body:
+            continue
+        if not dry:
+            HOT.mkdir(parents=True, exist_ok=True)
+            dst.write_text(body, encoding="utf-8")
+        rows.append({"stub": name, "for": "scrumban/cards/" + c.name})
+    for d in (HOT, PROC):
+        for p in sorted(d.glob("↗ *.md")) if d.is_dir() else []:
+            if p.name in want and d == HOT:
+                continue
+            try:
+                if STUB_MARK not in p.read_text(encoding="utf-8")[:300]:
+                    continue
+            except (OSError, UnicodeError):
+                continue
+            to = STUB_TRASH / time.strftime("%Y%m%d")
+            if not dry:
+                to.mkdir(parents=True, exist_ok=True)
+                os.replace(p, to / p.name)
+            rows.append({"stub_retired": p.name, "to": str(to.relative_to(HUMAN.parent))})
+    return rows
+
+
+COLD = WORK / ".bh/Metabolism/cold/files/hot"
+
+
+def metabolize(dry):
+    """R131L127(4)＋R131L83：欄＝Accepted 的 Human 卡由寫的席位代謝——原件進 .bh/Metabolism/cold/files/hot/<writer>/、
+    INDEX.jsonl 記 sha256 與理由，再從看板拿掉。Arthur 2026-11-23 15:30「accepted的規則是什麼? 我問你為什麼沒收」：
+    node-a 每分鐘代各席自動做（PO-Heron r1476）。範圍：human/hot、scrumban/processing、scrumban/accepted（舊誤收區）、
+    scrumban/cards 裡 類＝Human 的卡。"""
+    import hashlib, shutil
+    rows = []
+    srcs = []
+    for d in (HOT, PROC, ACC_DIR):
+        srcs += [p for p in sorted(d.glob("*.md")) if d.is_dir()]
+    if SCRUMBAN.is_dir():
+        srcs += sorted(SCRUMBAN.glob("*.md"))
+    for p in srcs:
+        if p.name.startswith(".") or CONFLICT.search(p.name):
+            continue
+        try:
+            t = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        if _fm_field(t, "欄") != "Accepted":
+            continue
+        if str(_fm_field(t, "常駐") or "").strip().strip('"').lower() in ("true", "是", "yes"):
+            continue  # PO-Heron r1682（Arthur 2026-12-06 00:42「你在所有卷的基礎metadata加一個常駐的開關」；其他卷種除非標明，不常駐、跑完就代謝）：取代原本 kind＝discuss 一律不代謝
+        if p.parent == SCRUMBAN and _fm_field(t, "類") != "Human":
+            continue
+        writer = re.sub(r"[^\w.-]", "", _fm_field(t, "writer")) or "unknown"
+        data = p.read_bytes(); sha = hashlib.sha256(data).hexdigest()
+        dst = COLD / writer / p.name
+        if dst.exists() and hashlib.sha256(dst.read_bytes()).hexdigest() != sha:
+            dst = dst.with_name(dst.stem + "-" + sha[:8] + dst.suffix)
+        rel = str(p.relative_to(HUMAN.parent))
+        row = {"hot_path": "Obsidian.Main:" + rel, "cold_path": ".bh/Metabolism/cold/files/hot/" + writer + "/" + dst.name,
+               "bytes": len(data), "sha256": sha, "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+               "reason": "欄＝Accepted，hot-mover 自動代謝（Arthur 11-23 15:30）", "rule": "R131L127(4)、R131L83"}
+        if not dry:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if not dst.exists():
+                shutil.copy2(p, dst)
+            if hashlib.sha256(dst.read_bytes()).hexdigest() != sha:
+                rows.append({"metabolize_skip": p.name, "reason": "冷存副本比對不符"}); continue
+            with open(COLD / writer / "INDEX.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            # Arthur 2026-12-02 19:21 WB「改成一律開新卡 雙鏈舊卡 或用![[]]內嵌」（PO-Heron r1651）：舊卡要能被 [[ ]] 連到，
+            # 收 Accepted 後留在 Obsidian 庫內的 scrumban/archive/<writer>/（Humanban 不顯示），不再從庫裡移除；冷存副本與 INDEX 照舊。
+            arch = HUMAN.parent / "scrumban" / "archive" / writer / p.name
+            if arch.exists() and hashlib.sha256(arch.read_bytes()).hexdigest() != sha:
+                arch = arch.with_name(arch.stem + "-" + sha[:8] + arch.suffix)
+            arch.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(arch))
+        rows.append({"metabolized": rel, "to": row["cold_path"], "archived_in_vault": "scrumban/archive/" + writer + "/" + p.name})
+    return rows
+
+
+def ensure_answer_block(dry):
+    """Arthur 2026-11-22 16:07「action卡下面該有的也要有阿」：hot／processing 的卡缺範本下半段（狀態按鈕、回答欄、目前表）就自動補上（PO-Heron r1406）。"""
+    tpl = next((d / "Humanban 卡（hot 同用）.md" for d in (HOT.parent.parent / "模板", HOT.parent.parent / "模板") if (d / "Humanban 卡（hot 同用）.md").exists()), HOT.parent.parent / "模板" / "Humanban 卡（hot 同用）.md")
+    try:
+        lines = tpl.read_text(encoding="utf-8").splitlines()
+        i0 = next(i for i, l in enumerate(lines) if l.startswith(("## 回答", "## 狀態")))
+        i1 = next((i for i, l in enumerate(lines) if i > i0 and l.startswith("## 歷史")), len(lines))  # r1656：不把範本的「## 歷史」也接進卡（PO-Goose 1f20ee6e93e2）
+        tail = "\n".join(lines[i0:i1]).rstrip() + "\n"
+        _c0 = next((i for i, l in enumerate(lines) if l.startswith("## 目前") and i < i0), None)  # r1656：卡沒有「## 目前」時一起補（四段完整）
+        tail_cur = ("\n".join(lines[_c0:i0]).rstrip() + "\n\n") if _c0 is not None else "## 目前\n\n沒有。\n\n"
+    except Exception:
+        return []
+    rows = []
+    for d in (HOT, PROC):
+        for p in sorted(d.glob("*.md")) if d.is_dir() else []:
+            if p.name.startswith(".") or CONFLICT.search(p.name):
+                continue
+            # PO-Heron r1563：School-Heron cd73ca497dd2 回報 Arthur 按 Processed 後卡片內文被洗成只剩範本下半段。
+            # 疑似本函式在 Obsidian 寫檔途中讀到半個檔再整檔寫回（競態）。改成：剛動過 15 秒內不碰、讀寫之間檔案有變不碰、
+            # 內文（frontmatter 之後）幾乎是空的不碰，寫入用暫存檔＋os.replace。
+            try:
+                st0 = p.stat()
+            except OSError:
+                continue
+            if time.time() - st0.st_mtime < 15:
+                continue
+            t = p.read_text(encoding="utf-8")
+            if "meta-bind-button" in t or "BUTTON[scrumban-status" in t or STUB_MARK in t[:300]:
+                continue
+            _end = t.find("\n---", 4) if t.startswith("---\n") else -1
+            if len(t[_end + 4:].strip()) < 200 if _end > 0 else len(t.strip()) < 200:
+                rows.append({"answer_block_skipped_near_empty": p.name, "dir": d.name})
+                continue
+            if not dry:
+                st1 = p.stat()
+                if (st1.st_mtime, st1.st_size) != (st0.st_mtime, st0.st_size):
+                    continue
+                _tmp = p.with_name("." + p.name + ".hm-tmp")
+                _mh = re.search(r"(?m)^## (歷史|先前)", t)
+                _tail = (tail_cur if not re.search(r"(?m)^## 目前", t) else "") + tail  # 每張卡各算，不累加
+                _new = (t[:_mh.start()].rstrip() + "\n\n" + _tail + "\n" + t[_mh.start():]) if _mh else (t.rstrip() + "\n\n" + _tail + "\n## 歷史\n\n沒有。\n")
+                _ma = re.search(r"(?m)^## (回答|狀態)[ \t]*$", t)
+                if _ma:  # r1656c（PO-Goose d52e8dbab0d6）：卡已有回答段（只有人寫的字、沒有控制）→ 控制併進原回答段，不另開第二個回答，人寫的字原樣留著
+                    _ctrl = tail.split("\n", 1)[1] if "\n" in tail else ""
+                    if re.search(r"(?m)^### 你的回答與狀態", t):
+                        _ctrl = _ctrl.split("### 你的回答與狀態")[0]
+                    _pre = t[:_ma.start()]
+                    if not re.search(r"(?m)^## 目前", t):
+                        _pre = _pre.rstrip() + "\n\n" + tail_cur
+                    _new = _pre + t[_ma.start():_ma.end()] + "\n\n" + _ctrl.strip("\n") + "\n" + t[_ma.end():]
+                    if not re.search(r"(?m)^## (歷史|先前)", _new):
+                        _new = _new.rstrip() + "\n\n## 歷史\n\n沒有。\n"
+                _tmp.write_text(_new, encoding="utf-8")
+                os.replace(_tmp, p)
+            rows.append({"answer_block_added": p.name, "dir": d.name})
+    return rows
+
+
+
+def _is_primary_node():
+    """單例寫入者跟著 PRIMARY.json 走（R131L42、R131L120）；讀不到指標時沿舊行為只認 node-a。"""
+    import json as _json, socket as _socket
+    h = (os.environ.get("BH_NODE") or _socket.gethostname()).lower()
+    node = "node-a" if (h == "node-a" or h.startswith("node-a")) else h.split(".")[0]
+    try:
+        prim = _json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))["primary"].lower()
+    except Exception:
+        prim = "node-a"
+    return node == prim, node, prim
+
+
+# PR-PO-Heron-422（Arthur 討論卷 syncanswer「不應該等主節點hotmover  是這裡就要hot move  然後reverse給主節點 主節點再diffuse」）：
+# 搬卡由 Arthur 改卡的那台（預設 node-a）負責，每次跑寫心跳；主節點只在心跳超過 STALE_S 秒（或沒有心跳）時接手。
+HB = WORK / "Obsidian/BH/agent/hot-mover/heartbeat.json"
+def _edit_node():
+    """改卡節點跟指標檔 .bh/Thread/.cluster/EDIT-NODE.json 走（同 PRIMARY.json，R131L189 不綁定任何機器）；沒有指標就等於主節點。"""
+    if os.environ.get("BH_HOT_MOVER_EDIT_NODE"):
+        return os.environ["BH_HOT_MOVER_EDIT_NODE"].lower()
+    try:
+        return json.loads((WORK / ".bh/Thread/.cluster/EDIT-NODE.json").read_text(encoding="utf-8"))["edit_node"].lower()
+    except Exception:
+        try:
+            return json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))["primary"].lower()
+        except Exception:
+            return ""
+EDIT_NODE = _edit_node()
+STALE_S = int(os.environ.get("BH_HOT_MOVER_STALE_S") or 600)
+
+
+def _writer_decision(node, prim, now=None, hb_path=None):
+    """回 (要不要搬, 原因)。改卡那台永遠搬；主節點在改卡那台心跳過期時接手；其他節點不搬。"""
+    now = time.time() if now is None else now
+    hb_path = Path(hb_path or HB)
+    if node == EDIT_NODE:
+        return True, "edit-node"
+    age = None
+    try:
+        hb = json.loads(hb_path.read_text(encoding="utf-8"))
+        if hb.get("node") == EDIT_NODE:
+            age = now - float(hb["epoch"])
+    except Exception:
+        age = None
+    if node == prim:
+        if age is None or age > STALE_S:
+            return True, "primary-takeover（%s 心跳%s）" % (EDIT_NODE, "沒有" if age is None else "已 %d 秒" % age)
+        return False, "%s 心跳 %d 秒內，由它搬" % (EDIT_NODE, age)
+    return False, "本機不是改卡節點也不是主節點"
+
+
+def _beat(node, hb_path=None):
+    hb_path = Path(hb_path or HB)
+    hb_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = hb_path.with_name("." + hb_path.name + ".tmp")
+    tmp.write_text(json.dumps({"node": node, "epoch": time.time(), "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, hb_path)
+
+def main():
+    # PO-Heron r1666（PR-PO-Heron-428）：--help 只印說明；不認得的參數不搬卡、回 2
+    _args = sys.argv[1:]
+    if any(x in ("-h", "--help") for x in _args):
+        print(__doc__); return 0
+    _bad = [x for x in _args if x != "--dry-run"]
+    if _bad:
+        print("hot-mover：不認得的參數 " + " ".join(_bad) + "（只收 --dry-run、--help）", file=sys.stderr); return 2
+    dry = "--dry-run" in sys.argv
+    _isprim, node, prim = _is_primary_node()
+    ok, why = _writer_decision(node, prim)
+    if not dry and not ok:
+        print("HOT_MOVER SKIP：%s（本機 %s，主節點 %s，改卡節點 %s）" % (why, node, prim, EDIT_NODE)); return 0
+    if not dry and why == "edit-node":
+        _beat(node)
+    rows = conflicts(dry)
+    rows += mirror_scrumban(dry)
+    rows += ensure_answer_block(dry)
+    rows += metabolize(dry)
+    for d, want, to in ((HOT, OUT_LANES, PROC), (PROC, BACK_LANES, HOT)):
+        if not d.is_dir():
+            continue
+        for p in sorted(d.glob("*.md")):
+            if p.name.startswith(".") or CONFLICT.search(p.name):
+                continue
+            try:
+                if not p.is_file():
+                    continue
+                ln = lane(p)
+                if ln in want:
+                    r = move(p, to, dry); r["lane"] = ln; rows.append(r)
+            except OSError as exc:
+                rows.append({"move_retry": p.name, "from": d.name,
+                             "reason": str(exc), "errno": exc.errno})
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    if rows and not dry:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOG, "a", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(dict(r, at=stamp), ensure_ascii=False) + "\n")
+    for r in rows:
+        print("HOT_MOVER", json.dumps(r, ensure_ascii=False))
+    if not rows:
+        print("HOT_MOVER 無需搬動")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

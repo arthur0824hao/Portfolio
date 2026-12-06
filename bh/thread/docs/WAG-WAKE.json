@@ -1,0 +1,52 @@
+{
+  "schema": "bh/wag-wake-contract/v1",
+  "source": "Arthur 2026-10-10 13:52（PO-Heron chat）：「wag檢測到有Thread 且agent 沒在work 倒數一分鐘就叫醒他 用acp協議喚醒」",
+  "goal": "Agent 席的收件匣有 Thread、席位停在 idle 時，bh-wag 倒數 60 秒後以一行 ACP 喚醒該席",
+  "reader_validation": "WAG 只做喚醒判定，ZIP／THREAD 結構驗證由實際讀取該件的一方在讀取時做一次（CIR-PO-50 agenda 3 ACCEPT；PO-Heron R498）。",
+  "owners": {
+    "rule": "PO-Heron",
+    "implementation": "Raven（bh-engine adapter；R131L56 接 subPO-Goose 撤席後的空缺）",
+    "host_install": "各 cluster Prime 在自己的主機安裝並讀回"
+  },
+  "transport": {
+    "sync": "syncthing 同步整個 Thread/（Agent、Heron、Goose、Arthur 四區）為一個資料夾 bh-thread，sendreceive，刪除保留 30 天；成員＝Arthur 機器（node-a）與各 cluster 主 node",
+    "inbox": "Thread/Agent/<ID>/ 根層的 *.zip；同層 History/ 與 Plan/ 屬狀態區",
+    "conflict": "出現 *.sync-conflict-* 時，bh-wag 寫一封 thread-notice 給該資料夾的 owner 席"
+  },
+  "engine": {
+    "runner": "每台主機一個 bh-wag resident，掛在 bh-engine.cron（bh_cron，resident job，gated＋NCS）",
+    "scope": "本機的 Agent 席：REGISTRY/CURRENT-SEATS.json 的 agent_hosts 等於本機",
+    "send_path": "唯一送出口：seat-host-io.py send --mode submit-verify --source wag；herdr 席走 herdr agent prompt。pause 開關掛在這個出口",
+    "paste": "submit-verify：確認文字落地後送出；落地確認逾時就清空 composer，留待下一次 fire",
+    "boot": "每台主機的系統層入口只有一個，帶起 bh-engine.cron：有 cron 的主機是 crontab 一條（每分鐘以 flock 確認、需要時帶起），其餘主機是唯一的開機入口；syncthing、tailscaled、bh-wag 與其他常駐都是 bh-engine.cron 的 resident（Arthur 2026-10-10 14:10：「只能有一個sys.cron」）"
+  },
+  "state_machine": {
+    "tick_seconds": 5,
+    "countdown_seconds": 60,
+    "idle": "herdr agent_status＝idle；tmux 席由 runtime-adapter 讀畫面最底部的重繪區判定，間隔取樣兩次一致才算 idle",
+    "hold": "working、action-required（含 approval prompt）、unknown 都等下一個 tick",
+    "arm": "收件匣有件且席位 idle：deadline＝now＋60 秒",
+    "disarm": "倒數中席位轉 working 或收件匣清空：清掉 deadline",
+    "fire": "到 deadline 時再讀一次狀態，確認 idle 後送 wake_text 一次",
+    "confirm": "送出後 30 秒內席位轉 working＝送達；其餘情況記 TRANSPORT_OUTCOME_UNKNOWN，等該席下一次 working→idle 再 arm",
+    "wake_key": "sha256(收件匣各件 message_id 排序串接)；同一 wake_key 送一次，收件匣內容變動產生新的 wake_key",
+    "escalate": "同一組收件在 3 次送達後仍在收件匣：thread-notice 給 PO-Heron，投影到 Arthur 頁"
+  },
+  "wake_text": "acp read thread;auto full",
+  "journal": "每台主機一份 JSONL，Python 序列化＋檔案鎖；欄位 ts、seat、wake_key、event（arm、disarm、fire、confirm、unknown、escalate）",
+  "probe": "status 指令只讀 journal 與狀態檔",
+  "acceptance": "每台主機：放一封測試 Thread 到 idle 席的收件匣，60±5 秒後 journal 出現 fire 與 confirm，該席把該件移入 History",
+  "wake_text_source": "Arthur 2026-10-10 14:10（PO-Heron chat）：「acp read thread;auto full」",
+  "triggers_r131l56": {
+    "source": "Arthur 2026-11-15 16:27「我是希望lark 跟 teal 都是自主持續推進 然後cortex是我主要的對話與互動 router husk就是各節點的實際運作  用WAG自動喚醒(比如我 或cortex發thread  設置wpt(scrumban)」",
+    "thread": "收件匣根目錄有 Thread（原 goal）",
+    "wpt": "看板 BH 看板（Scrumban／WPT）上 Owner 或 executor＝該 husk、欄＝Ready 或 Active 的卡；wake_key 併入卡 id 與最後編輯時間",
+    "platform_husk": "不能常駐 bh-wag 的節點（Teal.node 等）由該席以平台例行工作代行 WAG，每次醒來寫 R131L34 活動紀錄"
+  },
+  "response_r131l59": {
+    "source": "Arthur 2026-11-15 17:27「我正在去學校的路上 你cas一下 還有指揮交流能力 Husk們應該要在你thread後迅速響應」",
+    "sla": "husk 閒置時，Thread 到達後 60 秒內 WAKE 並記 DELIVERY",
+    "binding": "pane_id＋terminal_id＋agent_session 全部相符才送鍵；不靠標題；缺綁定、重複或漂移時 fail-closed，亮紅並寄一封信給 owner（Corvus r1178 已在 node-b 實作，main 5fd4802ef4cd）",
+    "po_cas": "PO 每輪查各 husk 根目錄未讀數與最舊件年齡；超過 30 分鐘未叫醒列 P0"
+  }
+}

@@ -1,0 +1,91 @@
+{
+ "schema": "bh/circuit/v1",
+ "adoption": "ARTHUR_APPROVED",
+ "approval_id": "ARTHUR-ACP-2026-10-10-2140-PO-HERON-C5R3",
+ "source": {
+  "arthur": "Arthur 2026-10-10 20:03（PO-Heron chat）：「每個circuit loop就是多個phase fix:init 多個:agenda(每個agenda以init定下的順序納入多個domain,將每次agenda的grill數加到10個以上 比如先加residual有3個 下個domain4題 未滿10 再下一個domain2題 未滿10 再下一個domain 5題 那本次agenda就是14題 但中途如果全部耗盡init的domain則例外 下次就進finale   finale要對全部domain(即使不在本次circuit loop)部分進行一次代謝   finale的next就是下一circuit loop的init 所以每個circuit的固定結構式= init ->(多個domain+ETC domain)->finale->next_circuit_loop.next」；同則「除了上述聲明覆蓋部分 其他全部採用建議」（c5r1 G2、G3、G4 採 A）",
+  "project_md": {
+   "path": "Main/6-Work/Project/Project.md#circuit",
+   "sha256_prefix": "e3a0d6df75b0",
+   "role": "Arthur 對 circuit 詞義的原始定義；本檔是兩位 PO 執行與檢查的現行定義"
+  },
+  "arthur_20261011": "Arthur 2026-10-11 12:28（PO-Heron chat）：「circuit每次return都是一個agenda而已  ETC domain是 domain中的最後一個啊」；13:42：「這次的circuit定義是對的」；c12r3-G5、G6＝A（13:42 採用建議）"
+ },
+ "structure": "init → agenda × N（依 init 的 domain 順序累加題組，ETC domain 一律最後）→ finale → 下一個 circuit 的 init",
+ "phases": {
+  "init": "每個 circuit 一次。訂出本 circuit 的 domain 順序與各 domain 的初始目標，ETC domain 列在其中；上一個 finale 發布的順序就是這一次 init 的輸入。",
+  "agenda": "每則 return 推進一次 agenda。題組依序累加：先放 residual，再依 init 的 domain 順序把下一個 domain 的題全數納入，累計到十題以上就成組（例：residual 3＋domain 4＋domain 2＋domain 5＝14 題）。ETC domain 一律排在最後一個。含 ETC 的 init domain 在途中全部納入時，該次 agenda 以手上的題數成組，下一個 phase 是 finale。",
+  "finale": "每個 circuit 一次。兩位 PO 指揮所有 LLM 代謝自己的 History（Arthur 2026-10-10 21:12，c5r2 G7），Plan/History 留最近 10 版（GLOBAL）；對全部 domain（本 circuit 排到與排在 init 之外的 domain 一併）做一次主代謝；彙整已定決策、各席完成的前綴、待驗成果、residual 與 requeue；發布下一個 circuit 的 init 輸入（domain 順序與初始目標）。",
+  "next": "finale 的下一步是下一個 circuit 的 init；Arthur 的 `acp circuit next` 一律推進到下一個 phase（init → agenda → … → finale → 下一個 init）。"
+ },
+ "round": {
+  "boundary": "一輪＝該席最近一次 worktime 與它的 return。Arthur 的回覆（arthur.return）對他剛讀完的那一輪；回覆裡的「下一輪」是這則回覆啟動的 worktime，當輪做完（Arthur 2026-10-07 08:37）。",
+  "content": "一個 phase 可以跨多段 worktime，每段 worktime 把當前能推的都推到底，不以「一輪推一個 phase」為限（Arthur 2026-12-06 00:31「phase可以由多段worktime構成 worktime的目標就是推進phase」；PO-Heron r1682）：L＝已授權工作的實際推進（附 artifact 或 receipt，有成熟工作的 domain 同輪並行）；G＝該 phase 的題組；本輪代謝＝主代謝表（DUAL-PO-AUTHORITY.circuit.main_metabolism），與 ETC domain 是兩件事。",
+  "side_branch": "Arthur 在 arthur.return 或對話裡的一般要求是支線，同輪處理，主線照推（Arthur 2026-10-09 22:49）。",
+  "directive": "Arthur 指定主線的方向性指令（例：2026-10-10 19:00「先把整個遊戲流程都做好」）重排本 circuit 剩餘的 domain 順序，該 domain 排第一並成為 L 的主體（c5r1 G4＝A）。"
+ },
+ "residual": "本次待條件齊備、等回件或等 Arthur 回答的題，帶進下一次 agenda 的開頭；residual 自己達十題以上時可單獨成一次 agenda。",
+ "domains": {
+  "source": "Domain Registry（Obsidian Main/6-Work/Project/BH/DOMAIN-REGISTRY.json）是全局 SOT；各 PO 的 circuit 只排自己 accountable／writer 的 domain，ETC 殿後（c12r3-G6＝A）；ETC domain 收其他 PO 漏掉的項目（c12r3-G6 補充）",
+  "PO-Heron": [
+   "TRPG",
+   "Infra／Agents",
+   "Design",
+   "Portal／Avatar／Socratic 前端",
+   "Governance",
+   "ETC"
+  ],
+  "PO-Goose": [
+   "BH Platform",
+   "Graph Research",
+   "Speech Research",
+   "School",
+   "Portal／Workbench",
+   "Avatar／CE",
+   "Socratic",
+   "ETC"
+  ]
+ },
+ "report_shape": {
+  "order": [
+   "Circuit 段（第一段）",
+   "支線段",
+   "Grill 段",
+   "本輪代謝段",
+   "Endstate 七欄"
+  ],
+  "circuit_section": "標題寫 C<n> 與 phase（init、agenda k、finale）；附 tracker 表，欄位＝domain｜狀態｜本輪 L｜本輪 G｜requeue。",
+  "grill_section": "題號帶 c<n>r<m>-G<k> 前綴；每題選項與建議在前，必要說明在後；註明本次 agenda 的題數與累加來源（residual、各 domain）；含 ETC 的 init domain 用完時寫明下一輪進 finale。",
+  "finale_section": "finale 輪的 Circuit 段帶已定決策、完成前綴、待驗成果、residual、requeue 與下一個 circuit 的 init 輸入。",
+  "metabolism_section": "本輪代謝：主代謝表，欄位＝部位｜讀數｜目標｜動作；段名與 ETC domain 分開（c12r3-G5＝A）。"
+ },
+ "tracker": {
+  "PO-Heron": "TEMP/PO-Heron/CIRCUIT-TRACKER.md（第一行：circuit、phase、round）；每輪更新並貼在 chat",
+  "PO-Goose": "BH.Github #3393；每輪更新",
+  "queue_topics": "Endstate.queue_topics 逐項取自 tracker 的待巡議程（CONTRACTS/PO-REPORT.acp_report.queue_topics）"
+ },
+ "lint": {
+  "self_check": "兩位 PO 送出回報前跑 circuit lint 與 Endstate lint，兩者 PASS 才送出。",
+  "ingress_check": "PO-Goose 的回件進 Weaver／WB 時跑同一支 circuit lint；FAIL 的回件在 WB 標示並退回 PO-Goose（c5r1 G3＝A，實作 owner＝subPO-Goose）。",
+  "clauses": [
+   "第一段是 Circuit 段，C<n> 與 phase 和 tracker 第一行一致",
+   "Circuit 段含 tracker 表",
+   "Grill 段題號帶 c<n>r<m>-G 前綴；agenda 輪題數十題以上，或寫明 init 的 domain 已用完（含最後的 ETC domain）、下一輪進 finale；init 與 finale 輪可零題並寫明",
+   "本輪代謝段含主代謝表",
+   "finale 輪寫出下一個 circuit 的 init 輸入"
+  ]
+ },
+ "po_split": "兩位 PO 是獨立的 loop，各自有 tracker；各自的 circuit 只排 Domain Registry 上自己負責的 domain（ETC 殿後），全局進度看 Registry；互為 fallback（Arthur 2026-10-05 23:35、2026-10-06 00:24；2026-10-11 c12r3-G6＝A）",
+ "harness_cadence": "Harness 依需要隨時發版（Arthur 2026-10-06 00:24）",
+ "arthur_loop": {
+  "base": "DISPATCH（Arthur 對雙 PO 下 circuit）→ PO.RETURN → WORKTIME（Arthur 依 PO 的 return 執行 actions）→ BUFFER（Arthur 對 PO 的 return 先存在文字框）→ FANOUT（對指定的 LLM 下 loom、轉件）→ WAIT → FLUSH（把 buffer 送給 PO）",
+  "wait_exit": "Arthur 判斷：多數回件到齊，或他決定直接送出（Arthur 2026-10-10 21:12）",
+  "po_side": "PO 的下一輪以已到的回件推進，等待中的席位留在 thread.llm；arthur loop 與 circuit 異步並存，答覆以 grill 題號對應",
+  "source": "Arthur 2026-10-10 20:58、21:12（PO-Heron chat）"
+ },
+ "domain_tracks": {
+  "School": "學校事務；School-Goose-1、School-Goose-2 負責、PO-Goose 路由（c5r3 G5）",
+  "Study": "研究與投稿；論文 track 每篇一張閱讀卡：問題、方法、結果、要學的詞（提進 GLOSSARY.external）（c5r3 G5）",
+  "arthur_page": "Arthur 頁的 learn 區塊：學校期限、本週論文、詞彙卡（THREAD-ROUTING-CURRENT.arthur_thread.items.learn_format）"
+ }
+}

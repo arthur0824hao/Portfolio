@@ -1,0 +1,12 @@
+{
+  "schema": "bh/retired-seats/v1",
+  "note": "停用席機讀名單（PO-Heron r1692，TRPG-Heron 6b1b6aa45244 第 1 處）。heron_thread.build 寄給這裡的席會改寄 successor；panel counterpart_liveness 也讀這份。正本條文 GLOBAL R131L?（Raven 停用，GLOBAL 163 行）。",
+  "seats": {
+    "Raven": {
+      "successor": "Merlin",
+      "successor_kind": "Agent",
+      "since": "2026-11-25",
+      "source": "Arthur 2026-11-25「Raven已停用」；GLOBAL 163 行"
+    }
+  }
+}

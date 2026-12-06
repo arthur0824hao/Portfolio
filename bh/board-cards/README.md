@@ -23,3 +23,7 @@
 一次轉接舊待辦，建出 1 張待接手的卡，原待辦保留。
 
 [回子系統索引](../README.md) · [工作項追蹤](../work-items/README.md) · [Workbench](../workbench/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

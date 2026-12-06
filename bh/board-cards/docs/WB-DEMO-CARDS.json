@@ -1,0 +1,73 @@
+{
+  "approval_id": "ARTHUR-ACP-2026-10-01-PO-HERON-R16-G12-G13-G14",
+  "arthur_thread": "產品驗收的 Thread 寫 `去 WB 開啟 <ID>/<path>` 或 `開啟 <網址>`；每輪沿用同一張 card",
+  "card": {
+    "channels": {
+      "base": "Arthur 最近驗收通過的版本",
+      "dev": "最新候選版本"
+    },
+    "id": "<ID>/<path>（例：Portal-Goose/ce、Portal-Goose/avatar、Study-Goose/arr-actions、TRPG-Goose/fvtt）",
+    "kinds": {
+      "external": "外部公開站，card 指向其 URL",
+      "form": "行動表單",
+      "server": "本機服務（WB gateway 反向代理）"
+    },
+    "result_form": "card 內共用 RESULT 表單（ACCEPT／REFINE／OBSERVATION＋觀察文字），生成 bh/thread-llm/v2 Thread 投遞到 owner 席位收件匣；ACCEPT＝dev promote 成 base",
+    "shows": [
+      "served revision 與 sha",
+      "更新時間",
+      "待驗收標記",
+      "owner 席位"
+    ],
+    "surface": {
+      "local": "http://<IP>:8766/portal/demo/<ID>/<path>/<base|dev>/",
+      "pub": "https://<PRIVATE_HOST>/<ID>/<path>/<base|dev>/（demo app 獨立 origin；card 清單與 RESULT 表單在 https://<PRIVATE_HOST>/portal/demo/）"
+    }
+  },
+  "common_acceptance": {
+    "DEMO-S0": "產品以一張 WB card 上架，local 與 pub 兩個 surface 從 Arthur 視角開得到產品首頁"
+  },
+  "deploy": "loom 的 deploy beat 把產物部署到 card 的 dev channel 並登記 revision；sensor beat 以 Arthur 視角（vantage）量 card health＋served revision＝package revision",
+  "lifecycle": {
+    "process_owner": "bh-engine（bh.cron activation: demand、idle_stop_sec: 300）；WB 只寫 demand.json",
+    "sleep": "頁面連線數歸零滿 5 分鐘後休眠",
+    "start": "Arthur 按下 card 時啟動，冷啟動期間顯示啟動中頁面",
+    "wake": "再次開啟 card 即喚醒"
+  },
+  "new_demo_rule": {
+    "first": "Avatar 2.5D 檢視器（PO-Heron，CE 共用同一個播放器）",
+    "rule": "新東西的 demo 一律掛在 WB portal（/portal 的 demo card），Arthur 從那裡點開；寫 Arthur 頁或 Thread 時寫 `去 WB portal 開 <card 名>`",
+    "source": "Arthur 2026-10-10 10:43（PO-Heron chat） c4r3 G6：「新東西的demo都接在wb.portal 我會點過去」"
+  },
+  "owner": "PO-Heron（契約）",
+  "positive_release": "Portal-Goose/ce 從 Arthur 的 Windows 瀏覽器與外部網路皆可開啟、閒置 5 分鐘後休眠、ACCEPT 生成 Thread 並完成 dev→base",
+  "pub_access": {
+    "cloudflare_access": "<PRIVATE_HOST> 與 <PRIVATE_HOST> 前置 Cloudflare Access（policy Arthur：email OTP；Arthur 2026-10-01 23:34 設定完成並以 PIN 登入）",
+    "connector": "db 通道 named tunnel 的 connector 由 node-a 上的 bh-engine 常駐運行，指向 node-a WB :8766；demo hostname 掛在同一條通道",
+    "decision": "Arthur 2026-10-01 10:30：G18 A、G19 是",
+    "ep": "<PRIVATE_HOST> 作為 Portal 產品加入 BH（Arthur 2026-10-01 23:34）；入口與存取依該產品的 ACCEPTANCE-SPEC 與 writer 規劃",
+    "hardening_before_pub": [
+      "登入限流",
+      "CSRF 綁定 session 並輪替",
+      "/static/current-surface.json 登入後讀取"
+    ],
+    "release_order": "加固與 Access 就緒後再接通 connector"
+  },
+  "purpose": "每個席位 ID 的每個產品路徑有一張固定的 WB demo card；Arthur 從 WB portal 開啟，Thread 只寫開啟哪張 card 或哪個網址",
+  "registry": "WB 端 live registry（WB 維護者決定儲存位置並回報 PO-Heron，寫入本契約 registry_location）；harness 只放本契約",
+  "registry_location": "PG：node-a cluster Work-memory（PG18 :5435）schema wb_demo {card, revision, channel, event}；唯一寫入介面＝bh demo-card motor（lib wb_demo_registry）；ACCEPT 以 CAS 升版並保留每版紀錄；runtime presence＝$HOME/.local/state/bh/wb-demo/<ID>/<path>/<channel>/demand.json（重啟即重建）（Raven 2026-10-01）",
+  "roles": {
+    "PO-Goose": "各 domain 上架順序；WB 上的 portal 類 demo 全數上架，首張樣板 Portal-Goose/ce",
+    "PO-Heron": "本契約與 harness",
+    "Raven": "WB portal demo gateway、按需啟動與 5 分鐘休眠 supervisor、pub tunnel 路由（指派實作 Agent）",
+    "subPO-Goose": "Weaver deploy-to-card 步驟、共用 RESULT 表單接線"
+  },
+  "schema": "bh/wb-demo-cards/v1",
+  "single_entry": "每個產品的 demo 只有一個入口＝一張 WB card（<ID>/<path>），local 與 pub 各一個 surface；裸 port 與各候選 host 作為 gateway 後端；給 Arthur 的 Thread 只寫 card ID（Arthur 2026-10-01 23:20）",
+  "thread_format": "RESULT 表單產出 bh/thread-llm/v2（WB po-action bridge 的 transport 依 THREAD-ROUTING-CURRENT）",
+  "vantage": {
+    "local": "node-a Windows 端瀏覽器（Heron built-in browser，或 Agent 在 Windows 端跑的 Playwright）",
+    "pub": "外部網路",
+    "wsl_readback": "WSL 內讀回屬 Execution 軸"
+  }
+}

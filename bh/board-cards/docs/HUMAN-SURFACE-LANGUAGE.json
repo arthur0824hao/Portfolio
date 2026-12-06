@@ -1,0 +1,60 @@
+{
+  "adoption": "ARTHUR_APPROVED",
+  "decision": "Arthur 2026-10-05 10:27（PO-Heron chat）",
+  "endstate": {
+    "decision": "Arthur 2026-10-05 23:35（PO-Heron chat）；欄名與順序＝PO-Goose Thread endstate-return-exact-eight-field-contract-9c93abe8e123（2026-10-10，RELAYED_BY_PO_GOOSE）；欄位語意 Arthur 2026-10-10 02:25（PO-Heron chat）；Arthur 2026-10-13（PO-Goose chat）：Endstate 將 trigger.queue 併入 thread.llm",
+    "fields": [
+      "ID",
+      "斷點",
+      "交付物",
+      "觸發點",
+      "queue_topics",
+      "thread.llm",
+      "通知/action"
+    ],
+    "lint": "交付前兩段 lint：(1) exact-schema lint——欄位集合、順序、數量與字面完全相符（七欄、thread.llm、通知/action）；(2) 值語意——每欄的值符合 semantics 與 value_lint。兩段都過才交付",
+    "position": "回覆的最後一段；Plan SHA、Harness、A%、receipt、驗證分母放在 Machine 與閱讀區",
+    "scope": "給 Arthur 的回覆、頁面與 report；Weaver 卡片的閱讀區由 cortex subPO-Goose 出候選、當下的 convoy 發布後生效",
+    "semantics": {
+      "ID": "本席的席位 ID（例：PO-Heron）",
+      "斷點": "本席現在停在哪裡、在等什麼，一句",
+      "交付物": "本輪交出的產物：檔名、路徑或 artifact；Thread 檔名也寫在這裡",
+      "觸發點": "從 Arthur 的視角：什麼時候要叫醒本席",
+      "queue_topics": "本席 Circuit Tracker 的待巡議程，照順序",
+      "thread.llm": "等待回件中的 Cortex（Heron／Goose）席位與本輪希望 Arthur 喚醒的 Cortex 席位之穩定去重聯集；Agent（husk）席不列，記在 Machine／Plan 的 husk_waiting 由 WAG 叫醒（r130 C25）；只列席位 ID，檔名寫在交付物。對方回件讀回且本輪沒有喚醒需求時移出",
+      "通知/action": "本輪的通知與 Arthur 要做的事，每項以 `通知：` 或 `action：` 開頭"
+    },
+    "semantics_source": "Arthur 2026-10-10 02:25（PO-Heron chat）：「Thread.llm是你等待回信的對象list」；欄名與順序＝PO-Goose 9c93abe8e123；Arthur 2026-10-13：trigger.queue 併入 thread.llm",
+    "trigger": "Arthur 依 Endstate 的 thread.llm 喚醒席位；Machine 可分帳保存 waiting-reply 與 wake-now，Arthur surface 只顯示兩者聯集",
+    "value_lint": {
+      "ID": "等於本席 ID",
+      "thread.llm": "每項是 REGISTRY/CURRENT-SEATS 的 Heron 或 Goose 席位 ID 或 Arthur；不得含 Agent 席；清單等於 Cortex waiting-reply 與 wake-now 的穩定去重聯集；值只含席位 ID",
+      "空值": "[]",
+      "通知/action": "每項以 `通知：` 或 `action：` 開頭"
+    },
+    "verbatim": "欄名照 fields 原文；寫 Endstate 前對照本契約，七欄的集合、順序、數量與字面完全相符才算 Endstate"
+  },
+  "four_section_scope": "四段閱讀區用於給 Arthur 的頁面與 report；席間 Thread 用 THREAD-ROUTING-CURRENT.body_format 的短格式",
+  "four_sections": [
+    "一、進入狀況",
+    "二、我現在是怎麼做的，我改了什麼",
+    "三、結果與討論",
+    "四、因為什麼，所以打算怎麼做"
+  ],
+  "glossary": {
+    "arthur_surface": "給 Arthur 的內容用內部詞（Arthur 2026-10-06 13:19（PO-Heron chat）：「跟我溝通用內部詞就是我要的」）；Arthur 少見的詞第一次出現時附一句白話",
+    "external_surface": "設計圖、產品、報告是要拿出去的：裡面只出現外部詞與領域的正式術語；交付前以內部詞表清理並讀回",
+    "file": "REGISTRY/GLOSSARY.json",
+    "source": "Arthur 2026-10-06 13:19（PO-Heron chat）"
+  },
+  "language": "zh-TW",
+  "policy": "Arthur-facing reading/decision/action content uses Traditional Chinese and directly understandable descriptions",
+  "positive_phrasing_scope": "正向句、目標狀態、positive release condition 適用於規範文字：規則、契約、instructions、persona、指令。狀態回報、異常、驗收結果直述實際情況，失敗與差距照實寫出",
+  "release_condition": "Arthur can directly understand the key point, confirm the decision and take the next action in a single read",
+  "schema": "bh/human-surface-language/v3",
+  "surface_layers": {
+    "applies": "WB portal、demo card、Weaver UI、Arthur 資料夾",
+    "default": "Arthur 與 LLM 之間的內容",
+    "machine": "receipt、beat、sha、內部狀態以按鍵切換顯示（同 WB Thread page）"
+  }
+}

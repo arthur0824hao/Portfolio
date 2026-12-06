@@ -52,3 +52,7 @@ python demo.py
 示範重現上面的流程：動作被拒、打包、人審、放行或不放行。全程只用暫存資料夾。
 
 [回 BH 首頁](../README.md) · [Loom](../loom/README.md) · [Weaver](../weaver/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

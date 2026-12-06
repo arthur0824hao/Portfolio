@@ -35,3 +35,7 @@ Panel 讀取工作項，檢視證據是否足以放行。需要人裁決的事�
 [查看離線示範](./demo.py)
 
 [回子系統索引](../README.md) · [Panel](../panel/README.md) · [看板與卡片](../board-cards/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

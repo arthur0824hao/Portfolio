@@ -1,0 +1,146 @@
+{
+ "_說明": "每個子系統要公開的原始碼與文檔。路徑相對於 WORK_ROOT；@H/ 開頭指 Harness 現行版（Obsidian/BH/Harness/current/）。bh_sync.py 每次整個重建 bh/<子系統>/src 與 bh/<子系統>/docs，所以這裡刪掉的檔，下一次同步就會從公開庫消失。新增子系統或檔案只改這份清單，不另開路徑。",
+ "owners": {
+  "Portal-Heron": [
+   "bh-engine",
+   "workbench",
+   "ep",
+   "weaver",
+   "wag",
+   "nerve",
+   "live"
+  ],
+  "PO-Heron": [
+   "harness",
+   "methodology",
+   "metabolism",
+   "panel",
+   "loom",
+   "blocked-action",
+   "board-cards",
+   "thread",
+   "work-items"
+  ]
+ },
+ "subsystems": {
+  "harness": {
+   "src": [
+    ".bh/scripts/po/harness-mirror.py",
+    ".bh/scripts/po/harness-guard.py",
+    ".bh/scripts/po/harness-aligned.py",
+    ".bh/scripts/po/primary-lease.py",
+    ".bh/scripts/po/claim-lint.py",
+    ".bh/scripts/po/checkbook.py",
+    ".bh/scripts/po/return-lint.py",
+    ".bh/scripts/po/registry-coverage.py",
+    ".bh/scripts/harness/harness-project.py",
+    ".bh/scripts/po/tests/test_harness_mirror_regress.py"
+   ],
+   "docs": [
+    "@H/GENERAL/IR/*.md",
+    "@H/CONTRACTS/DUAL-PO-AUTHORITY.json",
+    "@H/CONTRACTS/PROPOSED.md",
+    "@H/CONTRACTS/RETIRED-SEATS.json",
+    "@H/HARNESS.json",
+    "@H/REVISION.json"
+   ]
+  },
+  "methodology": {
+   "src": [],
+   "docs": [
+    "@H/CONTRACTS/GRILL-PROTOCOL.json",
+    "@H/CONTRACTS/PRODUCT-OUTCOME.json",
+    "@H/CONTRACTS/PRIME-BEHAVIOR.md",
+    "@H/CONTRACTS/CIRCUIT-ARTHUR-RESEARCH.md",
+    "@H/CONTRACTS/BURROW.md"
+   ]
+  },
+  "metabolism": {
+   "src": [
+    ".bh/scripts/metabolism/*.py",
+    ".bh/scripts/po/home-metabolism.py",
+    ".bh/scripts/po/disk.py",
+    ".bh/scripts/po/disk-md.py",
+    ".bh/scripts/bh-metab-apply.py",
+    ".bh/scripts/metabolism-run.py",
+    ".bh/scripts/bh-safe-unlink-core.py"
+   ],
+   "docs": [
+    "@H/CONTRACTS/METABOLISM-MARKING-SPEC.md"
+   ]
+  },
+  "panel": {
+   "src": [
+    ".bh/scripts/po/panel.py",
+    ".bh/scripts/po/panel-board.py",
+    ".bh/scripts/po/panel_alerts.py",
+    ".bh/scripts/po/panel_inbox.py",
+    ".bh/scripts/po/seat-panels.py",
+    ".bh/scripts/po/cold-panel.py",
+    ".bh/scripts/po/install-panel-timer.sh",
+    ".bh/scripts/po/worktime-board.py"
+   ],
+   "docs": [
+    ".bh/panel/PANEL.md",
+    "@H/CONTRACTS/PO-REPORT.json"
+   ]
+  },
+  "loom": {
+   "src": [
+    ".bh/scripts/po/loom-shape-lint.py"
+   ],
+   "docs": [
+    "@H/CONTRACTS/LOOM-SHAPE-LINT.json",
+    "@H/CONTRACTS/GOOSE-PLAN-LOOM-LOOP.json"
+   ]
+  },
+  "blocked-action": {
+   "src": [
+    ".bh/scripts/po/loom-shape-lint.py"
+   ],
+   "docs": [
+    "@H/CONTRACTS/BLOCKED-LOOM.md"
+   ]
+  },
+  "board-cards": {
+   "src": [
+    ".bh/scripts/po/card-lint.py",
+    ".bh/scripts/po/card-render-probe.py",
+    ".bh/scripts/po/hot-mover.py",
+    ".bh/scripts/po/review-queue.py",
+    ".bh/scripts/po/teach-answer-merge.py"
+   ],
+   "docs": [
+    "@H/CONTRACTS/SCRUMBAN.json",
+    "@H/CONTRACTS/HUMAN-SURFACE-LANGUAGE.json",
+    "@H/CONTRACTS/WB-DEMO-CARDS.json"
+   ]
+  },
+  "thread": {
+   "src": [
+    ".bh/scripts/po/thread-llm.py",
+    ".bh/scripts/po/wake-log.py",
+    ".bh/scripts/po/session-cap.py"
+   ],
+   "docs": [
+    "@H/CONTRACTS/THREAD-ROUTING-CURRENT.json",
+    "@H/CONTRACTS/AGENT-HUMAN-TRANSFER.json",
+    "@H/CONTRACTS/WAG-WAKE.json"
+   ]
+  },
+  "work-items": {
+   "src": [
+    ".bh/scripts/po/target_tree.py",
+    ".bh/scripts/po/seat.py",
+    ".bh/scripts/po/seat-status.py",
+    ".bh/scripts/po/worktime.py",
+    ".bh/scripts/po/worktime-residual.py"
+   ],
+   "docs": [
+    "@H/CONTRACTS/DOMAIN-REGISTRY.json",
+    "@H/CONTRACTS/CIRCUIT.json",
+    "@H/CONTRACTS/PORTAL-PARALLEL-LINES.json"
+   ]
+  }
+ }
+}

@@ -1,0 +1,76 @@
+{
+  "acceptance_spec": {
+    "carrier": "PO-Goose COMMANDS.json 每席 ACCEPTANCE-SPEC",
+    "items": "grill 承諾逐項：id、promise（Arthur 在 grill 拿到的承諾原句）、kind＝PREDICATE｜SUBJECTIVE、predicate（可量測時：使用者面讀回，例如 browser E2E 的登入→操作→可見結果）",
+    "owner": "PO-Goose（Arthur 2026-10-05 22:39（PO-Heron chat））",
+    "product_surface_gate": "可見的前端變更上 STAGE 前，由該 domain 的 Heron 席對設計圖逐張自審（n／N 張相符）；H-side 視覺的交叉審由 PO-Heron 統一做（R131 C32；原 Design-Goose 退役）（Arthur 2026-10-15 00:22 WB 回覆 c41a-G2（Finch 86c045cb9e4b 轉）：「H-side本身就是視覺負責了  另一個維度就是domain  有domain就domain自審 真的要交叉審就給Design.G  就讓他統一處理如何? 交叉審H-side的視覺」）。PO-Heron 細則（PO 可改）：交叉審在 STAGE 之後、每個 circuit 一次，結果寄該 domain Heron 席、副本 PO-Goose。本條取代 10-05 23:17 的 PO-Heron 對圖放行規則",
+    "review": "Heron 席在 plan 編好與 ret MET 時對照（CLUSTER/Heron 通則）",
+    "semantics": "convoy 修補保留 predicate 語意；語意變更回 PO-Goose＋Arthur",
+    "state_authority": "畫面上每個會改變狀態的控制項，spec 記明狀態存放處：後端共享（全桌或跨裝置一致）或本機（單一瀏覽器）（Arthur 2026-10-05 23:17（PO-Heron chat））"
+  },
+  "adoption": "新編譯的 package 帶 sensor beat；缺 sensor beat 的 package 顯示 PENDING，流程照常進行",
+  "axes": {
+    "Arthur Acceptance": "Arthur 在 chat 驗收，由 PO 記錄；Product Outcome 與之分軸",
+    "Execution": "beat 執行結果",
+    "Product Outcome": "PRODUCT-OUTCOME.json"
+  },
+  "basis": "sensor 讀實際 domain artifact（checkpoint、頁面回應、資料檔、已選定的契約檔）；exit code、execution disposition、receipt 數屬 Execution 軸",
+  "card": "Product Outcome：<state>　MET <n>/<m>　spec 覆蓋 <covered>/<total>　Arthur 主觀 <subjective_open>；檔案缺席顯示 PENDING，<m>＝0 顯示 EMPTY",
+  "document": {
+    "artifacts": [
+      {
+        "bytes": 0,
+        "path": "產物路徑",
+        "role": "checkpoint｜page｜dataset｜contract…",
+        "sha256": "…"
+      }
+    ],
+    "measured_at": "ISO-8601",
+    "predicates": [
+      {
+        "evidence": [
+          "artifact path"
+        ],
+        "expected": "目標值",
+        "id": "P1",
+        "observed": "實測值",
+        "spec_ref": "ACCEPTANCE-SPEC 項目 id",
+        "state": "MET｜OPEN",
+        "statement": "產物應達成的狀態"
+      }
+    ],
+    "producer_beat": "sensor beat id",
+    "product": "Arthur 或使用者面對的產物，一句話",
+    "request_id": "package request_id",
+    "schema": "bh/product-outcome/v1",
+    "spec_coverage": {
+      "covered": "有 MET predicate 的 PREDICATE 項數",
+      "subjective_open": "待 Arthur 的 SUBJECTIVE 項數",
+      "total": "ACCEPTANCE-SPEC 的 PREDICATE 項數"
+    },
+    "state": "MET｜PARTIAL｜OPEN｜EMPTY（predicate 數為 0）"
+  },
+  "domain_checks_added": 0,
+  "domain_gates_added": 0,
+  "file": "PRODUCT-OUTCOME.json：sensor beat 寫在 results/<beat>/PRODUCT-OUTCOME.json，列入該 beat 的 outputs；每個 package 一份",
+  "implementation": {
+    "card": "Weaver package-result 卡片（Finch）",
+    "producer": "writer 在 loom 內編一個 sensor beat"
+  },
+  "met_scope": "MET 封存的範圍＝它實際量測的 predicate；新證據指到量測範圍以外的面向時，以新 predicate 或新項目開啟，原 MET 的 predicate 維持原判定。「已完成」的宣告逐項列出它依據的 predicate",
+  "observed": "observed 填 sensor 當下讀到的實際值（字串、數字或物件），每個 predicate 各自附 evidence 路徑；一條 predicate 涵蓋多個觀測對象（例：多個網址）時逐一列 expected 與 observed，全部相符才記 MET",
+  "owner": "PO-Heron（格式）",
+  "predicate_owner": "spec 屬 PO-Goose；predicate 實作屬 writer",
+  "reference_package": "PO-Heron-harness-r12（P1 sensor）",
+  "rule_adoption": {
+    "decision": "Arthur 2026-10-05 10:53、11:00（PO-Heron circuit 1 round 2，D9）",
+    "review": "PO-Heron 每個 circuit round 讀回各列的 evidence 並更新 state；到期仍為 OPEN 的列以 Thread 交 owner，需要 Arthur 決定的進下一輪 Grill",
+    "rule": "規則類 loom（Harness 寫入）的 PRODUCT-OUTCOME 帶 scope＝TEXT_SELECTED：MET 代表規則文字已在 selected revision。各席行為的採用另記於 REGISTRY/RULE-ADOPTION.json，每條規則一列：behavior_check（可觀測的行為）、owner、due、state、evidence"
+  },
+  "schema": "bh/product-outcome-contract/v1.3",
+  "sensor_beat": "sensor beat 寫出 schema 合格的 PRODUCT-OUTCOME.json 即為 PASS；MET／PARTIAL／OPEN 屬 Product Outcome 軸，與 beat 狀態分開",
+  "state_rule": "MET＝predicate 至少一條、全部 MET、且 spec_coverage.covered＝total；predicate 數為 0＝EMPTY；predicate 全 MET 而覆蓋低於 total＝PARTIAL；存活與形狀檢查屬 Execution 軸",
+  "surface_projection": {
+    "rule": "return_basis＝EXECUTION_DISPOSITION 的 sealed PASS return 投影成 REPORTED_PASS_NOT_INDEPENDENTLY_ACCEPTED 的條件：全部 nodes accepted、product_outcome.state＝MET、evidence path 列在 return manifest，且該 PRODUCT-OUTCOME 文件的 predicates 至少一條並全數 MET。predicate 數為 0 的文件維持 NON_PRODUCT_OR_UNKNOWN，卡片顯示 EMPTY"
+  }
+}

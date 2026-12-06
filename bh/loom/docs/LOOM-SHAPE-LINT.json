@@ -1,0 +1,55 @@
+{
+  "approval_id": "ARTHUR-ACP-2026-10-07-0145-PO-HERON-R56",
+  "intake_gate_scope": {
+    "gate": [
+      "L1：節點數、executor.argv、depends_on、outputs、catches",
+      "L5：寫入他席的 Thread/Arthur 或 Loom&Weave 根目錄",
+      "L6：文字檔為 UTF-8、檔首即內容",
+      "L7：寫入 Weaver resident 或 Harness selector",
+      "可執行節點數為 0",
+      "S1：節點腳本語法錯誤（NODE_SCRIPT_SYNTAX）"
+    ],
+    "source": "Raven Thread weaver-2-5-146-d1-d2-lint-auto-m-0e281247bf1c 與 weaver-2-5-154-rulings-shipped-93c10663483a；PO-Heron 2026-10-06 裁定（規則面，回件 6dcbea570034）",
+    "upgrade": "某條規則在近 7 天 origin 重播的命中率低於 5% 時，下一個 Weaver 版把它升為 GATE；L2、L3 觀察中，L4、L8 記 WARNING；每次 release 的回件附重播表",
+    "warning": "其餘規則在 intake 記 typed WARNING，帶 contract_severity: GATE，寫進每個 run 的 LOOM-SHAPE-LINT.json；writer 交付前的自檢仍以全部規則為準"
+  },
+  "intake_release": "Weaver 2.5.153 起生效（現行 2.5.155，由當下的 convoy 發布）",
+  "rules": [
+    {
+      "id": "L1",
+      "rule": "節點數＝PLAYBOOK beats 數且大於 0；每節點有 executor.argv、depends_on、outputs、catches；讀他節點狀態的節點宣告依賴"
+    },
+    {
+      "id": "L2",
+      "rule": "THREAD-INTENTS 每項 target＋target_kind 為 THREAD-ROUTING-CURRENT 的原生 route（例 target＝PO-Goose、target_kind＝Goose）"
+    },
+    {
+      "id": "L3",
+      "rule": "PRODUCT-OUTCOME.json 是某個 sensor 節點的 declared output，由該節點在 complete 後實際產生；predicates 至少一條，每條為可執行判定"
+    },
+    {
+      "id": "L4",
+      "intake": "靜態掃 `|| true` 與單獨的 `exit 0`，命中記 WARNING",
+      "rule": "每個 beat 的 exit code 與 output 反映實際結果；權限缺口與錯誤以 typed gate 或 ON_RUNTIME_ERROR 回報"
+    },
+    {
+      "id": "L5",
+      "rule": "讀寫範圍＝本 loom 宣告的路徑；Thread/Arthur 只寫本席資料夾"
+    },
+    {
+      "id": "L6",
+      "rule": "文字檔為 UTF-8，檔首第一個 byte 即內容（shebang 在第一行開頭）"
+    },
+    {
+      "id": "L7",
+      "rule": "包的寫入範圍在 Weaver resident（CURRENT.json、releases）與 Harness selector 之外；Weaver release 由 Finch 發布、Harness 寫入屬 PO loom"
+    },
+    {
+      "id": "L8",
+      "intake": "Weaver 對 THREAD-INTENTS 的 BODY 抽驗：BODY 內出現的 64 位 hex 在同包 MANIFEST／RESULT／附件 JSON 內找到才算綁定，其餘記 WARNING BODY_HASH_UNBOUND",
+      "rule": "BODY 與 report 內的 SHA-256、bytes、計數由工具輸出帶入，或以欄位名引用附件 JSON 的值"
+    }
+  ],
+  "schema": "bh/loom-shape-lint/v1",
+  "use": "writer 交付前自檢全部 PASS 後發布；Weaver intake（admission）讀本檔做同一組檢查，命中時回 typed gate LOOM_SHAPE_LINT（附條目與檔案位置）交 writer；convoy 代修照現行做法"
+}

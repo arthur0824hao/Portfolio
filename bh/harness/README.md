@@ -18,3 +18,7 @@ Thread 對照當版的交接信約定，Loom 對照工作包約定；Panel 在�
 某一版規則有 21 份契約檔。目前的版本、規則數量見 [現況](../live/STATS.md)，每天自動更新。
 
 [回子系統索引](../README.md) · [Loom](../loom/README.md) · [Thread](../thread/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

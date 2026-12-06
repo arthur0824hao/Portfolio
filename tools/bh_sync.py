@@ -4,12 +4,14 @@
 在 BH 主機上由排程執行（見 tools/bh_sync.md）：
     WORK_ROOT=~/Work python3 tools/bh_sync.py <portfolio 根目錄>
 
-做三件事：
+做四件事：
 1. 從私人庫算出統計數字（規則版本、P&R、被擋動作、規則對齊、tracker），寫成 bh/live/STATS.md 與 stats.json。
 2. 把選定的公開條文（IR 與 sk-router）照抄到 bh/live/，抄之前把主機名、路徑、網域換成代稱。
 3. 每個輸出檔都跑 tools/sanitize_check.py 的規則；有一條命中，該檔就不寫出，並在 STATS.md 註明。
 
-只讀私人庫，只寫 bh/live/。git 提交與推送由外層的 bh_sync.sh 做。
+4. 依 tools/bh_export.json 把各子系統的原始碼與文檔寫到 bh/<子系統>/src、docs（見 tools/bh_export.py）。
+
+只讀私人庫，只寫 bh/。git 提交與推送由外層的 bh_sync.sh 做。
 """
 import json
 import os
@@ -20,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sanitize_check  # noqa: E402
+import bh_export  # noqa: E402
 
 TZ = timezone(timedelta(hours=8))
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
@@ -40,6 +43,7 @@ REWRITE = [
     (r"[A-Z]:\\+Work", "<WORK_ROOT>"),
     (r"\\\\wsl[^\s`]*", "<WSL_PATH>"),
     (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<IP>"),
+    (r"\b(?:\d{1,3}\.){2,3}[xX*]\b", "<IP>"),
     (r"\b[\w.-]+\.(?:PRIVATE_DOMAIN)\b", "<PRIVATE_HOST>"),
     (r"\bgoose\b", "node-a"),
     (r"\bnv960(?:-bh)?\b", "node-b"),
@@ -187,7 +191,8 @@ def main(out_root):
         worlds="、".join(s["tracker"]["worlds"]) or "（無）", skipped=note,
     )
     emit("STATS.md", md, "STATS")
-    print(json.dumps({"skipped": skipped, "stats": s}, ensure_ascii=False))
+    exp = bh_export.export(out_root, WORK, CUR, rewrite, clean, Path(__file__).resolve().parent / "bh_export.json")
+    print(json.dumps({"skipped": skipped, "stats": s, "export": exp}, ensure_ascii=False))
     return 0
 
 

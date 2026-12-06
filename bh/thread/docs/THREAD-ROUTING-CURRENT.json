@@ -1,0 +1,437 @@
+{
+  "agent_reply": "Agent 直接寫入目標收件匣（bh/thread-llm/v2 zip）；各收件席自行讀取（direct_write.inbound）",
+  "approval_id": "ARTHUR-ACP-2026-10-08-1855-PO-HERON-R71",
+  "arthur_thread": {
+    "action_center": {
+      "do": "do 只放 Arthur 真正要決定或親手操作的事，每席 5 項以內；要回答的題帶 options（key 同 chat 代號、建議標 recommended）與 must_reply；要動手的事帶 handoff（bh/handoff-action/v1），一步就完成的可用 guide",
+      "know": "know 只放現行、會改變 Arthur 判斷的事實，每席 10 項以內；細節留在 BODY、附件與 History",
+      "long_text": "instructions 全文這類長文本在 chat 特例 expose；WB 卡片的 handoff 指向 chat 與版本、SHA",
+      "notice": "WB 以 writer＋COD revision 呈現一列通知，facts 可展開；action 以 writer＋action_id 去重",
+      "readback": "寫完從 /api/arthur/items 讀回 do 與 know 筆數，並確認 handoff 與 options 出現在回應裡",
+      "rule": "WB＝Arthur 的決策／行動中心：每個席位維護一份 Thread/Arthur/<席位>/ 的 current COD，每輪改寫同一份並遞增 revision",
+      "source": "Arthur 2026-10-11 WB 回覆 c5a3c0c23ec9；PO-Goose f3cbf70df190 COD policy"
+    },
+    "attachments": "只放 Arthur 會開的檔；harness 快照、plan pkg、loom 原包以檔名＋sha256 指出",
+    "body": [
+      "第一行：結果一句",
+      "Arthur 的動作：要 bus 的檔名＋目標 chat，或 `ACTION：NONE`",
+      "一屏內，繁中直讀",
+      "產品驗收：寫「去 WB 開啟 <ID>/<path>」或「開啟 <網址>」（CONTRACTS/WB-DEMO-CARDS）"
+    ],
+    "carrier": "Thread/Arthur/<writerID>/：每個 writer 一個資料夾、一份現行 Thread（BODY.zh-TW.md＋ARTHUR.json＋THREAD.json）",
+    "compose": {
+      "body": "內文第一行是固定的「Arthur 經 WB 回覆」（thread-notice 的 on_behalf 契約），第二段的「# 標題」是 Arthur 寫的那一句，之後是內文；有附件時在 PAYLOAD/，最後一行列檔名與檢查碼",
+      "category": "「寫一封」與寄件匣依席位的類別（Agent／Goose／Heron）篩選；category＝席位的類別（Arthur 2026-10-07 c2r19-G1，DEFAULTABLE 採建議）",
+      "outbox": "寄件匣列出 Arthur 從 Workbench 寄出的每一封（回覆與寫的信）與對方的已讀狀態；已讀的判定同 read_state",
+      "owner": "畫面與路由 /api/arthur/seats、/api/arthur/outbox、/api/arthur/compose＝Workbench（PO-Heron）；固定第一行與 on_behalf 契約＝thread-notice（subPO-Goose）",
+      "rule": "Arthur 在 Workbench 的「寫一封」直接寄 Thread 給一個或多個席位。每個席位各收到一封；檔名含 -arthur-wb-compose-，THREAD.json 帶 on_behalf_of＝Arthur、provenance＝WB_ARTHUR_SESSION、session_receipt.item＝compose:<席位>",
+      "source": "Arthur 2026-10-07 20:4x（Workbench 回覆 843954683e00；provenance WB_ARTHUR_SESSION）",
+      "standing": "這種 Thread 的地位與 Workbench 的回覆相同：是 Arthur 的話，收件席讀完寫入 plan 的 open action 並照做；Arthur 的 gate 決定在 chat 以 grill 成立（arthur_thread.direction）"
+    },
+    "direction": "單向送達；Arthur 的 gate 決定（authority、IR、基建、破壞性、新資源、主觀驗收）在該席 chat 以 grill 完成；WB 回覆 Thread＝Arthur 的回饋，收件席寫入 plan 的 open action。等 Arthur 的題：Cortex 席＝chat grill；Agent 席＝Arthur 頁 do 項＋Arthur 在 Agent session 回答",
+    "done_flow": {
+      "anchor": "TODO.md 每個 do 項帶錨點 <!-- <writerID>:<id> -->",
+      "done": "Arthur 勾選後，arthur_cod 把該項 append 到 Thread/Arthur/History/DONE.jsonl（writer、id、step、checked_at、todo_sha、source）並在下一次重建 TODO.md 時移出；勾選在 WB Arthur tab 與 TODO.md（Obsidian／VS Code）兩邊等價；tick API 只限 WB Arthur session",
+      "owner": "單一實作 arthur_cod（sha256 e4706d35…；Weaver 2.5.131 resident 每 30 秒重建、bh thread-notice、WB Arthur tab 共用同一模組，Finch 持有；dev/base c3a0132d5）",
+      "rebuild_order": "每次重建：先收割 TODO.md 中 [x] 的錨點 → append DONE.jsonl（同一 key 只記一次）→ 依各 ARTHUR.json 重建並排除 DONE 中的 key → 每個 do 行帶錨點",
+      "writer": "writer wake 時讀 DONE.jsonl 中自己的項目，COD 自己的 ARTHUR.json（do 移出）；DONE.jsonl 為 append-only"
+    },
+    "grill_items": "要 Arthur 決定的 do 項目（grill）一律帶 options＝[{key,label,recommended}]（每個選項一筆，建議的那筆 recommended＝true；二元題＝`是`／`否` 兩筆）與 must_reply；key 與 chat grill 的選項代號相同（A／B／C、`是`／`否`），Arthur 在 WB 點選或在 chat 回答都對得上；純操作的 do 項目省略 options，WB 顯示「記為完成」（Arthur 2026-10-10 04:26（PO-Heron chat））",
+    "handoff_action": {
+      "credentials": "步驟只說去哪裡、按什麼；憑證的值只留在 Arthur 本機的憑證邊界，任何 handoff、Thread、chat 都只寫位置與名稱",
+      "limits": "最多 20 步；每步 do 600 字、look_for 400 字",
+      "rule": "凡要 Arthur 動手（兩步以上）或要教 Arthur 的事，Arthur 頁的 do 項附 handoff：goal（做完會得到什麼）、steps（每步 title、do＝要做什麼、look_for＝做對了會看到什麼）、verify（寫的席位怎麼讀回）、fallback（卡住時怎麼辦）；guide 清單同樣可用，有 handoff 時以 handoff 為準",
+      "schema": "bh/handoff-action/v1",
+      "source": "Arthur 2026-10-10 09:59（PO-Heron chat，c4r2 G4）",
+      "surfaces": {
+        "app_adapters": "需要在 app 裡帶的教學（Blender、Figma、Foundry）由該 app 的 adapter 讀同一份 handoff，例：Blender 側欄面板",
+        "workbench": "Inbox 卡片以一步一步的 stepper 呈現（BH.Github PR #3430 5374025601ff）"
+      }
+    },
+    "interactive_reply": "Arthur 的回傳由 WB demo card 的共用 RESULT 表單生成 bh/thread-llm/v2 Thread 投遞到 owner 收件匣（CONTRACTS/WB-DEMO-CARDS）；card 上架前沿用各包互動工具",
+    "item_fields": {
+      "guide": "guide＝要 Arthur 動手的事的步驟，一步一行（清單，最多 20 行、每行 400 字內），用 Arthur 看得懂的白話、寫畫面上實際的按鈕名稱；卡片上顯示為「怎麼做」。Arthur 需要照著操作的項目都附；選答題省略 guide",
+      "media": "media＝檔名清單（最多 8 個；png、jpg、gif、webp、mp4、webm、mov），檔案放在自己的 Thread/Arthur/<席位>/ATTACHMENTS/ 底下。Workbench 把圖片與影片直接顯示在卡片上，影片可在卡片上播；guide 裡的網址會變成連結（Arthur 2026-10-07 20:4x，Workbench 回覆 697e42c158b4）",
+      "owner": "欄位的顯示＝Workbench（PO-Heron）；填寫＝各席自己的 Arthur 頁",
+      "rule": "ARTHUR.json 的 do 項可帶兩個選填欄位，Workbench 會顯示",
+      "source": "Arthur 2026-10-07 20:28（PO-Heron chat）",
+      "thread": "thread＝{seat, name}：這一題是在講哪一封 Thread（收件席與檔名）；卡片上顯示「看相關的 Thread」。那封 Thread 要在該席的收件匣或 History 裡"
+    },
+    "item_optional_fields": "ARTHUR.json 的 do 項目可帶選填欄位：options（[{key,label,recommended}] 或字串陣列）、must_reply（bool）、domain、at（epoch 秒）、handoff（bh/handoff-action/v1，見 arthur_thread.handoff_action）；Workbench 依這些欄位顯示選項按鈕、必答或可留白、domain 與等待時間，只顯示有帶的欄位（Arthur 2026-10-06 18:50（PO-Heron chat））",
+    "items": {
+      "arthur_gate": "do 項屬 Arthur gate 時帶 arthur_gate id（對應 POLICY/ARTHUR-GATE-AUTHORITY-VNEXT）",
+      "credential": "credential 類項目只指向受限頁面；Thread 與 ARTHUR.json 內容維持零 secret",
+      "know_format": "know 每項是物件 {id, fact, source}；Workbench 顯示 fact。寫完 Arthur 頁後從 /api/arthur/items 讀回，核對 do 與 know 的筆數和 ARTHUR.json 一致",
+      "learn_format": "learn 每項是物件 {id, kind, title, detail, source}；kind＝school（學校期限）、paper（本週論文的閱讀卡）、term（詞彙卡：術語、白話、Arthur 的原話、例子的 WB card）；Workbench 在 do 與 know 之外另列一區（c5r3 G5）",
+      "parked_grill": "MUST_REPLY 題經兩輪 chat 呈現後停駐為該席 Arthur 頁的 do 項（where＝該席 chat）"
+    },
+    "machine_fields": "request_id、effect_id、SHA 等放 THREAD.json／MANIFEST.json；BODY 只放 Arthur 讀的內容",
+    "navigator": {
+      "api": {
+        "GET /api/arthur/body?writer=": "{writer, body, sha256}",
+        "GET /api/arthur/items": "{root, writers:[{writer, do, know}], items:[arthur_cod.list_items：writer, kind, id, label, order, where, done_when, done, body, anchor|source]}",
+        "POST /api/arthur/tick {writer, id}": "{tick, done}；DONE 列 source＝WB Arthur tab；只限 Arthur session"
+      },
+      "current_consumer": "<PRIVATE_HOST> 的 /arthur 由 po-current（backend/routes/po_current.py，DECIDE／TRY／READ）提供；Finch b9b952a18 的 arthur_tab 為待調和的第二個 consumer（Raven wb-arthur-route-owner-reconcile）；route owner 由 subPO-Goose 與 Finch 調和後回寫本欄",
+      "file_projection": "Thread/Arthur/TODO.md 為檔案投影（Weaver resident 每 30 秒重建）",
+      "implementation": "Finch dev/husk/Finch/wb-arthur-tab-20261002 b9b952a18；WB TUI 分頁為下一步",
+      "release": "Arthur 在 WB Arthur 分頁勾一項 → DONE.jsonl 讀回該筆 → 30 秒內 TODO.md 同步移出；手機開到同一份清單",
+      "source": "資料來源＝各 Thread/Arthur/<writerID>/ARTHUR.json 與 BODY，經 arthur_cod",
+      "style": "yazi 式三欄：writer → 項目（do／know）→ 來源 BODY 全文；web 與 WB TUI 共用同一組 API",
+      "surface": "Workbench 的 Arthur 分頁（/arthur，admin；Arthur 2026-10-02 G40＝A）；手機經 <PRIVATE_HOST>（Cloudflare Access）開啟"
+    },
+    "projection": {
+      "carrier": "每封 Arthur Thread 附 ARTHUR.json（bh/arthur-items/v1）：do[]＝要做的事（id、step、where＝網址／指令／WB card、done_when、order、needs＝前置 id），know[]＝要知道的事（id、fact、source）；需要 Arthur 回答的題目寫成 do（where＝該席 chat，grill 在 chat 進行）",
+      "fallback": "projector 離線時由 PO-Heron 手動彙整成同格式（範例＝Arthur-PO-Heron-todo-aggregate-f48250ccfd16）",
+      "lifecycle": "do 項由 owner 讀回完成後標 done；整封 Thread 的 do 全數 done 後，PO-Heron 將資料夾移入 Z-history；Arthur 只讀 TODO.md",
+      "page": "Thread/Arthur/TODO.md＝跨 writer 的彙整頁（由各 writer 資料夾的 ARTHUR.json 重建）：開頭一行狀態，『要做的事』依 order 與 needs 排成編號步驟，『要知道的事』條列；每項標來源 Thread 與席位",
+      "projector": "Weaver standing job 讀 PG bh_thread 觀測索引與 Thread/Arthur 收件，每次有新 Arthur Thread 時重建 TODO.md（冪等：同輸入同 bytes）；觀測 bound 依 pg_observer"
+    },
+    "reply": {
+      "authority": "authority_actor＝Arthur 的效力以 WB session receipt 可核對為前提；Arthur gate 的決定（authority、IR、基建、破壞性、新資源、主觀驗收）以該席 chat 或 WB 的 DECIDE 提交紀錄為準",
+      "decision": "Arthur 2026-10-02（subPO-Goose INBOX-ICD-DIGEST-20261002、ARTHUR-REPLY-IDENTITY-PROPOSAL-20261002）",
+      "field_mapping": "THREAD.json：authority_actor＝Arthur、publisher_actor＝<seat／service>、sender＝publisher_actor、writer＝publisher_actor、on_behalf_of＝Arthur；兩個身分分欄保存",
+      "identity": {
+        "authority_actor": "Arthur（human oracle；回覆內容的授權來源）",
+        "provenance": "WB_ARTHUR_SESSION＋session receipt（登入身分、時間、對應項目的 writer:id 錨點）",
+        "publisher_actor": "實際發布的席位或服務（已登記身分）"
+      },
+      "shape": "bh/thread-llm/v2 Thread 投進原 writer 的收件資料夾並以 SHA 讀回；BODY 第一行寫明「Arthur 經 WB 回覆」；Arthur 在 WB 勾選＝History/DONE.jsonl"
+    },
+    "reply_attachments": "Arthur 在 Workbench 的回覆可以帶附件（截圖、檔案）：放在回覆 Thread 的 PAYLOAD/，內文最後一行列出檔名與檢查碼。收件席讀回覆時一併讀附件（Arthur 2026-10-07 20:3x，Workbench 回覆 47e21c322723）",
+    "reply_template": "Goose／Agent 的回覆契約（配對 process、回傳 request_id 等）只放在 Goose／Agent 收件的 Thread",
+    "single_per_writer": {
+      "arthur_clears": "Arthur 讀完會清空整個 Thread/Arthur/；清空＝已讀。仍待 Arthur 的 do 項以 writer 自身 plan 為準，下次有新內容時一併寫回",
+      "cod": "有新內容時改寫同一份：新項目併入、已完成的 do 移出、know 只留現行事實；THREAD.json 帶 revision（遞增）與 updated_at",
+      "weaver": "Weaver FINALE 給 Arthur 的 Thread 同樣寫到 Thread/Arthur/<writerID>/ 並依 cod 合併",
+      "writer_state": "writer 的 open do 清單存在自身 plan（Goose／Heron 的 plan pkg、Agent 的 PG／plan），Thread/Arthur 為投影"
+    }
+  },
+  "auto_m": {
+    "arthur_m": "Arthur 的 m 保留給 held 的包與主觀驗收",
+    "decision": "Arthur 2026-10-05 10:27（PO-Heron circuit 1 round 1：C2＝a、C5＝a）；來源政策 Arthur 2026-10-02 R27「AUTO-M 預設開、strict RET100」",
+    "errors": "放行途中的例外寫成 typed receipt（AUTO_M_ERROR、已放行清單、待放行清單），該包轉 held",
+    "idempotency": "recipient History 內同 SHA 的件記 HISTORY_CONSUMED，維持單次投遞",
+    "provenance": "自動放行記 thread_policy＝RELEASED_BY_AUTO_M 並附資格快照（state、accepted／total、product outcome、targets）；Arthur 親手 m 記 RELEASED_BY_ARTHUR_M；兩者分列",
+    "release_owner": "Finch（Weaver resident release）；候選來源 subPO-Goose",
+    "ret_to_writer": "terminal、sealed、state PASS、accepted＝total、total 大於 0、零 typed gate 的 ret：Weaver 自動送回 writer 收件匣",
+    "threads_to_others": "同一包給其他席與 Arthur 頁的 FINALE Thread：上列條件成立，且 Product Outcome＝MET、predicate 至少一條時自動放行；其餘狀態 held，writer 與 PO 在卡片上看到 held 原因"
+  },
+  "body_format": "給 Arthur 的頁面與 report 用四段＋七欄 Endstate（CONTRACTS/HUMAN-SURFACE-LANGUAGE.endstate）；席間 Thread 用短格式：事實（附來源）、請求、驗收條件、回覆路由",
+  "citation": "Thread、ret、loom 以檔名＋sha256 引用；需要的 bytes 放進 Thread 附件。BODY 內的 SHA-256、bytes 與計數由工具輸出帶入，或以欄位名引用附件 JSON（LOOM-SHAPE-LINT L8）",
+  "cross_cluster": "匯聚到 PO，再由 PO 以 Thread 發出",
+  "custody": {
+    "acceptance": [
+      "server 端解析身分（actor 與 target 取自 server principal）",
+      "授權：THREAD.target 對應的席位歸檔本席的收件",
+      "單一搬移者：同一件只有一個 actor 完成搬移，其餘回既有結果",
+      "去重：同一 source sha256 重試只對帳、零重播",
+      "來源保全：搬移後 sha256 相同，History 既有檔零覆蓋",
+      "十二項反例（subPO-Goose 6db4dc13d4cc 十項＋COLLAB_READ 申請歸檔＋caller actor）在 effect 前回 typed gate"
+    ],
+    "census": {
+      "checkpoints": {
+        "evidence": [
+          "實際時間",
+          "census 的分母",
+          "讀取的 message_id 與 sha256",
+          "已讀回與待讀的件",
+          "Plan 採入的版本"
+        ],
+        "missing": "缺證據的接點記為進行中；其他獨立的 scope 續行",
+        "reading": "當輪 payload 的閱讀以實際讀取為準；上一次的 frontier＝0、檔名、mtime、selected Harness 的版本各自是線索",
+        "runtime": "subPO-Goose（cortex）與當下的 convoy 接到既有的 weaver／worktime producer，回 init、mid、end 三段的 behavior fixture；輪詢維持有界",
+        "source": "Arthur 2026-10-06（PO-Goose chat；RELAYED_BY_PO_GOOSE，checkpoint-frontend-adapter-current-27ffa3b17750）",
+        "steps": "本席收件匣 History 以外的完整 census → 逐件讀原文 → message_id、來源與權限對帳 → 採入唯一的 Plan → 把已讀且 SHA 相同的 carrier 移入 History → 重掃",
+        "when": [
+          "worktime 開始（init）",
+          "長任務的中段：每個 loop 的前後，在一個原子 effect 做完後",
+          "return 前"
+        ]
+      },
+      "four_states": [
+        "讀取並對帳",
+        "採入",
+        "移入 History 並核對目的端 sha256",
+        "effect 已執行"
+      ],
+      "note": "四個狀態分欄記錄，各自以收據成立；內容已理解與原件已歸檔分開計",
+      "paused_seats": {
+        "metabolism": "主代謝「收件匣清空」的讀數計現役席位；停用席位的收件匣另列一欄「停用席位」",
+        "reactivation": "席位被重新送出時自己讀、自己歸檔；席位的名單去留屬 Arthur",
+        "rule": "停用或長時間閒置的席位，收件匣由所屬集群的 Prime 接管（custody.prime_custody）；代讀與代搬限 Prime 身分",
+        "source": "Arthur 2026-10-10 04:49（PO-Heron chat）"
+      },
+      "rule": "回報「Thread 已讀」以完整的遞迴 census 為分母：收件匣內 History 之外的每一個項目（合法 carrier、doctor 產物、展開的資料夾、格式有誤的件）逐一列入。只讀了本次新到或挑中的幾件時寫「新到件已讀 x／y」。遞迴範圍＝本席收件匣這一個已知資料夾、History 之外，屬 bounded_read 的「限定到單一已知子目錄」；跨席位、Thread 根或 vault 根的列舉一律單層。",
+      "source": "subPO-Goose thread-double-bias-cry-1f9eaa0019a6（RELAYED_BY_SUBPO_GOOSE）；PO-Goose custody-recovery-ready-work-042c60e2cdd4"
+    },
+    "evidence_types": {
+      "decision": "G1 採用（Arthur 2026-10-05 20:10，PO-Heron chat）",
+      "native_consumption": "收件席自己的讀取＋採入收據：consumer 與 target 由 server 端解析且等於本席、exact source sha256、manifest PASS、read 與 adoption 俱在、source_preserved、CAS",
+      "rejected": "Page receipt、COLLAB_READ 的 receipt、carrier 自稱的身分、caller 帶入的 actor",
+      "web_upload": "Arthur 的 bh/thread-web-upload-confirmation/v1（人工 bus 路徑）"
+    },
+    "owners": {
+      "cortex": "subPO-Goose",
+      "husk": "當下被指派 convoy 的席位",
+      "judgment": "PO-Heron",
+      "policy_text": "PO-Heron"
+    },
+    "prime_custody": {
+      "implementation": "native typed inbox 的 Prime custody 接線由 subPO-Goose 實作；接好前 Prime 以讀取與轉交為主，原件留原處",
+      "receipt": "每次接管或歸檔記 actor＝Prime、on_behalf_of＝收件席、source sha256、處置（轉交／接管／歸檔）；去重、單一搬移者、來源保全沿 custody.acceptance",
+      "rule": "所屬集群的 Prime 可以讀取、轉交、接管並歸檔該集群席位收件匣裡的件（REGISTRY/CURRENT-SEATS.cluster_primes）；收件席自己醒來讀的同樣有效",
+      "scope": "只限本集群的席位；跨集群的件先寄目標集群的 Prime",
+      "source": "Arthur 2026-10-10 04:49（PO-Heron chat）"
+    },
+    "runtime_state": "canonical thread-inbox.py（sha256 87b4b24f…）的 guard 更新並 release 後開放搬移；此刻待歸檔的件留在原處（Arthur 2026-10-05 20:10，PO-Heron chat）"
+  },
+  "delivery_paths": {
+    "heron_direct": "Heron 各席連上 Arthur 電腦時直接寫入任何收件匣（Goose、Heron、Agent、Arthur）並以 SHA 讀回（Arthur 2026-09-30 23:09）",
+    "interactive": "Arthur 操作觸發的互動工具（例：TRPG demo 的「提交 Arthur 驗收」）直接寫目標收件匣，格式 bh/thread-llm/v2，檔名 <targetID>-<writerID>-<shortpurpose>-<mid12>.zip",
+    "loom": "loom 期間的 Thread 寫在套件根目錄 THREAD-INTENTS.json（list 或 {\"items\":[…]}，欄位見 loom_thread_declaration.item_fields），Weaver 在 FINALE 持有，依 auto_m 放行或 held；每條成為 bh/thread-llm/v2 zip",
+    "package_runtime": "套件 runtime 的 Thread 投遞走 loom 路徑；lock 與暫存放 TEMP/<Full-ID>/<effect>/"
+  },
+  "direct_write": {
+    "Goose": "chat 的 tool surface 有 bh-engine 原生能力且 route online 時：chat-time 的 NOTICE／REQUEST／REPLY／COMMAND／RESULT 直接寫入 Thread/<kind>/<ID>/，給 Arthur 的內容寫 Thread/Arthur/<writerID>/；RDC 只在 bh-engine 回傳具體 availability／contract failure 且 effect 對帳完成後接續尚未開始的 suffix。本席 loom 由 writer 自行發布到 Loom&Weave/ 根目錄並以 Weaver CLI 執行（goose_connected_execution）；package START／STATUS／FINALE 由 Weaver 依 execution receipts 投遞",
+    "Heron": "連上 Arthur 電腦時（Claude bridge）直接寫入收件資料夾並以 SHA 讀回",
+    "availability": "以各 chat 實際 tool surface 與 device-online 讀回為準",
+    "format": "bh/thread-llm/v2、target-first 檔名、atomic publish、SHA 讀回、manifest 驗證、message_id 唯一（NO_REPLAY）",
+    "inbound": "各席 wake 時自行讀收件匣：Goose 經 bh-engine 原生能力讀 Thread/Goose/<ID>/ 與 Plan/；RDC 僅為 availability／contract fallback。Heron 經 Claude bridge、Agent 在主機上直讀；讀完移入同層 History/。",
+    "scope": "Goose 直寫範圍＝各席 Thread 收件資料夾、Thread/Arthur/<writerID>/、<WORK_ROOT>/.bh/TEMP/<ID>/、本席 Plan/、Loom&Weave/ 根目錄（本席 origin ZIP）；machine effect（WSL 與遠端主機執行、git 寫入、Harness 寫入、Weaver 安裝）由 Weaver CLI 執行本席 loom 完成；root／sudo、secret、刪除、host 層設定、外部付費與敏感資源沿 Arthur 對該資源的具體授權"
+  },
+  "division_revert": {
+    "acceptance": "一件規則提案實際進到 PO-Heron 並寫進現行規則檔；PO-Goose 的收件匣由 PO-Goose 自己讀取、採入並歸檔；一份 Weaver 自動件的實際收件者與 po_auto_items 相符",
+    "decision": "Arthur 2026-10-05 22:39（PO-Heron chat）",
+    "legacy_index": "revision 樹內的索引檔有 runtime 讀取路徑（cockpit/harness_context.py resolve 34、inject_base 92 讀 HARNESS.json；po_bus_core.py 174 讀 manifest；subPO-Goose 4b2a071eace8）；先做 caller migration，caller 全數遷移後再移除索引檔",
+    "model": "CONTRACTS/DUAL-PO-AUTHORITY v6（COEQUAL_PRIMARY_SCOPE）"
+  },
+  "execution_roles": {
+    "batches": "A 類（runtime）由 subPO-Goose 修正並測試；B 類（selected Harness 的派工欄位）由 PO-Heron 依 cortex 回的實際解析結果發布；來源與收據保留原身分。清冊：TEMP/PO-Heron/old-routes/OLD-ROUTE-INVENTORY.zh-TW.md（sha256 214fa3f9f10f732eda0fa34fc0e3c084dba49b8c444aa2cbf54841cf2569dfef）",
+    "collaboration_read": "讀取依授權範圍判定：協作授權範圍內的唯讀放行，其 receipt 標為 COLLAB_READ；授權範圍外的讀取回 typed gate。歸檔依據限 THREAD.target 本席的 native receipt。Heron 席現行的讀取授權＝BH vault 唯讀（Project instructions「讀取直讀」），寫入範圍另計（Arthur 2026-10-05 16:22（PO-Heron chat））",
+    "negative_route_check": "錯誤路由的反例要確認實際上零副作用：carrier 以外零檔案變動、零 History 搬動、零 run 啟動、零接單回條（Arthur 2026-10-05 16:22（PO-Heron chat））",
+    "reading_older_text": "契約內寫成 Weaver 或機器工作 owner 的 Agent ID（Finch、Raven、Wren 等）一律讀作「當下被指派 convoy 的席位」",
+    "routing": "執行端的 outlet 寄給負責的 cortex：Weaver 與 BH Engine 寄 subPO-Goose，domain 工作寄該 domain 的 Goose 或 PO-Goose；由 cortex 交給當下的 convoy。Heron 席的規則、契約與登記以角色（cortex、convoy）書寫",
+    "weaver": "改 Weaver 的 cortex＝subPO-Goose（設計、patch、測試、交付候選）；husk＝Arthur 當下指派做 convoy 的那一席（在機器上套用、發布、回 installed receipt）。husk 以角色書寫；Arthur 讓同一時間只有一名 convoy 在執行，單一寫入由此成立（Arthur 2026-10-05 15:36（PO-Heron chat））"
+  },
+  "format": "bh/thread-llm/v2",
+  "github_temporary_transport": {
+    "accounting": "GitHub 已發布、收件席已讀、採入、實際執行四個狀態分開記錄",
+    "actions": "GitHub Actions 維持停用",
+    "between": "Lark（原 ETC-Goose、Dots）與其他席位，雙向",
+    "cadence": "在安全 checkpoint 消化增量，原有工作維持連續；普通通知留在 Thread，需要跨到 Lark 的交付才上 GitHub（保留 API 額度）",
+    "delivery_fields": [
+      "sender",
+      "target",
+      "主題",
+      "來源或回覆指標",
+      "內容版本",
+      "附件雜湊（有附件時）"
+    ],
+    "entry": "arthur0824hao/BH.Github 的既有相關 issue 或 PR；回覆同一串並引用原交付，同一件事維持一個入口",
+    "heron_access": "PO-Heron 經 repo 範圍的 REST 讀寫 issue 留言（發文帳號顯示 arthur0824hao，內文開頭標 PO-Heron）；Portal-Heron 與 Study-Heron 要給 Lark 的件交 PO-Heron 代發",
+    "identity": "既有任務沿原 identity 接續",
+    "routing": "一般增量由 PO 自行路由",
+    "source": "Arthur 2026-10-06 09:33（PO-Heron chat）",
+    "state": "RETIRED",
+    "switch": "Workbench 穩定，或 Tailscale 直接交付經端到端實測通過後，由 PO 宣告切換並通知相關席位；切換時對帳待結交付，保留來源與回條，同一件只走一條路。分工：PO-Goose 持全體交付追蹤，在 Workbench 或 Tailscale 直達路徑取得端到端回條後宣告切換；PO-Heron 就 Harness 的 routing 契約與各席的採用會簽；切換時對帳 BH.Github #3393、#3397、#3392 的待結交付（PO-Goose Thread 8d8fd554ca46）",
+    "retired": "R131L49（Arthur 2026-11-15 11:45「....subPO.G? 散件你看一眼 需要留的放去Assets  不需要就刪了  然後Lark的LCC不是已經接進BH了嗎? 為什麼還走github fallback?」）：Lark 已經 bh-engine 直接讀寫 Work@node-a:.bh/Thread；本段不再生效"
+  },
+  "goose_connected_execution": {
+    "fallback": "provider OFFLINE、CLI ABSENT 或 typed gate ACTIVE：Arthur 下載 loom、Weaver 執行、Arthur bus 回 ret 與 Thread",
+    "gate": "Arthur 逐字下達 loom＝plan→machine gate，放行的單位是一個 scope（Arthur 2026-10-02 G1–G5 全 A）；scope 內 writer 連續出 loom（CONTRACTS/GOOSE-PLAN-LOOM-LOOP.scope_loop，Arthur 2026-10-06 16:59）",
+    "online": "provider ONLINE、<WORK_ROOT>\\Obsidian\\BH 可讀寫、Weaver CLI readback＝PASS：writer 編譯 origin ZIP → 原子發布到 Loom&Weave/ 根目錄並 SHA 讀回 → 從 WSL 執行 weaver '~/Work/.bh/Loom&Weave/<origin.zip>' → 觀察至 typed ret／gate → writer 自行 harvest ret、direct Thread → 回 plan",
+    "plan": "online 時 loom 以 plan_ref 指向 Thread/Goose/<ID>/Plan/CURRENT；離線 fallback 的 package 帶 PLAN/APPROVED-CURRENT-PLAN.zip",
+    "weaver_release": "Weaver resident 的 release 由 Finch 經 deploy_release 發布；需要 Weaver 新功能的席位以提案 Thread 交 subPO-Goose 與 Finch（PATCH 原始碼、測試、需求）"
+  },
+  "heron_loom": "Heron 席的 Thread 一律直寫；Heron loom 為純 weave，THREAD-INTENTS 只用於需要 post-weave 注入內容的 Thread（Arthur 2026-10-01）",
+  "heron_seats": [
+    "PO-Heron",
+    "Study-Heron",
+    "Portal-Heron",
+    "TRPG-Heron",
+    "School-Heron"
+  ],
+  "intake": {
+    "alias_semantics": "別名只用於收件正規化（REGISTRY/ACTOR-ALIASES），輸出一律 canonical ID（REGISTRY/CURRENT-SEATS）",
+    "dedupe": [
+      "message_id",
+      "logical_id",
+      "source_sha256",
+      "sha256"
+    ],
+    "effect_policy": "NO_REPLAY",
+    "envelope_precedence": "THREAD.json 優先於檔名",
+    "unresolved": "需人工判讀的件留在原處，以 Thread 回報 PO-Heron"
+  },
+  "loom_entry": {
+    "files": "LOOM.json（nodes，或 fabrics[].scenes[].beats）＋WEAVE.json（writer 或 source_goose、machines[{id, route, work_root}]）",
+    "package_internal": "bh/weave-playbook/v1 等編排格式由 writer 編譯進 LOOM.json；Weaver 維持單一入口",
+    "reference_package": "TRPG-Goose-rulebook-engine-d0830b108cab",
+    "source": "Finch 讀 resident 2.5.111 ef_runtime.load_capsule"
+  },
+  "loom_thread_declaration": {
+    "delivery": "finale 建好後進 EF-HELD-THREADS.json；符合 auto_m 條件者由 Weaver 自動放行到 Thread/類別/目標/，其餘等 Arthur m",
+    "display_only": "LOOM.json.threads 只用於顯示",
+    "file": "套件根目錄 THREAD-INTENTS.json（list 或 {items:[…]}）",
+    "item_fields": {
+      "body_path": "套件內 md",
+      "intent_id": "去重鍵",
+      "payload_files": "套件內檔案，投遞為 PAYLOAD/路徑",
+      "reason": "[A-Za-z0-9-]，48 字內",
+      "sender": "預設 loom writer；Goose 與 Heron 名稱皆可",
+      "sender_kind": "Agent 時填",
+      "target": "必填",
+      "target_kind": "Goose／Heron／Agent／Arthur，省略時依名稱判斷"
+    },
+    "source": "Finch 讀 Weaver 2.5.109 ef_delivery.make_threads",
+    "state": "CONFIRMED"
+  },
+  "merged_inbox": "併入其他席位的 ID 的收件資料夾：新件依 REGISTRY/ACTOR-ALIASES 寄到正式 ID 的資料夾；該資料夾裡待讀的件由正式 ID 的席位讀取並移入該資料夾的 History/。現行：寄給 ETC-Goose、Dots 的件解析到正式 ID Lark（Thread/Agent/Lark/），由 Lark 讀取（Raven c70 66a034b77b78 指出舊寫法方向相反）",
+  "naming": "<targetID>-<writerID>-<shortpurpose>-<fingerprint>",
+  "owner_liveness": {
+    "acceptance_receipt": "送達只代表交付。outlet 在承接席回接單回條前記為 DELIVERED_UNACCEPTED；回條三種：ACCEPT（附日期）、DECLINE（附原因與建議承接者）、NEED（需 Arthur 的哪一個決定）。指派者在下一個 worktime 讀回條，回條待補超過一個 worktime 的 outlet 列在 Arthur 頁",
+    "decision": "Arthur 2026-10-05 15:25、15:36（PO-Heron chat）",
+    "judging": "長時間閒置的判定看三項：收件資料夾（最早的待讀件早於 24 小時前且 History 在 24 小時內零新增）、該席最後一份有效回件的時間、該席自述的程序與 goal 狀態（有來源時）。收件匣積壓是預警，三項合看後下判定",
+    "record": "REGISTRY/CURRENT-SEATS.seat_liveness",
+    "rule": "把 outlet 交給 cortex 後，由 cortex 交當下的 convoy。某個 Agent 長時間閒置時，其手上的工作由 cortex 轉給當下的 convoy，並列明轉移的原件；集群內收件匣的接管沿 custody.prime_custody"
+  },
+  "pg_observer": {
+    "bound": {
+      "breaker": "錯誤率觸發並冷卻",
+      "debounce": "同路徑 5 秒，目錄搬移合併一筆",
+      "idempotency": "(path, sha256, state)",
+      "overflow": "每 60 秒全量掃描對帳",
+      "queue": 10000,
+      "rate": "每 cluster 每分鐘 500 筆"
+    },
+    "release": "NCS：一次搬 200 件進 History，事件數＝合併後筆數，索引與檔案對帳吻合",
+    "role": "PG 記錄 Thread 寫入、讀回與 Arthur 搬到 History 的動作；觀測者對 Thread 資料夾唯讀，bus 與搬移由 Arthur 手動（G24b）"
+  },
+  "plan_dir": {
+    "node-a": "Goose 每個 loom 帶 PLAN/APPROVED-CURRENT-PLAN.zip；Weaver 在 loom 進入 Loom&Weave intake 時抽取寫入 Plan/CURRENT（status＝COMPILED），FINALE 時同一 revision 更新為 EXECUTED 並附 ret 名稱與 Product Outcome 摘要；plan_id 相同時以 revision 較新者為 CURRENT，晚到的較低 revision ret 保留現有 plan；寫入以 SHA 讀回",
+    "heron": "Heron 每輪把 claude/<ID>/PLAN-CURRENT.md 的同一份 plan 鏡像到 Thread/Heron/<ID>/Plan/；分歧時以 Project doc 為準",
+    "inbox": "Plan/ 屬狀態檔，收件『讀完移入 History/』規則適用於收件項；Arthur bus 給 Goose 時只送 Plan/CURRENT.zip",
+    "path": "Thread/<kind>/<ID>/Plan/：CURRENT.zip（該席唯一 plan pkg）＋CURRENT.json（plan_id、revision、sha256、source_package、extracted_at）；前一版移入 Plan/History/",
+    "release": "loom 放進 Loom&Weave 後、Weaver 執行前，Thread/Goose/<ID>/Plan/CURRENT.json 已帶該 loom 的 plan revision 與 status COMPILED；run 完成後同一 revision 為 EXECUTED，前一 revision 位於 Plan/History/（Arthur 2026-10-01 23:42、23:49）"
+  },
+  "po_auto_items": {
+    "copies": "兩位 PO 各持一份完整 bytes（硬連結等同獨立副本）",
+    "items": "Weaver 自動給 PO 的每一項（package-result、doctor 等）",
+    "naming": {
+      "PO-Goose": "Thread/Goose/PO-Goose/PO-Goose-<writer>-<shortpurpose>-<fp>.zip",
+      "PO-Heron": "Thread/Heron/PO-Heron/PO-Heron-<writer>-<shortpurpose>-<fp>.zip"
+    },
+    "recipients": [
+      "PO-Goose",
+      "PO-Heron"
+    ]
+  },
+  "provider_events": {
+    "cloud_canonical": "OPEN：Discord 作人類對話面＋Neon receipt ledger 的組合在 PO-Goose 的 Grill，Arthur 答覆後由當下 owner 寫入",
+    "gates": "webhook endpoint、credential、cloud project、public ingress、scheduler 各自走 Arthur gate；以 scheduler 跑 reconcile 時，建立、啟用、週期逐次先取 Arthur 批准（scheduler_approval）",
+    "receipts": "provider published、Thread published、recipient read、adopted、effect started、accepted 各自記帳",
+    "rule": "GitHub tag、Discord 與往後的 provider 事件都經 adapter 正規化為 bh/provider-route-event/v1，對每個 target 生成一次 Thread；每個 target 都收到 Thread 本身，provider 上的 tracking item 是附帶的追蹤",
+    "source": "PO-Goose provider-tag-thread-cloud-rml-5ca4d7dceb3d（Arthur 2026-10-08）",
+    "target_resolution": "target 解析到 REGISTRY/CURRENT-SEATS 的席位；別名經 REGISTRY/ACTOR-ALIASES 解析（target_ids）",
+    "thread_body": "Thread 本體維持 bh/thread-llm/v2 與 target-first 檔名"
+  },
+  "read_set": {
+    "check": "WB 入口拿 read_set 比對該席收件匣：早於回件時間、仍留在最上層、message_id 落在 read_set 之外的件標示為「回件時待讀」，機制同 circuit lint；實作 owner＝subPO-Goose",
+    "meaning": "標示出的件＝Harness 要修的訊號（Arthur 2026-10-10 21:5x：「如果你發現他們work了但沒讀那就是harness要修」）；收件匣有件、該席的最近回件早於這些件＝待喚醒",
+    "rule": "每席的回件在 RESULT.json 帶 read_set：本次 wake 讀過並移入 History 的 message_id 清單（c6r2 G5＝A）"
+  },
+  "read_state": {
+    "owner": "狀態的讀取與顯示＝Workbench（前端 PO-Heron；路由 arthur_tab.py）；各席讀完移 History 的紀律＝各席",
+    "rule": "每一封 Thread 都有已讀狀態，紀錄就是資料夾本身：在收件席收件匣的＝待讀；收件席讀完移進同層 History 的＝已讀。收件席讀完當輪就移，寄件席與 Arthur 由此看到已讀",
+    "send_out": "Arthur 經 Workbench 的回覆放進收件席的收件匣之後，再把那個席位送出去，它就會讀到；待讀回覆的席位列進該輪 Endstate 的 thread.llm",
+    "source": "Arthur 2026-10-07 18:28（PO-Heron chat，c2r17-G1）；讀法確認 Arthur 2026-10-07 20:28（c2r18-G1）：之後的話與這個讀法衝突時，在 chat 裡當場講清楚，或列一題 grill",
+    "surface": "Workbench 讀這份狀態：/api/arthur/items 每一題帶 reply（Arthur 在 Workbench 的回覆、席位的已讀狀態）與 thread_status.seats（各席待讀的封數與最久的一封）；Inbox 列出待讀回覆的席位，首頁列各席待讀。Thread 可以在 Workbench 點開：thread_status.seats 的每一席帶最新的幾封（寫的人、第一行、時間），GET /api/arthur/thread 回一封的內文；卡片上可開「相關的 Thread」與「送出的回覆」。已讀只由收件席移進 History 成立，Workbench 開信維持原狀態。寄件匣（/api/arthur/outbox）把 Arthur 從 Workbench 寄出的回覆與寫的信列在一起，各寫對方的已讀狀態"
+  },
+  "recipients": {
+    "content_revision": "Thread 的 logical identity 保持；正文編輯生成 immutable content revision 並更新現行 projection，所有現行 target 的已讀／已回信歸待處理，bh-engine 再 pull 本版；前版正文與收據留在 event History",
+    "echo_isolation": "送達／已讀／回信的 metadata 更新與 router 生成的回條帶 origin marker；只有正文、附件或 Arthur 明示重開等語義變化生成新的內容版次",
+    "once_key": "provider／account／container／kind／resource／qualified-target／generation；改信時 revision 綁新的 delivery generation，每 target 每版一次；相同事件 retry 回同一收據",
+    "owners": "subPO-Goose 持 adapter／runtime；PO-Heron 持 canonical Harness／IR；各席以自身 principal read／reply",
+    "reply_route": "agent 一律用同一 read／ack／reply 契約；adapter 依入站保存的 reply_route 回原 provider 的原 conversation／issue／thread（Teams→Teams、issue→issue、Discord→Discord）；GitHub 沿既有 issue／PR body 與 owner 區塊 CAS；正式回信以原 provider 的 message／version 讀回成立",
+    "source": "Arthur 2026-10-08（PO-Goose chat；RELAYED_BY_PO_GOOSE 3e2e3622bb9b）：G2＝C＋metadata table、G3＝A＋once per target、G4＝B＋更新後清掉所有 target 的本版已讀／已回信",
+    "stale_ack": "前版的延遲 ack／reply 記在前版紀錄；current 狀態只接受匹配 required revision 的 ack；重讀後先核 product effect identity，已完成的產品前綴沿原 receipt 續接",
+    "to_table": "thread.to 是收件關聯表：每列含 cluster、seat、owner／CC 角色、required revision、送達／已讀／回信狀態與各自的 receipt；跨 cluster 的同名席位以 cluster＋seat 區別"
+  },
+  "relayed_authority": {
+    "decision": "Arthur 2026-10-05 10:53 與 11:00（PO-Heron circuit 1 round 2，D8）",
+    "rule": "Arthur 的批准由其他席轉述到本席時，本席據此做的登記標 provenance＝RELAYED_BY_<轉述席位>，並附轉述 Thread 的檔名；轉述方附 Arthur 原話所在 chat 的訊息時間。Arthur gate 類的決定以該席 chat 內 Arthur 的原話為準"
+  },
+  "remote_seat_activation": "實驗機席位在 Arthur 啟動新的 omp husk 之後開始收發 Thread（REGISTRY/CURRENT-SEATS.husk）",
+  "routes": {
+    "Agent": "~/Work/.bh/Thread/Agent/<ID>/",
+    "Arthur": "~/Work/.bh/Thread/Arthur/<action-folder>/",
+    "Goose": "~/Work/.bh/Thread/Goose/<ID>/",
+    "Heron": "~/Work/.bh/Thread/Heron/<ID>/"
+  },
+  "schema": "bh/thread-routing/v10",
+  "seat_inbox_materialization": "Arthur 核准開新席位後（GLOBAL gate；c39i-G1＝A，Arthur 2026-10-14 18:56），CURRENT-SEATS 新增該席，同一個 Harness 寫入建立 Thread/<Kind>/<ID>/ 與其下 read/、History/、Plan/；既有席缺的同類資料夾照同一例外補建（c41a-G1＝A）；thread-notice 以 selected CURRENT-SEATS 為寄件與收件名冊",
+  "source_binding": {
+    "decision": "PO-Heron owner decision（ETC-Goose 提案，ACCEPT_REVISED）",
+    "history_custody": "carrier 移入某席 History 的動作只由 THREAD.target 對應的席位執行；其他席的讀取屬唯讀，收件方的已讀與採用以該席自己的 receipt 計",
+    "rule": "return 與 report 把宣告的席位與實際 actor／session 分欄，把 machine selected revision 與 session loaded revision 分欄。兩者相異時記錄衝突並向 owner 取 binding，root cause 與實際 effect 在取得 receipt 前標 UNKNOWN。修訂以一份新 return 表達，帶前後兩份的 filename、revision、SHA；先發的 return bytes 原樣保留，已完成的 effect 維持單次",
+    "status_axes": "文件送達、收件方已讀、owner release、consumer loaded、行為採用各自一欄，各自以 receipt 成立"
+  },
+  "submission_record": {
+    "fields": "每次提交寫 RETURN-CONTEXT.submission｛caller, caller_source, entry, seq, submitted_at, origin_sha256, deduped_to, rerun_of, tty｝；m 的紀錄帶 released_by｛marker, caller, entry, at｝",
+    "release": "Weaver 2.5.146",
+    "resend": "同一個 SHA 重送＝seq 加一並記 deduped_to（指向第一個 run），沿用原 run；經 rerun 交易的才記 rerun_of。第一份 ret 與第一筆 receipt 保留可讀",
+    "same_sha_zero_progress": "前一次 run 已結束且接受節點為 0 時，重跑回 typed gate SAME_SHA_ZERO_PROGRESS；明示 override 後才重跑",
+    "source": "Raven weaver-2-5-146-d1-d2-lint-auto-m-0e281247bf1c；PO-Heron 2026-10-06 19:3x 裁定（回件 6dcbea570034）",
+    "threads_after_seal": "Thread 在 ret 封存後發布；封存失敗時發布 0 件"
+  },
+  "target_ids": "target 用席位 ID：REGISTRY/CURRENT-SEATS.json 的 Agent／Goose／Heron 名單上的席位，或 Arthur（例 Finch、PO-Heron、TRPG-Goose、Arthur）；收件匣 Thread/<target_kind>/<ID>/。別名經 REGISTRY/ACTOR-ALIASES.json 解析到這些名單上的一個席位後再寄出（Arthur 2026-10-10 10:43（PO-Heron chat））",
+  "thread_llm_v2": {
+    "attachments": "PAYLOAD/名稱",
+    "enc": "json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) 加換行，UTF-8",
+    "example": {
+      "direct_example": {
+        "intent": "DIRECT:arthur-thread-rules",
+        "message_id": "12c5776d2561f0e6736a2b36de66fcf0cdd9be7ab707bed54bdf2907ba48da6f",
+        "origin": "PO-Heron:loom:PO-HERON-HARNESS-R11-8E863EECC36C",
+        "sender": "PO-Heron",
+        "target": "Study-Heron",
+        "target_kind": "Heron"
+      },
+      "input": {
+        "intent": "THREAD-INTENTS item intent_id（該 loom 的 THREADS/po-node-a-rev83-reply.md bytes 的 sha256）",
+        "origin": "401d02fb447546ff13ce448a15b2f4f962f48385f9cc2eab1fe4db1de6bb5596",
+        "sender": "PO-Heron",
+        "target": "PO-Goose",
+        "target_kind": "Goose"
+      },
+      "message_id": "3465fed79bd119b36412e903f731e6e3de58895c6f37b782cf9f76c35d94061d",
+      "source": "PO-Heron-harness-r11-8e863eecc36c FINALE（Weaver make_threads）"
+    },
+    "filename": "targetID-writerID-shortpurpose-mid12.zip（字元 [A-Za-z0-9-]，花括號等包類型記號由 compiler 在命名前展開完畢）",
+    "inbox_contents": "收件資料夾只放 Thread 本體與 History；publisher 的 lock 與暫存放在 Weaver state 目錄",
+    "intent": "loom Thread＝THREAD-INTENTS item 的 intent_id，item 省略 intent_id 時用 reason；直寫與互動工具＝寫入者選定的字串，原樣寫進 THREAD.json.intent",
+    "message_id": "sha256(enc({origin, intent, target, target_kind, sender}))，enc 見上；五個值與 THREAD.json 同名欄位一致",
+    "origin": "loom Thread＝origin package sha256；直寫與互動工具＝寫入者選定的字串（或 BODY.zh-TW.md bytes 的 sha256），原樣寫進 THREAD.json.origin",
+    "result_json": "package Thread＝return context；package 以外的 notice＝NO_PACKAGE_RESULT，或以 --result-file 帶入",
+    "source_return_json": "package Thread＝ret 檔名＋sha256；package 以外的 notice＝NO_SOURCE_RETURN，回覆時記 in_reply_to（對方 Thread 檔名＋sha256）",
+    "thread_json_required": [
+      "schema",
+      "message_id",
+      "origin",
+      "intent",
+      "sender",
+      "target",
+      "target_kind",
+      "filename",
+      "reason",
+      "reply_route"
+    ]
+  },
+  "transport": {
+    "Agent": "zip",
+    "Arthur": "folder",
+    "Goose": "zip",
+    "Heron": "zip"
+  }
+}

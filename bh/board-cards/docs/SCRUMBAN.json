@@ -1,0 +1,45 @@
+{
+  "columns": [
+    "Ready",
+    "Active",
+    "Processed",
+    "Issue&&Agenda",
+    "Waiting",
+    "Accepted"
+  ],
+  "item_fields": [
+    "current_scene",
+    "effect_id",
+    "executor",
+    "next_frontier",
+    "owner",
+    "request_id",
+    "resource_lease",
+    "result_id"
+  ],
+  "mutation_owner": "UNIQUE_PER_RESOURCE",
+  "receipt_release": "A_SUCCESS_THEN_NEXT_ELIGIBLE_SCENE",
+  "schema": "bh/scrumban/v1",
+  "wip": "ADVISORY",
+  "columns_retired": {
+    "Arthur 已回": "R131L8 停用，由 Processed 取代",
+    "Backlog": "未使用",
+    "Review": "由 Processed＋管理 PO 核讀取代"
+  },
+  "column_moves": {
+    "seat": [
+      "new→Ready（要 Arthur 回答或做事的統一入口，含 grill 卡）",
+      "Issue&&Agenda→Ready（處理完）",
+      "Processed→Accepted（處理完自己移；需 Arthur 再看就另開新卡進 Ready，舊卡寫「接續見 [[新卡]]」）"
+    ],
+    "Arthur": [
+      "Ready→Active",
+      "Active→Processed",
+      "Active→Issue&&Agenda（他對卡有問題）"
+    ],
+    "managing_PO": [
+      "Processed→Accepted：只代作停用或失能的寫卡席；寫卡席自己處理完自己移（Arthur 2026-12-02 21:14 WB「我再次重申  移到Processed=你處理後移到accepted(可以代謝收掉)  移到I&A代表本卷我不希望收掉  你處理後要放回ready」；12-02 改，原為「owner 已處理＋核讀」）",
+      "Accepted→hot-mover 收進 .bh/Metabolism/cold（R131L127，可還原）"
+    ]
+  }
+}

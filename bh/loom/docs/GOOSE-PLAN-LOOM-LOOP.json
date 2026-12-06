@@ -1,0 +1,37 @@
+{
+  "loom_outputs": [
+    "executable Weave",
+    "planned Thread intents",
+    "Doctor",
+    "incremental ret"
+  ],
+  "loom_phase": "acp loom",
+  "plan_assets": [
+    "Current Plan",
+    "CoD",
+    "received Harness",
+    "topic queue",
+    "thread ledger"
+  ],
+  "plan_phase": "acp chat;plan",
+  "plan_pkg": "online 時 loom 以 plan_ref 指向 Thread/Goose/<ID>/Plan/CURRENT；離線 fallback 的 package 帶 PLAN/APPROVED-CURRENT-PLAN.zip（Weaver intake 抽取到 Plan/、FINALE 更新狀態）；plan 的 acceptance 項帶 ACCEPTANCE-SPEC 的 spec_ref",
+  "report_to_po": "EACH_NON_PO_LOOM_AT_LEAST_ONE_PO_REPORT",
+  "schema": "bh/node-a-plan-loom-loop/v1",
+  "scope_loop": {
+    "arthur_gates_kept": "RELEASE、scope 以外的新目標、root／sudo、secret、刪除、host 層設定、新資源、IR 逐件經 Arthur；STAGE 的部署屬 scope 內",
+    "done_definition": "scope 開工前把完成定義寫成清單放進 plan：設計類＝已批准的每一張設計圖（CONTRACTS/DUAL-PO-AUTHORITY.design.frame_gate）；其他＝ACCEPTANCE-SPEC 的每一項。每項的狀態為 DONE、READY 或 BLOCKED（寫出等哪一席的哪一件）",
+    "offline": "離線時一個 loom 需要 Arthur 下載執行：writer 把清單剩下的 READY 項編進同一個 loom（多個 beat），減少來回次數",
+    "open_questions": "等 Arthur 回答的題只擋住依賴該題的項目，其餘照做；DEFAULTABLE 題留白＝採建議後續做",
+    "return": "return 給 PO 與設計 owner 的條件＝清單逐項 DONE，或剩下的每一項都是 BLOCKED 且寫出具名外部依賴。plan 的 next_trigger 指向下一個 loom 的項目限於 BLOCKED 項；READY 項在本次 worktime 內做",
+    "rule": "Arthur 的一句 loom 放行的是一個 scope（一份已批准的設計、一份 ACCEPTANCE-SPEC、或 Arthur 當次指名的目標），scope 內 writer 連續出 loom：一個 loom 的 ret 讀回後，清單上還有 READY 項就接著編下一個並啟動，直到清單做完",
+    "source": "Arthur 2026-10-06 16:59（PO-Heron chat）：「你讓他一口氣做完才準給我審」（Harness 修法交 PO-Heron）；Arthur 2026-10-06 03:40（PO-Heron chat）：「已批准的設計一次做完」；Arthur 2026-10-06 10:25 的 Worktime 推到 frontier"
+  },
+  "sequence": [
+    "plan（寫出完成定義清單）",
+    "loom（Arthur 逐字 loom＝放行一個 scope）",
+    "Weaver CLI（在線由 writer 自行啟動；離線由 Arthur 下載執行）",
+    "harvest ret（逐 beat 讀回）",
+    "清單還有 READY 項 → 同一個 worktime 接著編下一個 loom 並啟動；清單逐項 DONE 或只剩具名外部依賴 → plan"
+  ],
+  "thread_materialization": "CHAT_TIME_DIRECT＋WEAVER_LIFECYCLE"
+}

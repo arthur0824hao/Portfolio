@@ -18,11 +18,11 @@ cd "$REPO"
 git pull --ff-only -q
 python3 -B tools/bh_sync.py . > "$REPO/../bh_sync.last.json"
 python3 -B tools/sanitize_check.py . > "$REPO/../bh_sync.scan.txt" || { echo "sanitize failed"; cat "$REPO/../bh_sync.scan.txt"; exit 1; }
-git add bh/live
+git add bh tools
 if git diff --cached --quiet; then echo "no change"; exit 0; fi
 # 只有「最後更新」那行變動就不提交
 n=$(git diff --cached -U0 | grep -E '^[-+]' | grep -Ev '^(\+\+\+|---)' | grep -cv '最後更新' || true)
-if [ "$n" = "0" ]; then git reset -q; git checkout -q -- bh/live; echo "timestamp only"; exit 0; fi
-git -c user.name=arthur0824hao -c user.email=arthur0824hao@users.noreply.github.com commit -qm "bh/live: sync from $(hostname) $(date +%F_%H%M)"
+if [ "$n" = "0" ]; then git reset -q; git checkout -q -- bh tools; echo "timestamp only"; exit 0; fi
+git -c user.name=arthur0824hao -c user.email=arthur0824hao@users.noreply.github.com commit -qm "bh: sync from $(hostname) $(date +%F_%H%M)"
 git push -q origin HEAD:main
 echo "pushed $(git rev-parse --short HEAD)"

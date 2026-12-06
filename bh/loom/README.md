@@ -19,3 +19,7 @@ Thread 可傳遞一項工作請求。Loom 約定可執行工作包的內容；We
 工作包格式檢查目前有 8 條規則，送進執行器之前先跑。
 
 [回子系統索引](../README.md) · [Weaver](../weaver/README.md) · [Thread](../thread/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)

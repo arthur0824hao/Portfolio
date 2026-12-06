@@ -1,0 +1,15 @@
+# metabolism｜原始碼與文檔清單（自動產生）
+
+由 [tools/bh_export.py](../../../tools/bh_export.py) 依 [tools/bh_export.json](../../../tools/bh_export.json) 從私人庫同步，不手改。負責席位：PO-Heron。主機名、路徑、網域已換成代稱（node-a、`<WORK_ROOT>` 等）。
+
+| 類別 | 檔案 | 行數 | 說明 |
+|---|---|---:|---|
+| src | [raw-pattern-miner.py](./src/raw-pattern-miner.py) | 43 | raw 指令樣式探勘（PO-Heron r1542；Arthur 11-25 11:16 WB「應該如何改進metabolism 才能主動發現可優化之工作路徑 並將其自動化」）。 |
+| src | [thread-history-metabolize.py](./src/thread-history-metabolize.py) | 92 | Thread History 四步代謝工具（PO-Heron 2026-11-16，R131L74/L75）。 |
+| src | [home-metabolism.py](./src/home-metabolism.py) | 100 | PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02). |
+| src | [disk.py](./src/disk.py) | 40 | 各機磁碟狀況：量 Obsidian 各庫（含被同步排除的資料夾）與 .bh/TEMP，寫 JSON。只讀。 |
+| src | [disk-md.py](./src/disk-md.py) | 24 | W = os.path.join(os.path.expanduser('~'), 'Work'); D = os.path.join(W, '.bh', 'TEMP', 'PO-Heron', 'disk') |
+| src | [bh-metab-apply.py](./src/bh-metab-apply.py) | 1441 | Librarian v1 requests: reversible, intent-first MOVE; never permanent DELETE. |
+| src | [metabolism-run.py](./src/metabolism-run.py) | 169 | metabolism-run — the Q5 book-traversal metabolism orchestrator (P-Aster-378 Q5=A). |
+| src | [bh-safe-unlink-core.py](./src/bh-safe-unlink-core.py) | 836 | bh-safe-unlink-core.py — batch trash/recover/purge implementation. |
+| docs | [METABOLISM-MARKING-SPEC.md](./docs/METABOLISM-MARKING-SPEC.md) | 93 | BH 代謝標記規格 v2（MARKING-SPEC） |

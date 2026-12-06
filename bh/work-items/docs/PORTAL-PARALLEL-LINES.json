@@ -1,0 +1,26 @@
+{
+  "adoption": "selected Harness current＋owning Goose 讀回（Arthur G3＝A，2026-09-30）",
+  "lines": [
+    "Avatar",
+    "CE",
+    "Socratic"
+  ],
+  "owner": "Portal-Goose",
+  "portal_rules": {
+    "shared_start_stream": "多條 lane 同時發布到共用 START stream 時，發布端等待並沿用同一個 message_id：結果是一筆 durable event，各 lane 繼續執行",
+    "return_diagnostics_seal": "帶 warning 的 ret 封入有界且已遮蔽的 logs／traces 與 SHA 索引，讀者從 ret 直接讀到產生 warning 的證據",
+    "socratic_restoration_prefix": "Socratic 的 accepted source prefix 以 restoration receipt 為準；canonical source bytes 與 patch 狀態一致",
+    "fullrecord_sentinel": "Portal 的每個 action 保存 action_id、authoritative outcome、state delta、UI observation 與 durable receipt；採用以 source receipt 與 real-use receipt 驗收"
+  },
+  "schema": "bh/portal-parallel-lines/v1",
+  "stream_policy": "each line keeps independent COMMAND/REPORT/RESULT; one Portal owning seat",
+  "trpg_rules": {
+    "owner": "TRPG-Goose",
+    "build_vs_admission": "product 與 image 的 build 獨立於 cluster admission 進行",
+    "k3s_client": "k3s client 以正向讀回選定（API、node、permission 三項成立）；每個 kubectl 呼叫帶這個選定的 context",
+    "accepted_prefix": "已接受的 run prefix（含 started build receipt）保持 immutable；修復以一個獨立的 repair effect 執行",
+    "launchers": "private／public shortcut 在其確切 surface 通過 readiness 後發布，並 round-trip 到探測過的 URL",
+    "public_tunnel": "public tunnel 是選配 sidecar，在 private stage 可用之後接上",
+    "arthur_stream": "Arthur 收到一條準確的現行 stream：START 只呈現已通過 readiness 的位址"
+  }
+}

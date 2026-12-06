@@ -1,0 +1,35 @@
+{
+  "arrival": [
+    "Thread/Agent/<ID>/",
+    "bh-nerves event",
+    "consumption receipt"
+  ],
+  "binding": [
+    "actor",
+    "session",
+    "current_goal",
+    "goal_revision",
+    "admission",
+    "owning_lead",
+    "existing_result"
+  ],
+  "dispatch": {
+    "dispatchers": [
+      "PO-Goose",
+      "PO-Heron"
+    ],
+    "roster": "REGISTRY/CURRENT-SEATS.Agent",
+    "target_transport": "Thread/Agent/<ID>/ ＋ bh-nerves"
+  },
+  "dispatch_authority": [
+    "PO-Goose",
+    "PO-Heron"
+  ],
+  "other_goal": "FOLLOW_UP_OR_OTHER_ADMITTED_ACTOR",
+  "reply": [
+    "Agent 直寫目標收件匣 Thread/<Kind>/<ID>/",
+    "Goose 件由 Arthur bus"
+  ],
+  "same_goal": "CONTINUE",
+  "schema": "bh/agent-human-transfer/v2"
+}

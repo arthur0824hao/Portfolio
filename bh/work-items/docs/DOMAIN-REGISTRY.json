@@ -1,0 +1,100 @@
+{
+  "schema": "bh/domain-registry/v0-draft",
+  "source": "PO-Heron r1682 盤點：hot／processing 卡的 Domain 欄（BH 55、School 29、Study 17、Portal 8、Avatar 1、TRPG 1）＋ CONTRACTS/CIRCUIT.json PO-Goose domain 清單；Arthur 12-06 00:31 新增 Domain 層（Study／Speech／B）",
+  "confirm": "hot〈討論卷｜BH（常駐）〉題 5",
+  "domains": [
+    {
+      "world": "Governance",
+      "domain": "BH",
+      "seats": [
+        "PO-Heron",
+        "PO-Goose"
+      ],
+      "scope": "Harness、規則、看板、bh-engine、Weaver",
+      "status": "draft（討論卷題 2 建議）"
+    },
+    {
+      "world": "Study",
+      "domain": "Speech",
+      "seats": [
+        "Study-Heron",
+        "Study-Goose"
+      ],
+      "roadmaps": [
+        "B（Speech B）"
+      ],
+      "status": "Arthur 12-06 00:31 定"
+    },
+    {
+      "world": "Study",
+      "domain": "Graph",
+      "seats": [
+        "Study-Heron",
+        "Study-Goose"
+      ],
+      "scope": "圖研究（CIRCUIT.json PO-Goose 清單的 Graph Research）",
+      "status": "draft"
+    },
+    {
+      "world": "Study",
+      "domain": "Socratic",
+      "seats": [
+        "Socratic 相關席"
+      ],
+      "scope": "Socratic 課堂對話",
+      "status": "draft：Study 還是 Portal 待確認"
+    },
+    {
+      "world": "School",
+      "domain": "School",
+      "seats": [
+        "School-Heron",
+        "School-Goose-1",
+        "School-Goose-2"
+      ],
+      "scope": "學校事務、備審",
+      "status": "draft"
+    },
+    {
+      "world": "Portal",
+      "domain": "Portal",
+      "seats": [
+        "Portal-Heron"
+      ],
+      "scope": "Portal／Workbench、主機連線、tunnel",
+      "status": "draft（Arthur 12-05 01:59：develop 與 Portal 兩個 world 歸 Portal-Heron）"
+    },
+    {
+      "world": "develop",
+      "domain": "develop",
+      "seats": [
+        "Portal-Heron"
+      ],
+      "scope": "開發環境",
+      "status": "draft"
+    },
+    {
+      "world": "Avatar",
+      "domain": "CE",
+      "seats": [],
+      "scope": "Avatar／CE",
+      "status": "draft"
+    },
+    {
+      "world": "TRPG",
+      "domain": "TRPG",
+      "seats": [
+        "TRPG-Heron"
+      ],
+      "scope": "桌遊",
+      "status": "draft"
+    },
+    {
+      "world": "ETC",
+      "domain": "ETC",
+      "seats": [],
+      "scope": "其他",
+      "status": "draft"
+    }
+  ]
+}

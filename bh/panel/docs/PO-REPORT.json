@@ -1,0 +1,119 @@
+{
+  "acp_report": {
+    "note": "acp report＝sources 三份契約的組合，依 order 呈現（Arthur 2026-10-06 09:33（PO-Heron chat）：「return請用 acp report格式」；順序由 PO-Goose 回覆，Thread 8d8fd554ca46）",
+    "order": [
+      "Machine",
+      "Arthur 閱讀區四段",
+      "Endstate 七欄（thread.llm 為 Cortex 席 waiting-reply 與 wake-now 的聯集；husk 由 WAG 叫醒）"
+    ],
+    "queue_topics": {
+      "heron": "PO-Heron 的 Circuit Tracker＝TEMP/PO-Heron/CIRCUIT-TRACKER.md 的「待巡議程」一節",
+      "rule": "Endstate 的 queue_topics 逐項取自本席 Circuit Tracker 的待巡議程並保持順序；等待回件與本輪希望 Arthur 喚醒的席位全部寫在 thread.llm，穩定去重",
+      "source": "Arthur 2026-10-08 於 PO-Goose chat（經 PO-Goose 94084fb31a83）"
+    },
+    "sources": [
+      "CONTRACTS/PO-REPORT.json（Machine 欄位）",
+      "CONTRACTS/HUMAN-SURFACE-LANGUAGE.json（四段與 Endstate）",
+      "CONTRACTS/GRILL-PROTOCOL.json（Grill 的理由與路由）"
+    ],
+    "circuit": "PO 的回報第一段是 Circuit 段，形狀與 lint 依 CONTRACTS/CIRCUIT.json report_shape、lint",
+    "thread_llm_union": {
+      "human_surface": "thread.llm = stable_unique(waiting_reply_cortex + wake_now_cortex)（r130 C25：只列 Heron／Goose 席與 Arthur）；人看的渲染為 `席位（模型｜思考）`，Machine 欄位仍為純 seat_id，標記另放 llm_label:{model,effort}（R131 C31）；Endstate 另附收件匣 census（R131 C38）",
+      "machine_accounting": "Machine 與 Plan 可分帳保存 thread_llm_waiting、trigger_set_internal、delivery_state 與 reply_state；Agent（husk）席的等待回件另記 husk_waiting，由 WAG 叫醒，不進 thread.llm（r130 C25）",
+      "input_compatibility": "Arthur prompt 的 trigger_queue 輸入維持可接受，進入Endstate前正規化到thread.llm聯集",
+      "empty": "[]"
+    }
+  },
+  "approval_id": "ARTHUR-ACP-2026-10-08-1140-PO-HERON-R70",
+  "body_limit": "BODY.zh-TW.md 40 行內；機器資料放 RESULT.json",
+  "card": [
+    "標題：writer、package、round、狀態詞",
+    "A%、beats、SKIPPED 數、return_basis",
+    "啟動：caller、入口、同一 origin 的第幾次提交（取自 RETURN-CONTEXT.submission；缺值顯示 UNDECLARED）",
+    "六軸：Execution、Product Outcome、Delivery、Acceptance、Terminal、Liveness（缺值標 PENDING 並寫出等待的 receipt；Product Outcome 依 CONTRACTS/PRODUCT-OUTCOME）",
+    "gate",
+    "PASS 以外的 beat 各一行：id、code、一句原因",
+    "injection：revision、capture、persona",
+    "`ACTION：NONE｜AGENT｜PO｜ARTHUR`（對象與動作）",
+    "next"
+  ],
+  "copies": "每位收件者各持完整 bytes",
+  "digest": {
+    "body_limit": "一屏",
+    "emit": "每席每個 worktime 一份 PO-SUMMARY 給 PO-Goose 與 PO-Heron；逐包 package-result 留在 writer 收件匣與 RESULT.json，PO 收 digest 與 MISMATCH、WARNING、gate 三類個別卡",
+    "rows": "每席最新一列：席位、plan revision、goal、最近 package 狀態、Product Outcome、harness_signals 摘要、等待項"
+  },
+  "doctor_card_fields": "doctor 卡的 RESULT.json 帶 writer 與 request_id",
+  "doctor_emit_on": [
+    "RESULT（終態）",
+    "同一視窗第 3、6、9…次 HOTFIX_COMMIT"
+  ],
+  "doctor_po_attachments": [
+    "RESULT.json（DOCTOR 全文）",
+    "CURRENT-REVISION.json",
+    "DOCTOR-POINTER.json（capsule 檔名、sha256、路徑）"
+  ],
+  "format": "bh/thread-llm/v2",
+  "harness_signals": {
+    "fields": [
+      "hotfix_count 與 hotfix 原因分類",
+      "觸發的 catches 代碼",
+      "warnings 分類",
+      "rerun 次數",
+      "ret100 所需時間",
+      "injection revision 與 current 的距離（祖先鏈步數）",
+      "BODY 正向句掃描命中數"
+    ],
+    "use": "PO-Heron 依 scope（L0 General、L1 Category、L2 cluster、L3 ID）彙整訊號並提出 harness 更新"
+  },
+  "implementation": "Weaver 2.5.108／2.5.109（Finch）",
+  "layout": "BODY 上半＝machine card（下列 card 欄位，逐項保留）；下半＝Arthur 閱讀區四段＋Endstate（CONTRACTS/HUMAN-SURFACE-LANGUAGE.endstate）（Goose Response Contract v1：machine 在上、Arthur 要看的在最下）。四段文字由本包實際結果生成：點名 package、PASS 以外的 beat 與 gate、實際交付狀態；hash 與識別碼維持原值",
+  "open_items": [
+    "stream 同名沿用＋上一版 fp 差異",
+    "plan zip 每輪每收件者附一次",
+    "CRY BODY：發生什麼、影響、誰處理、需要誰做什麼",
+    "select 前注入 canary",
+    "seat_state、harness_signals、PO-SUMMARY（Finch，Weaver 卡片）"
+  ],
+  "owner": "PO-Heron",
+  "purpose": "PO 從 report 讀出每個 LLM 席位在做什麼、做到哪、卡在哪，並據此主動提出各 scope 的 harness 更新",
+  "recipients": {
+    "doctor_capsule": [
+      "pkgwriter",
+      "CONTROL.json hotfix_actor Agent"
+    ],
+    "doctor_card": [
+      "PO-Goose",
+      "PO-Heron",
+      "subPO-Goose"
+    ],
+    "package_result": [
+      "PO-Goose",
+      "PO-Heron"
+    ]
+  },
+  "schema": "bh/po-report-contract/v5",
+  "seat_state": {
+    "fields": [
+      "plan_id",
+      "plan_revision",
+      "plan_state",
+      "goal（一句）",
+      "next_trigger",
+      "plan_delta（與同席上一份 report 的 revision 差與變動的頂層鍵）",
+      "open_arthur_grills（數量與題號）",
+      "cross_seat_dependencies（等待中的席位與 Thread）"
+    ],
+    "source": "loom 內 PLAN/APPROVED-CURRENT-PLAN.zip 與 LOOM.json"
+  },
+  "single_report_per_run": "同一個 run 給 PO 的回報收斂為一份 package-result（Weaver）；convoy 獨立核實（Wren、Finch）結果與 package-result 相符時併入同一 stream 的 RESULT.json，結果相異時另發一份並標 MISMATCH",
+  "submission": {
+    "caller_source": "caller 取 CLI 的 --caller 或環境變數 BH_CALLER；兩者皆空時，互動終端記 Arthur，其餘記 UNDECLARED",
+    "decision": "Arthur 2026-10-05 14:11（PO-Heron chat）",
+    "owner": "subPO-Goose（cortex）／convoy（husk）",
+    "record": "Weaver 在每次提交時寫 RETURN-CONTEXT.submission：caller（席位 ID 或 Arthur）、entry（cli｜rerun｜resident-api｜auto）、submitted_at、origin_sha256、seq（同一 origin SHA 的第幾次提交）、rerun_of（前一個 run id，首次為空）、tty（提交端是否為互動終端）",
+    "resubmit": "seq 是提交紀錄的編號，run 與 effect 另有身分（run_id、effect_id，綁 origin_sha256）。同一包（相同 origin_sha256）重送：新增一筆提交紀錄（seq 加一、deduped_to＝既有 run_id），回既有 run 的狀態，effect 維持單次。重新執行是另一個動作，由操作者明示並記 rerun_of。pending／go 綁定 exact package SHA；選取到提交之間包被替換或已執行時重新對帳，以 SHA 為準（Arthur 2026-10-05 19:17（PO-Heron chat））",
+    "ret_lineage": "同一 origin 的後續提交保留前一份 ret（檔名或 RETURN-CONTEXT 帶 seq），首次執行的 ret 維持可讀",
+    "state": "規格已定，runtime 待 Finch release；release 前卡片的啟動欄顯示 UNDECLARED"
+  }
+}

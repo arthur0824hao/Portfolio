@@ -20,3 +20,7 @@ flowchart TD
 某一輪收尾檢查列出 12 筆待驗項目，那一輪因此沒有放行。
 
 [回子系統索引](../README.md) · [工作項追蹤](../work-items/README.md) · [Workbench](../workbench/README.md)
+
+---
+
+這一區實際的原始碼與設計文檔（自動同步、已去識別化）：[FILES.md](./FILES.md)
