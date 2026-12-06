@@ -9,10 +9,10 @@
  },
  "p_and_r": {
   "ledgers": 31,
-  "entries": 1369,
-  "open": 409,
-  "handed_over": 167,
-  "resolved": 455,
+  "entries": 1373,
+  "open": 410,
+  "handed_over": 168,
+  "resolved": 457,
   "other": 338
  },
  "blocked_actions": {
