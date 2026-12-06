@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把 BH 私人庫裡選定的原始碼與文檔，去識別化後寫到 bh/<子系統>/src 與 bh/<子系統>/docs。
 
-清單在 tools/bh_export.json（路徑相對於 WORK_ROOT；@H/ 開頭指 Harness 現行版）。
+清單在 tools/bh_export.json（路徑相對於 WORK_ROOT；@H/ 開頭指 Harness 現行版；~/ 開頭指該節點的家目錄）。
 每次整個重建 src/ 與 docs/：清單刪掉的檔，下一次同步就從公開庫消失。
 每個檔都先換代稱（bh_sync.rewrite），再過掃描（bh_sync.clean 加上本檔的額外規則與私有姓名清單）；
 有一條命中，那個檔就不寫出，只在 bh/<子系統>/FILES.md 記「略過」與命中的規則名，不記內容。
@@ -53,8 +53,12 @@ def scan(text, base_clean):
 
 
 def expand(work, harness_cur, pat):
-    base = harness_cur if pat.startswith("@H/") else work
-    rel = pat[3:] if pat.startswith("@H/") else pat
+    if pat.startswith("@H/"):
+        base, rel = harness_cur, pat[3:]
+    elif pat.startswith("~/"):  # 不在 Work 底下的安裝目錄（例如 ~/.local/share/<服務>），只列明確的檔，不要整個目錄
+        base, rel = Path.home(), pat[2:]
+    else:
+        base, rel = work, pat
     files = sorted(Path(p) for p in glob.glob(str(base / rel)) if os.path.isfile(p))
     return [(f, f.relative_to(base)) for f in files]
 
