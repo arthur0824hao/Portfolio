@@ -5,8 +5,15 @@
 PO-Heron r1653（Study-Heron 0af70a85f331 問「LOOM-SHAPE-LINT 的可執行入口」：原本只有合約與 Weaver 內部模組，沒有寫件席可跑的入口）。"""
 import json, pathlib, sys
 W = pathlib.Path(__file__).resolve().parents[3]
-cur = json.loads((W / '.bh/Weaver/CURRENT.json').read_text())
-cockpit = W / '.bh/Weaver' / cur['path'] / 'cockpit'
+# 讀 Weaver 入口實際用的 resident 選版（~/.local/share/bh-weaver/resident/CURRENT.json），與 intake 同一份 lint；
+# .bh/Weaver/CURRENT.json 自 10-12 停在 c1644ecc，只在 resident 不存在時退用（PO-Finch f0385496c93a／82f27f534054，PO-Heron r1645）。
+_res = pathlib.Path.home() / '.local/share/bh-weaver/resident/CURRENT.json'
+if _res.exists():
+    cur = json.loads(_res.read_text())
+    cockpit = pathlib.Path(cur['entry']).parent / 'cockpit'
+else:
+    cur = json.loads((W / '.bh/Weaver/CURRENT.json').read_text())
+    cockpit = W / '.bh/Weaver' / cur['path'] / 'cockpit'
 sys.path.insert(0, str(cockpit))
 import loom_shape_lint as lsl  # noqa: E402
 if len(sys.argv) < 2:

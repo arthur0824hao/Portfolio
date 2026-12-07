@@ -547,7 +547,8 @@ def lint_card(path):
     if re.match(r'^[^｜/]*卷｜', p.name):
         if str(fm.get('kind', '')).strip() not in _VOL_KINDS:
             add('CARD_KIND', '卷的 frontmatter「kind」寫卷種：' + '／'.join(_VOL_KINDS) + '（Arthur 12-07 16:07，bh.mem 1000008287）', str(fm.get('kind', '沒有這欄'))[:20])
-    elif str(fm.get('分類', '')).strip() not in _HANDOFF:
+    # 只管看板卡（human／scrumban 底下）；知識頁、實驗說明頁不是卡（Study-Heron 1084cdcf978f，PO-Heron r1645）
+    elif any(_pt in ('human', 'scrumban') for _pt in p.parts) and str(fm.get('分類', '')).strip() not in _HANDOFF:
         add('CARD_KIND', '卡的「分類」寫 handoff 六類之一：' + '／'.join(_HANDOFF) + '；回報與 drift BP 卡寫 result（Arthur 12-07 16:07，bh.mem 1000008287）', str(fm.get('分類', '沒有這欄'))[:20])
     # PO-Heron r1682（Arthur 2026-12-06 00:42「你在所有卷的基礎metadata加一個常駐的開關」「若我還沒閱讀 下一則出現了 就append進去」；00:43「只要還在ready代表我還沒讀」）
     _VOL = ('plan卷', '討論卷', 'report卷', '認可卷', '精讀卷', '教學卷')
