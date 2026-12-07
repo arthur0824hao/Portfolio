@@ -234,6 +234,34 @@ def metabolize(dry):
     return rows
 
 
+# PRR-PO-Finch-6（Arthur 2026-12-07 10:42「為什麼human/cold下出現不該出現的東西」）：human/cold 只放自動產生的檢視與總結卷；
+# 卡片照欄位歸位（Ready／Active→hot，Processed／I&A／Accepted→scrumban/processing，Accepted 下一輪由 metabolize 代謝）。
+# 白名單外又沒有欄的檔不自動搬，記 cold_alert 給 panel 與寫卡席。
+COLD_H = HUMAN / "cold"
+COLD_ALLOW = {"cold.md", "EP.md", "Humanban.md", "Panel.md", "WorktimeFlow.md", "學習計畫.md",
+              "panels", "tracker", ".space", "二推備審-116臺大"}
+
+
+def cold_guard(dry):
+    rows = []
+    if not COLD_H.is_dir():
+        return rows
+    for p in sorted(COLD_H.iterdir()):
+        if p.name in COLD_ALLOW or CONFLICT.search(p.name):
+            continue
+        ln = lane(p) if p.is_file() and p.suffix == ".md" else None
+        if ln in BACK_LANES:
+            r = move(p, HOT, dry)
+        elif ln in OUT_LANES or ln in ACC_LANES:
+            r = move(p, PROC, dry)
+        else:
+            rows.append({"cold_alert": p.name, "reason": "human/cold 白名單外、沒有欄，不自動搬；寫卡席歸位或代謝（PRR-PO-Finch-6）"})
+            continue
+        r["cold_guard"] = ln
+        rows.append(r)
+    return rows
+
+
 def ensure_answer_block(dry):
     """Arthur 2026-11-22 16:07「action卡下面該有的也要有阿」：hot／processing 的卡缺範本下半段（狀態按鈕、回答欄、目前表）就自動補上（PO-Heron r1406）。"""
     tpl = next((d / "Humanban 卡（hot 同用）.md" for d in (HOT.parent.parent / "模板", HOT.parent.parent / "模板") if (d / "Humanban 卡（hot 同用）.md").exists()), HOT.parent.parent / "模板" / "Humanban 卡（hot 同用）.md")
@@ -436,6 +464,7 @@ def main():
     if not dry and why == "edit-node":
         _beat(node)
     rows = conflicts(dry)
+    rows += cold_guard(dry)
     rows += mirror_scrumban(dry)
     rows += ensure_answer_block(dry)
     rows += auto_accept(dry)
