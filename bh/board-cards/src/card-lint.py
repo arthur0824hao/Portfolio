@@ -37,10 +37,11 @@ from pathlib import Path
 
 WORK = Path(os.environ.get('WORK_ROOT') or os.path.expanduser('~/Work'))
 PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related']
-PRR_HEADER = ['層', *PRR_COLS]
-PRR_TREE_CHANGE_AT = '2026-12-07 14:15'
-PRR_CHANGE_AT = '2026-12-07 13:43'
+PRR_FIVE_HEADER = ['層', *PRR_COLS]
+PRR_HEADER = ['Problem', *PRR_COLS, '未來與隱患']
+PRR_SIX_RECONCILED_AT = '2026-12-07 14:50'
 PRR_PREVIOUS_HEADERS = {
+    tuple(PRR_FIVE_HEADER),
     tuple(['Problem', *PRR_COLS]),
     tuple(['Problem', *PRR_COLS, '未來與隱患']),
     tuple(['層', *PRR_COLS, '未來與隱患']),
@@ -67,7 +68,7 @@ def _lint_prr_graph(rows, add):
         cells = _prr_cells(row)
         label = cells[0] if cells else ''
         match = re.match(r'^(P\d+)\b', label)
-        if len(cells) != len(PRR_HEADER) or not match or match[1] in edges:
+        if len(cells) != len(PRR_FIVE_HEADER) or not match or match[1] in edges:
             add('CARD_PRR_RECURSE', '每列需有唯一 P<n> 與五欄', label[:45])
             continue
         node = match[1]
@@ -113,7 +114,7 @@ def _lint_prr_graph(rows, add):
         add('CARD_PRR_RECURSE', '分支須追到有證據的末端，檢查斷線或循環', node)
 
 
-def _lint_prr_tree(rows, add):
+def _lint_prr_tree(rows, add, header=PRR_HEADER):
     """Check question-to-node links, tree shape and declared solution evidence."""
     coord = r"Work@[\w.-]+:\S|Obsidian\.\w+:\S|OB:\S|Harness:\S|體外："
     label_pattern = r'^(P[1-9]\d*)\s+(原始問題|子問題|Reason|Related|Solution)(?=\s|[（(:：]|$)'
@@ -127,13 +128,13 @@ def _lint_prr_tree(rows, add):
         cells = _prr_cells(row)
         label = cells[0] if cells else ''
         match = re.match(label_pattern, label)
-        if len(cells) != len(PRR_HEADER) or not match or match[1] in nodes:
-            add('CARD_PRR_TREE', '每列需有唯一編號、節點類型和五欄', label[:50])
+        if len(cells) != len(header) or not match or match[1] in nodes:
+            add('CARD_PRR_TREE', '每列需有唯一編號、節點類型和對應表頭的欄位', label[:50])
             continue
         node, kind = match.groups()
         nodes[node] = cells
         children[node] = []
-        for index in (1, 4):
+        for index in (1, *range(4, len(header))):
             cell = cells[index]
             if cell in ('無', '沒有'):
                 continue
@@ -183,7 +184,7 @@ def _lint_prr_tree(rows, add):
         add('CARD_PRR_TREE', '每個分支都要能從 P1 追到', node)
 
     if 'P1' in nodes:
-        _, _, method, verification, _ = nodes['P1']
+        method, verification = nodes['P1'][2:4]
         if re.match(r'^已解[：:]', method):
             if open_nodes:
                 add('CARD_PRR_SOLUTION', '仍有未解分支，根問題保持開放', ','.join(sorted(open_nodes)))
@@ -191,15 +192,15 @@ def _lint_prr_tree(rows, add):
                 add('CARD_PRR_SOLUTION', '宣告根問題已解時附根驗收讀回及座標', 'P1')
 
 
-def _lint_prr_rows(rows, add, updated):
-    """Apply the tree rule to new work and retain readback of dated legacy cards."""
+def _lint_prr_rows(rows, add, updated, header):
+    """Validate modern trees and keep historical PRR shapes readable."""
     timestamp = str(updated or '').replace('T', ' ', 1)[:16]
-    if '2026-01-01' <= timestamp < PRR_TREE_CHANGE_AT and not any(
-        re.match(r'^\|\s*P1\s+原始問題', row) for row in rows
-    ):
+    historical = '2026-01-01' <= timestamp < PRR_SIX_RECONCILED_AT
+    is_tree = any(re.match(r'^\|\s*P1\s+原始問題', row) for row in rows)
+    if header == PRR_FIVE_HEADER and historical and not is_tree:
         _lint_prr_graph(rows, add)
-    else:
-        _lint_prr_tree(rows, add)
+    elif is_tree or not historical:
+        _lint_prr_tree(rows, add, header)
 
 
 def _frontmatter(text):
@@ -376,7 +377,7 @@ def lint_card(path):
         _hist = body.find('\n## 歷史')
         _historical = _hist != -1 and pm.start() > _hist
         _old_format = tuple(hdr) in PRR_PREVIOUS_HEADERS and (
-            _historical or '2026-01-01' <= str(fm.get('更新', '')) < PRR_CHANGE_AT
+            _historical or '2026-01-01' <= str(fm.get('更新', '')).replace('T', ' ', 1)[:16] < PRR_SIX_RECONCILED_AT
         )
         _none = not rows_ and re.search(r'^\s*(\*\*Loss\*\*[：:]\s*)?(無|沒有)', _sec, flags=re.M)
         if not _none:
@@ -385,8 +386,8 @@ def lint_card(path):
             _ls = [l for l in re.findall(r'^.*(?:Loss|Problem).*$', _sec, flags=re.M) if not l.lstrip().startswith('|')]
             if not _ls:
                 add('CARD_PNR_FORMAT', 'PRR 先寫 Problem：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Problem')
-            if hdr == PRR_HEADER and not _historical:
-                _lint_prr_rows(rows_[2:], add, fm.get('更新'))
+            if hdr in (PRR_HEADER, PRR_FIVE_HEADER) and not _historical:
+                _lint_prr_rows(rows_[2:], add, fm.get('更新'), hdr)
             for _l in _ls:
                 if not re.search(r'(?:P&R|PRR)-[\w-]+-\d+|帳\s*\d+', _l):
                     add('CARD_PNR_FORMAT', '每條 Problem 寫 PRR 帳號（PRR-<席>-n；舊號 P&R-<席>-n 照用）', _l.strip()[:40])
@@ -452,10 +453,10 @@ def lint_card(path):
         header = _prr_cells(rows[0]) if rows else []
         historical_header = (
             tuple(header) in PRR_PREVIOUS_HEADERS
-            and '2026-01-01' <= str(fm.get('更新', '')) < PRR_CHANGE_AT
+            and '2026-01-01' <= str(fm.get('更新', '')).replace('T', ' ', 1)[:16] < PRR_SIX_RECONCILED_AT
         )
-        if header == PRR_HEADER:
-            _lint_prr_rows(rows[2:], add, fm.get('更新'))
+        if header == PRR_HEADER or (header == PRR_FIVE_HEADER and historical_header):
+            _lint_prr_rows(rows[2:], add, fm.get('更新'), header)
         elif not historical_header:
             add('CARD_BP_FORMAT', 'PRR 表欄位＝' + '｜'.join(PRR_HEADER), '｜'.join(header) if header else '沒有 PRR 表')
         for row in rows[2:]:
