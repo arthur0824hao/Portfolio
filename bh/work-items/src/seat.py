@@ -9,10 +9,12 @@
 register 一次做完：Harness 外層 PERSONAS/<kind>/<席位>/（照範本複製、改名）、WORKTIME/<席位>.json、REGISTRY/CURRENT-SEATS.json；
 Thread 收件匣（根、read、History、Plan/ROUNDS，Plan/CURRENT.json 照範本、seat 改名）；Obsidian.BH:agent/<席位>/NOTES.md、PR.md；
 node-b、node-c 的收件匣資料夾；最後跑 harness-mirror 存成新版。已存在的部分不覆蓋。
-deregister：從 CURRENT-SEATS 移除；persona、WORKTIME 搬到 Harness/_to_delete/seat-<席位>-<時間>/；收件匣整個搬到 .bh/Thread/_retired/；不刪任何檔。
+deregister：從 CURRENT-SEATS 移除；persona、WORKTIME 搬到 <Work>/_to_delete/<Harness 相對路徑>/_to_delete/seat-<席位>-<時間>/（R131L194）；收件匣整個搬到 .bh/Thread/_retired/；不刪任何檔。
 """
 import argparse, datetime, json, os, re, shutil, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 W = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 H = W / "Obsidian/BH/Harness"; T = W / ".bh/Thread"; AG = W / "Obsidian/BH/agent"
 PEERS = {"node-b": "<WORK_ROOT>", "node-c": "<WORK_ROOT>"}
@@ -28,9 +30,9 @@ def seats():
 
 def kind_of(seat, reg=None):
     reg = reg or seats()
-    for k in ("Agent", "Goose", "Heron"):
+    for k in ("Agent", "Goose", "Heron", "Finch"):
         if seat in reg.get(k, []): return k
-    for k in ("Agent", "Goose", "Heron"):
+    for k in ("Agent", "Goose", "Heron", "Finch"):
         if (H / "PERSONAS" / k / seat).is_dir() or (T / k / seat).is_dir(): return k
     return None
 
@@ -57,7 +59,7 @@ def registry_add(seat, kind, dry):
     act(dry, f"CURRENT-SEATS 加入 {kind}:{seat}", go)
 
 def registry_remove(seat, dry):
-    reg = seats(); hit = [k for k in ("Agent", "Goose", "Heron") if seat in reg.get(k, [])]
+    reg = seats(); hit = [k for k in ("Agent", "Goose", "Heron", "Finch") if seat in reg.get(k, [])]
     if not hit: LOG.append(f"CURRENT-SEATS 沒有 {seat}"); return
     def go():
         for k in hit: reg[k] = [s for s in reg[k] if s != seat]
@@ -118,9 +120,9 @@ def deregister(seat, dry):
     kind = kind_of(seat)
     if not kind: raise SystemExit(f"找不到席位 {seat}")
     registry_remove(seat, dry)
-    dest = H / "_to_delete" / f"seat-{seat}-{TS}"
+    dest = todelete.stage_of(H, W) / f"seat-{seat}-{TS}"
     for src in (H / "PERSONAS" / kind / seat, H / "WORKTIME" / f"{seat}.json"):
-        if src.exists(): act(dry, f"move {src.relative_to(W)} → {dest.relative_to(W)}/", lambda s=src: (dest.mkdir(parents=True, exist_ok=True), shutil.move(str(s), dest / s.name)))
+        if src.exists(): act(dry, f"move {src.relative_to(W)} → {dest}/", lambda s=src: (dest.mkdir(parents=True, exist_ok=True), shutil.move(str(s), dest / s.name)))
     box = T / kind / seat
     if box.exists():
         ret = T / "_retired" / f"{kind}-{seat}-{TS}"
@@ -133,8 +135,8 @@ def rename(old, new, dry):
     pold, pnew = H / "PERSONAS" / kind / old, H / "PERSONAS" / kind / new
     if pold.is_dir() and not pnew.exists():
         copy_renamed(pold, pnew, old, new, dry)
-        dest = H / "_to_delete" / f"seat-{old}-{TS}"
-        act(dry, f"move PERSONAS/{kind}/{old} → {dest.relative_to(W)}/", lambda: (dest.mkdir(parents=True, exist_ok=True), shutil.move(str(pold), dest / old)))
+        dest = todelete.stage_of(H, W) / f"seat-{old}-{TS}"
+        act(dry, f"move PERSONAS/{kind}/{old} → {dest}/", lambda: (dest.mkdir(parents=True, exist_ok=True), shutil.move(str(pold), dest / old)))
     bold, bnew = T / kind / old, T / kind / new
     if bold.is_dir():
         if bnew.is_dir():
@@ -148,7 +150,7 @@ def rename(old, new, dry):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("register"); r.add_argument("seat"); r.add_argument("--kind", required=True, choices=("Agent", "Goose", "Heron")); r.add_argument("--from", dest="template"); r.add_argument("--dry", action="store_true")
+    r = sub.add_parser("register"); r.add_argument("seat"); r.add_argument("--kind", required=True, choices=("Agent", "Goose", "Heron", "Finch")); r.add_argument("--from", dest="template"); r.add_argument("--dry", action="store_true")
     d = sub.add_parser("deregister"); d.add_argument("seat"); d.add_argument("--dry", action="store_true")
     n = sub.add_parser("rename"); n.add_argument("old"); n.add_argument("new"); n.add_argument("--dry", action="store_true")
     a = ap.parse_args()

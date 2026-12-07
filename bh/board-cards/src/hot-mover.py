@@ -10,6 +10,8 @@ Accepted 照 R131L127 由寫的席位代謝，不在這裡搬。worktime 兩個�
 """
 import time, json, os, re, socket, sys, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 HUMAN = Path(os.environ.get("OBSIDIAN_MAIN_VAULT") or WORK / "Obsidian/Main") / "human"
@@ -44,7 +46,7 @@ def move(src, dst_dir, dry):
 
 
 CONFLICT = re.compile(r"\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}")
-TRASH = HUMAN.parent / "_to_delete" / "sync-conflict-auto"
+TRASH = todelete.stage_of(HUMAN.parent, WORK) / "sync-conflict-auto"  # R131L194
 
 
 def _other(t):
@@ -90,7 +92,7 @@ def _arthur_fields(t):
 
 def conflicts(dry):
     """Syncthing 衝突副本（R131L131 維運自動化；School-Heron／Study-Heron 11-22 回報）：
-    副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 Main/_to_delete/sync-conflict-auto/<日>/（不刪）；
+    副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 <Work>/_to_delete/Obsidian/Main/_to_delete/sync-conflict-auto/<日>/（不刪）；
     否則留在原地、記 review，交寫卡席位看。"""
     rows = []
     for d in (HOT, PROC):
@@ -120,7 +122,7 @@ def conflicts(dry):
                 if not dry:
                     dst.mkdir(parents=True, exist_ok=True)
                     os.rename(p, dst / p.name)
-                rows.append(dict(row, moved_to=str(dst.relative_to(HUMAN.parent))))
+                rows.append(dict(row, moved_to=str(dst)))
             else:
                 rows.append(dict(row, review=("副本比正本新" if not older else "副本有正本沒有的 Arthur 留言"), missing=missing[:3]))
     return rows
@@ -128,7 +130,7 @@ def conflicts(dry):
 
 STUB_MARK = "bh-hot-stub"
 SCRUMBAN = HUMAN.parent / "scrumban" / "cards"
-STUB_TRASH = HUMAN.parent / "_to_delete" / "hot-stubs"
+STUB_TRASH = todelete.stage_of(HUMAN.parent, WORK) / "hot-stubs"
 
 
 def _fm_field(t, key):
@@ -140,7 +142,7 @@ def _fm_field(t, key):
 def mirror_scrumban(dry):
     """Arthur 2026-11-23 15:11 WB「human/hot下要有active跟ready啊」（PO-Heron r1474）：
     Humanban 的卡（scrumban/cards，跟 Notion 同步，不能搬）只要 類＝Human、欄＝Ready／Active，
-    就在 hot 放一張「↗ 卡名」入口，內容嵌入原卡；原卡離開 Ready／Active，入口移到 Main/_to_delete/hot-stubs/。"""
+    就在 hot 放一張「↗ 卡名」入口，內容嵌入原卡；原卡離開 Ready／Active，入口移到 <Work>/_to_delete/Obsidian/Main/_to_delete/hot-stubs/。"""
     rows, want = [], {}
     if SCRUMBAN.is_dir():
         for c in sorted(SCRUMBAN.glob("*.md")):
@@ -172,7 +174,7 @@ def mirror_scrumban(dry):
             if not dry:
                 to.mkdir(parents=True, exist_ok=True)
                 os.replace(p, to / p.name)
-            rows.append({"stub_retired": p.name, "to": str(to.relative_to(HUMAN.parent))})
+            rows.append({"stub_retired": p.name, "to": str(to)})
     return rows
 
 

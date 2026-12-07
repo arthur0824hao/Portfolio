@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02).
 plan  -> print TSV: class<TAB>name<TAB>mtime<TAB>reason   (read-only)
-apply <planfile> -> move every 'move' row into ~/_to_delete/home-<date>/ (no delete)
+apply <planfile> -> move every 'move' row into <WORK>/_to_delete/<node>-HOME/_to_delete/home-<date>/ (no delete; R131L194)
 """
-import os, re, sys, time, glob, subprocess, json
+import os, re, sys, time, glob, subprocess, json, errno
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 sys.stdout.reconfigure(errors="surrogateescape")
 H = os.path.expanduser("~"); HOST = os.uname().nodename
 NOW = time.time()
@@ -86,13 +89,17 @@ def plan():
         rows.append(("move", n, ds, f"沒引用、{int(age)} 天沒動"))
     for r in rows: print("\t".join(r))
 def apply(pf):
-    dest = os.path.join(H, "_to_delete", "home-" + time.strftime("%Y%m%d")); os.makedirs(dest, exist_ok=True); log = []
+    dest = str(todelete.stage_of(H) / ("home-" + time.strftime("%Y%m%d"))); os.makedirs(dest, exist_ok=True); log = []
     for line in open(pf, encoding="utf-8", errors="surrogateescape"):
         c, n = line.rstrip("\n").split("\t")[:2]
         if c != "move": continue
         src = os.path.join(H, n); dst = os.path.join(dest, n if n.isprintable() and n not in ("\\",";","~") else "odd-" + n.encode("utf-8","surrogateescape").hex()[:16])
         if not os.path.lexists(src) or os.path.lexists(dst): log.append(("skip", n)); continue
-        os.rename(src, dst); log.append(("moved", n))
+        try: os.rename(src, dst)
+        except OSError as e:
+            if e.errno != errno.EXDEV: raise
+            log.append(("skip-cross-device", n)); continue
+        log.append(("moved", n))
     json.dump(log, open(os.path.join(dest, "MOVED.json"), "w"), ensure_ascii=True, indent=0)
     print(sum(1 for a, _ in log if a == "moved"), "moved ->", dest)
 if __name__ == "__main__":

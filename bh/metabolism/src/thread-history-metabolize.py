@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Thread History 四步代謝工具（PO-Heron 2026-11-16，R131L74/L75）。
-預設 dry-run。--apply 時：最上層留最新 --keep 件（含保護件），其餘移 History/_to_delete/<tag>/，並寫：
+預設 dry-run。--apply 時：最上層留最新 --keep 件（含保護件），其餘移 <WORK>/_to_delete/<History 相對路徑>/_to_delete/<tag>/（R131L194），並寫：
   INDEX.jsonl（每件 sha256、日期、寄件席、第一行標題；distill_to 預設 PENDING_DISTILL）
   GROUPS.json（寄件席×月份）
   ARTHUR-QUOTES.jsonl（萃取 Arthur 原話，標 in_harness＝在現行 Harness 找得到片段與否）
@@ -8,15 +8,17 @@
 distill 本身（把原話、決策、未結請求、持久事實寫到去處）不是本工具能代勞的，INDEX 的 distill_to 要由席位填實際去處。
 用法：thread-history-metabolize.py <seat_dir> [--keep 180] [--protect-from manifest.json] [--tag 20261116-CIR] [--apply]
 """
-import argparse, hashlib, json, os, re, shutil, time, zipfile
+import argparse, hashlib, json, os, re, shutil, sys, time, zipfile
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 from datetime import datetime, timedelta
 ap = argparse.ArgumentParser(); ap.add_argument('seat_dir'); ap.add_argument('--keep', type=int, default=180)
 ap.add_argument('--tag', default=time.strftime('%Y%m%d') + '-history-metabolize'); ap.add_argument('--apply', action='store_true')
 ap.add_argument('--harness', default='/mnt/d/Work/Obsidian/BH/Harness/current')
 ap.add_argument('--protect-from', help='JSON object: protections maps top-level filenames to nonempty reason lists')
 a = ap.parse_args()
-H = Path(a.seat_dir) / 'History'; DEST = H / '_to_delete' / a.tag
+H = Path(a.seat_dir) / 'History'; DEST = todelete.stage_of(H) / a.tag
 if a.keep < 0: ap.error('--keep must not be negative')
 if Path(a.tag).name != a.tag or a.tag in ('.', '..'): ap.error('--tag must be a single directory name')
 all_items = list(H.iterdir())

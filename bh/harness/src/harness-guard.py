@@ -2,7 +2,7 @@
 """Harness 三台一致的自動守門（Arthur 2026-11-21 23:31「同步啊那些的 該自動化就自動化 別浪費token」）。
 
 每次執行（node-a 上，systemd user timer 每 10 分鐘）：
- 1. 本機 current revision 裡若有 Syncthing 暫存檔 `.syncthing.*.tmp`，保留路徑移到 Harness/_to_delete/syncthing-tmp-auto/<時間>/（該處已排除同步），再驗一次。
+ 1. 本機 current revision 裡若有 Syncthing 暫存檔 `.syncthing.*.tmp`，保留路徑移到 <Work>/_to_delete/<Harness 相對路徑>/_to_delete/syncthing-tmp-auto/<時間>/（R131L194；在 Harness 外，不會被同步），再驗一次。
  2. 經既有 ssh master 讀 node-b、node-c 的 current.json 與 verify；落後或驗不過，就把 node-a 的 Harness 外層＋current 這一版 revision 直接推過去，再驗。
  3. 一行 JSON 記到 <WORK_ROOT>/.bh/state/harness-guard.jsonl；有動作或失敗才多寫細節。
 只讀寫 Harness，不改 Syncthing 設定、不刪任何檔。
@@ -10,6 +10,8 @@
 """
 import fcntl, json, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 H = WORK / "Obsidian/BH/Harness"
@@ -66,7 +68,7 @@ def main():
     R = H / "revisions" / rev
     tmps = [p for p in R.rglob(".syncthing.*.tmp")]
     if tmps and not dry:
-        dest = H / "_to_delete" / "syncthing-tmp-auto" / time.strftime("%Y%m%dT%H%M%S")
+        dest = todelete.stage_of(H, WORK) / "syncthing-tmp-auto" / time.strftime("%Y%m%dT%H%M%S")
         for p in tmps:
             d = dest / p.relative_to(R); d.parent.mkdir(parents=True, exist_ok=True); shutil.move(str(p), d)
     rec["tmp_moved"] = len(tmps)

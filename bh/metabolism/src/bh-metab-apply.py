@@ -23,6 +23,8 @@ if not (SCRIPTS / 'core/metab.py').is_file():
 sys.path.insert(0, str(SCRIPTS))
 from core import metab as motor
 from core.metab_queue import queue_root
+sys.path.insert(0, str(SCRIPTS / 'lib'))
+import todelete_root as todelete  # R131L194：_to_delete 只在 Work/ 下
 
 BH = Path(os.path.realpath(Path.home() / 'Work/Obsidian/BH'))
 HISTORY_PARTS = {'History', 'read', 'Plan'}
@@ -86,13 +88,19 @@ class Executor:
             p = self.root / p.relative_to(alias)
         elif not p.is_absolute():
             p = self.root / p
-        if not p.is_relative_to(self.root) and not p.is_relative_to(self.q):
+        if not p.is_relative_to(self.root) and not p.is_relative_to(self.q) and not self.work_stage(p):
             raise ValueError('OUTSIDE_BH_AND_EXECUTOR_QUEUE')
         # No realpath of caller input: it would erase evidence of a symlink.
         for node in reversed((p, *p.parents)):
             if exists(node) and stat.S_ISLNK(node.lstat().st_mode):
                 raise ValueError('KEEP_SYMLINK')
         return p
+
+    @staticmethod
+    def work_stage(p):
+        """R131L194：Work/_to_delete 底下某個部位的 stage 或其中的件（不含 Work 根的 _to_delete 本身）。"""
+        return (todelete.under_base(p) and p not in todelete.bases()
+                and (p.name == todelete.NAME or todelete.enclosing_stage(p) is not None))
 
     def retired_copy(self, path):
         """R013 + PO-Heron r1023 authorize this exact historical closure copy.
@@ -101,7 +109,7 @@ class Executor:
         from a filename containing 'retired' or from a caller metadata flag.
         Its embedded harness-merge/selected data is not canonical live Harness.
         """
-        parts = path.relative_to(self.root).parts
+        parts = todelete.legacy_spelling(path).relative_to(self.root).parts
         name = 'BH-GOOSE-UNIFIED-HARNESS-P0-VNEXT-CLOSURE-20260923-V1'
         if parts[:3] == ('TEMP', 'BH-Goose', name):
             return parts[3:]
@@ -111,6 +119,8 @@ class Executor:
         return None
 
     def protected(self, p):
+        # 新位置的 stage 換回舊拼法 <部位>/_to_delete/...，保護規則照舊套在部位路徑上。
+        p = todelete.legacy_spelling(p)
         relative = p.relative_to(self.root)
         parts = relative.parts
         if not parts:
@@ -455,7 +465,7 @@ class Executor:
         if semantic_binding['generation']['size'] == 0:
             raise ValueError('CONTENT_DESTINATION_MISSING')
         source_generation = generation(source)
-        stage_base = self.resolve(str(source.parent / '_to_delete'))
+        stage_base = self.resolve(str(todelete.stage_of(source.parent)))  # R131L194
         direct = stage_base / source.name
         if exists(direct):
             raise ValueError('UNKNOWN_DESTINATION_COLLISION_NO_RENAME')
@@ -466,8 +476,8 @@ class Executor:
             scope = self.resolve(str(stage_base / ('R1014-' + stage_id)))
             if exists(scope):
                 raise ValueError('UNKNOWN_FRESH_STAGE_ALREADY_EXISTS_NO_REPLAY')
-            destination = scope / '_to_delete' / source.name
-            journals = [scope / 'History/METABOLISM.jsonl', scope / '_to_delete/METABOLISM.jsonl']
+            destination = scope / '_to_delete' / source.name  # scope 本身在 Work/_to_delete 內（R131L194）
+            journals = [scope / 'History/METABOLISM.jsonl', scope / '_to_delete/METABOLISM.jsonl']  # scope 本身在 Work/_to_delete 內（R131L194）
         else:
             destination = direct
             history = source.parent if source.parent.name == 'History' else source.parent / 'History'
@@ -725,14 +735,17 @@ class Executor:
                         if namespace and self.directory_binding(Path(namespace['path'])) != namespace:
                             raise ValueError('UNKNOWN_FRESH_NAMESPACE_CHANGED')
                     else:
-                        motor.mkdir(Path(row['source']).parent / '_to_delete')
+                        stage = Path(row['stage_scope']).parent if row['stage_scope'] else Path(row['destination']).parent
+                        if todelete.under_base(stage):
+                            todelete.ensure(stage)
+                        motor.mkdir(stage)
                         if row['stage_scope']:
                             scope = Path(row['stage_scope'])
                             namespace = self.directory_binding(scope) if exists(scope) else self.fresh_directory(scope)
                         motor.publish(namespace_path, {'stage_namespace': namespace})
                     row = {**row, 'stage_namespace': namespace}
                     if row['stage_scope']:
-                        motor.mkdir(Path(row['stage_scope']) / '_to_delete')
+                        motor.mkdir(Path(row['stage_scope']) / '_to_delete')  # scope 本身在 Work/_to_delete 內（R131L194）
                         motor.mkdir(Path(row['stage_scope']) / 'History')
                     else:
                         for journal in row['journals']:
