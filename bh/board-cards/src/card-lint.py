@@ -15,6 +15,7 @@
   CARD_INPUT_BARE     回答框 INPUT[…] 要包在 ```meta-bind 圍欄裡（Arthur 12-07 03:12）
   CARD_NOISE          卡上不放已完成、不用回、舊版、過程說明；被擋 loom 卡只列還在等放行的包（Arthur 12-06 12:15）
   CARD_ITEM_GATE／CARD_ITEM_CANON／CARD_ITEM_TRIED 〈要你做什麼〉每條自帶 gate、已查原話、要他親手附已試（P&R-PO-Finch-5）
+  CARD_GATE_HANDS 「要他親手」只用在被擋 loom 也做不了的最終 fallback（GLOBAL R131L72，bh.mem 1000008270）
   CARD_ASK_OWNER      要 Arthur 選或決定時「最新」寫「Harness 有沒有寫誰做：」，寫「有」就擋（PO-Heron r1692）
   CARD_ORDER          段落順序：最新 → 目前 → 回答 → 歷史（r1655：Arthur 2026-12-03 02:49／02:53 Study-Heron chat「最新(新進來的)／目前(之前的 有更動要我看的=residual)／回答(就是回答區與狀態)／歷史(之前的 沒有新的我不需要看)」（Study-Heron 6af813d8231d 轉；PO-Heron r1655））
   CARD_BP_METHOD_COORD drift BP 層表「更新方法」要有 BH 座標與行號（r1554）
@@ -302,6 +303,13 @@ def lint_card(path):
                     add('CARD_ITEM_CANON', '「已查原話：」那一行要帶出處座標（bh.mem 十位數 id，或 Work@<機器>:／Obsidian.<庫>: 座標）；查不到出處就不能寫成 Arthur 原話（PRR-PO-Finch-8）', head)
             if gm and gm.group(1) == '要他親手' and not re.search(r'已試[：:]', blk):
                 add('CARD_ITEM_TRIED', '標「要他親手」要附「已試：」本席試過的路徑與讀數（P&R-PO-Finch-5）', head)
+            _hist = re.search(r'(?m)^## (歷史|先前)', body)
+            if gm and gm.group(1) == '要他親手' and '被擋 loom' not in blk and not (_hist and msec.start() > _hist.start()):
+                add('CARD_GATE_HANDS', '「要他親手」只用在被擋 loom 也做不了的最終 fallback：要寫被擋 loom 為什麼也做不了；被平台擋下、可以打包的寫「被擋 loom」（GLOBAL R131L72；Arthur 12-07 r1225，bh.mem 1000008270）', head)
+    # PO-Heron r1692（drift BP 12-07 14-31 P4）：最新段任何一行寫「gate：要他親手」卻沒提被擋 loom 為什麼不行，同樣擋
+    for _ln in latest.splitlines():
+        if re.search(r'gate[：:]\s*要他親手', _ln) and '被擋 loom' not in _ln and not re.search(r'「[^」]*gate[：:]\s*要他親手', _ln):
+            add('CARD_GATE_HANDS', '「要他親手」只用在被擋 loom 也做不了的最終 fallback；可以打包的寫「被擋 loom」（GLOBAL R131L72；bh.mem 1000008270）', _ln.strip()[:40])
     pos = {}
     for key, pat in (('最新', r'^## 最新'), ('目前', r'^## 目前'), ('回答', r'^## (回答|狀態)\s*$'), ('歷史', r'^## (歷史|先前)')):
         m = re.search(pat, body, flags=re.M)
