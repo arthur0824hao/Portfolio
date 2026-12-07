@@ -8,11 +8,11 @@
   "contracts": 23
  },
  "p_and_r": {
-  "ledgers": 31,
-  "entries": 1382,
-  "open": 416,
-  "handed_over": 166,
-  "resolved": 462,
+  "ledgers": 32,
+  "entries": 1384,
+  "open": 417,
+  "handed_over": 165,
+  "resolved": 464,
   "other": 338
  },
  "blocked_actions": {

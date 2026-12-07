@@ -201,8 +201,10 @@ def next_wake_gate(text, seat):
         return []
     from datetime import datetime, timedelta, timezone
     tz = timezone(timedelta(hours=8)); now = datetime.now(tz)
-    body = text.split("Endstate")[-1]
-    line = next((l for l in body.splitlines() if re.search(r"觸發點\s*[：:]", l)), "")
+    # PO-Heron r1689：Endstate 之後的附註行（例「Endstate 雙寫給 PO-Goose」）會讓 split 切到最後一段而漏掉觸發點；先按「## Endstate」標題切
+    _hs = re.split(r"^#{1,3}\s*Endstate\s*$", text, flags=re.M)
+    body = _hs[-1] if len(_hs) > 1 else text.split("Endstate")[-1]
+    line = next((l for l in body.splitlines() if re.search(r"觸發點(?:\*\*)?\s*[：:]", l)), "")  # r1689：容許「**觸發點**：」粗體
     m = re.search(r"下次自醒\s*(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})", line)
     if not m:
         return [{"clause": "NEXT_WAKE", "expected": "Endstate 觸發點寫「下次自醒 YYYY-MM-DD HH:MM（理由）」（R131L128）", "actual": line.strip()[:160]}]
@@ -310,7 +312,7 @@ def blocked_loom_gate(text):
         if hdr is None or len(cells) <= max(hdr) or all(re.fullmatch(r":?-+:?", c) for c in cells if c):
             continue
         why, fb = cells[hdr[0]], cells[hdr[1]]
-        if not (BLOCKED_WORDS.search(why) or HARD_REFUSAL_WORDS.search(why)):  # r1654：硬拒絕也算被擋
+        if not (BLOCKED_WORDS.search(why) or (HARD_REFUSAL_WORDS.search(why) and not TECH_REFUSAL.search(why))):  # r1654：硬拒絕也算被擋；r1689 剔除網路 refused
             continue
         # School-Heron 1994845b719b（11-23）：claude.ai 排程這類不是 CLI 做得到的被擋動作包不出 loom；
         # fallback 寫「無 loom：非 CLI＋理由」就放行（PO-Heron r1447）。
@@ -334,6 +336,8 @@ def blocked_loom_gate(text):
 
 SECURITY_WORDS = re.compile(r"安全審核|安全類|安全性審核|憑證|金鑰|密碼|帳號|權限設定|權限與|安全設定|稽核|對外入口|credential|secret|password|api[ _-]?key|oauth|ssh key|security review", re.I)
 HARD_REFUSAL_WORDS = re.compile(r"硬拒絕|明確拒絕|沒有核准途徑|usage policy|不得以其他工具|cannot help|refus", re.I)
+# PO-Heron r1689：SSH／網路的 refused（「Session open refused by peer」「Connection refused」）是技術失敗，走 (b)，不是平台硬拒絕
+TECH_REFUSAL = re.compile(r"(connection|session open|connect)[^|]{0,24}refused|refused by peer|ECONNREFUSED", re.I)
 # r1655（PO-Goose 962d72a4df8b）：硬拒絕列 fallback 寫「改用 Weaver／loom／其他工具重送」要抓；先剔掉否定片語（「不用 Weaver 重送」）再比
 RESEND_WORDS = re.compile(r"重送|重發|再送|重新送|改用|換用|另一個?工具|其他工具|Weaver|loom|blocked-looms|\.zip", re.I)
 NEGATED = re.compile(r"(不|勿|禁止|不得|不能|不再|沒有|未|別)[^，,；;。|]{0,16}")
@@ -540,6 +544,70 @@ def queue_dfs_gate(text):
     return out
 
 
+def queue_stall_gate(raw_text, seat):
+    """PO-Heron r1689（GLOBAL R131L64「派給 Goose 的事超過一輪沒動，Heron 就自己接手做完」、R131L166 一條龍、R131L183 還差要有截止）：
+    queue_topics 同一項連兩輪（兩份不同的 Machine 紀錄）都停在等同一個別席，括號裡又沒有還沒到的截止（HH:MM）或「接手／一條龍」，就 FAIL。
+    輪次以回覆裡「Machine 紀錄：」的檔名區分；狀態存本席 Plan/queue-wait.json。"""
+    import re as _re, json as _json, datetime as _dt
+    mrec = _re.search(r"^Machine 紀錄：Work@[\w.-]+:(\S+)[ \t]*$", raw_text, _re.M)
+    m = _re.search(r"^\s*[-*]?\s*(?:\*\*)?queue_topics(?:\*\*)?[：:]\s*(.+)$", raw_text, _re.M)
+    if not mrec or not m or not seat:
+        return []
+    rid = Path(mrec.group(1)).name
+    items, depth, cur = [], 0, ""
+    for ch in m.group(1).strip():
+        if ch in "（(":
+            depth += 1
+        elif ch in "）)":
+            depth = max(0, depth - 1)
+        if ch == "、" and depth == 0:
+            items.append(cur.strip()); cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        items.append(cur.strip())
+    seat_re = _re.compile(r"[（(][^）)]*(?:等|卡在|依賴|回件)[^）)]*?([A-Za-z]+-(?:Heron|Goose|Finch))[^）)]*[）)]")
+    now = _dt.datetime.now()
+    waiting = {}
+    for it in items:
+        sm = seat_re.search(it)
+        if not sm or sm.group(1) == seat:
+            continue
+        par = sm.group(0)
+        if _re.search(r"接手|一條龍", par):
+            continue
+        future = False
+        for hh, mm in _re.findall(r"(\d{1,2}):(\d{2})", par):
+            if (int(hh), int(mm)) > (now.hour, now.minute):
+                future = True
+        if future:
+            continue
+        key = _re.split(r"[（(]", it, 1)[0].strip()[:40] + "→" + sm.group(1)
+        waiting[key] = it
+    dirs = list((WORK / ".bh/Thread").glob(f"*/{seat}/Plan"))
+    if not dirs:
+        return []
+    sp = dirs[0] / "queue-wait.json"
+    try:
+        st = _json.loads(sp.read_text(encoding="utf-8"))
+    except Exception:
+        st = {}
+    new = {}
+    bad = []
+    for k, it in waiting.items():
+        rounds = [r for r in st.get(k, []) if r != rid][-4:] + [rid]
+        new[k] = rounds
+        if len(rounds) >= 2:
+            bad.append(it)
+    try:
+        sp.write_text(_json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+    if bad:
+        return [{"clause": "QUEUE_STALL_OTHER", "expected": "同一項連兩輪等同一別席又沒有還沒到的截止：本輪接手自己做，括號寫「接手」或新的截止（R131L64、R131L166、R131L183）", "actual": "、".join(bad)[:200]}]
+    return []
+
+
 def inbox_root_gate(seat, grace_min=15):
     """PO-Heron r1564：Arthur 2026-11-26 17:05「drfit:現在多席都沒有看Thread的習慣 或者說輪空讀Thread 我要一個report」。
     回覆送出前，本席 Thread 收件匣根目錄不能有 grace_min 分鐘前就到、還沒處理的信（讀完要移到 History／read）。"""
@@ -626,13 +694,32 @@ EVID_CLAIM = re.compile(
     r"(因為|由於|原因是|根因|導致|造成|所以才|是因|"
     r"無法|沒有權限|沒權限|連不上|連不到|打不開|開不了|做不到|不能(?:讀|寫|連|存取|開|跑|用)|不支援|讀不到|拿不到|進不去|權限不足)")
 EVID_MARK = re.compile(
-    r"(`[^`]+`|\b(?:rc|exit|returncode)\s*=|sha|[0-9a-f]{10,}|Work@|Obsidian\.\w+:|https?://|/[\w.-]+/[\w./-]+|"
-    r"\bR131L\d+|\bMID\b|\bcmsg_|P&R-|出處|證據|讀回|實測|輸出|錯誤原文|錯誤：|報錯|stderr|指令|"
+    r"(`[^`]+`|\b(?:rc|exit|returncode)\s*=\s*-?\d|[0-9a-f]{10,}|Work@|Obsidian\.\w+:|https?://|/[\w.-]+/[\w./-]+|"
+    r"\bR131L\d+|\bMID\b|\bcmsg_|P&R-|"
     r"推測|待查|查不到|未驗證|沒驗證|假說|"
     r"\d{1,2}:\d{2}「|原話)")
+# Study-Heron r0826（PO-Heron 24b66ef2bb3b 採用兩條提案）：
+# (1) 「讀回／輸出／實測／證據／出處／指令／報錯／stderr」這些詞單獨不算證據，同一行要有能對的東西（指令或輸出原文、sha、座標、出處編號）；
+# (2) 證據只有反引號片段時，至少一段要對得到本輪 Machine 紀錄（工具表或讀回），不然算沒附證據。
+EVID_WEAK = re.compile(r"(出處|證據|讀回|實測|輸出|錯誤原文|錯誤：|報錯|stderr|指令|sha)")
+EVID_TICK = re.compile(r"`([^`]+)`")
+EVID_STRONG_NOT_TICK = re.compile(
+    r"(\b(?:rc|exit|returncode)\s*=\s*-?\d|[0-9a-f]{10,}|Work@|Obsidian\.\w+:|https?://|/[\w.-]+/[\w./-]+|"
+    r"\bR131L\d+|\bMID\b|\bcmsg_|P&R-|推測|待查|查不到|未驗證|沒驗證|假說|\d{1,2}:\d{2}「|原話)")
 
 
-def evidence_claim_gate(text):
+def machine_text_of(text):
+    m = re.search(r"^Machine 紀錄：Work@[\w.-]+:(\S+)", text or "", re.MULTILINE)
+    if not m:
+        return None
+    p = WORK / m.group(1)  # PO-Heron r1689 審：用本檔的 WORK，node-c、node-b 的 WORK_ROOT 不在 ~/Work
+    try:
+        return p.read_text(encoding="utf-8")
+    except Exception:
+        return None
+
+
+def evidence_claim_gate(text, machine=None):
     bad, fence = [], False
     for line in text.splitlines():
         s = line.strip()
@@ -642,13 +729,23 @@ def evidence_claim_gate(text):
         if fence or not s or re.match(r"^\|?\s*:?-{3,}", s) or s.startswith(">"):
             continue
         m = EVID_CLAIM.search(s)
-        if not m or EVID_MARK.search(s):
+        if not m:
             continue
+        if EVID_STRONG_NOT_TICK.search(s):
+            continue
+        ticks = [t.strip() for t in EVID_TICK.findall(s) if t.strip()]
+        if ticks:
+            if machine is None or any(t in machine for t in ticks):
+                continue
+            bad.append({"clause": "EVIDENCE_UNTRACED",
+                        "expected": "證據只有反引號片段時，至少一段要對得到本輪 Machine 紀錄（R131L192；PO-Heron 24b66ef2bb3b 採用）",
+                        "actual": s[:160]})
+            continue
+        why = "只寫了「%s」這類詞，同一行沒有可對的東西" % EVID_WEAK.search(s).group(1) if EVID_WEAK.search(s) else ""
         bad.append({"clause": "EVIDENCE_CLAIM",
-                    "expected": "因果／無法宣稱同一行附證據（指令與輸出、座標、sha、出處），或標「推測：…（怎麼驗證）」「查不到」（R131L192）",
+                    "expected": "因果／無法宣稱同一行附證據（指令與輸出、座標、sha、出處），或標「推測：…（怎麼驗證）」「查不到」（R131L192）" + ("；" + why if why else ""),
                     "actual": s[:160]})
     return bad[:8]
-
 
 
 # r1701（R131L193；Arthur 2026-12-06 21:23「所以又沒在用bh-mem了?」）：記憶一律寫 bh.mem。
@@ -731,11 +828,20 @@ def own_card_pending_gate(seat):
     return out
 
 
+def arthur_address_gate(text):
+    """r1686（School-Heron reverse 3e42303、GLOBAL R131L107）：每則給 Arthur 的回覆至少直接稱呼一次 Arthur。"""
+    body = "\n".join(l for l in text.splitlines() if not l.strip().startswith(("- **arthur.watch", "arthur.watch")))
+    if "Arthur" in body:
+        return []
+    return [{"clause": "ARTHUR_ADDRESS", "expected": "回覆裡至少直接稱呼一次 Arthur（R131L107）", "actual": "全文沒有 Arthur"}]
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: return-lint.py <reply.md>")
     contract = _read_return_structure(WORK / "Obsidian/BH/Harness/RETURN-STRUCTURE.md")
     text = Path(sys.argv[1]).read_text(encoding="utf-8")
+    raw_text = text
     # v12（Arthur 2026-11-30 09:15 WB，PO-Heron r1592）：Machine 在本席紀錄檔，回覆只留「Machine 紀錄：」一行；
     # 讀該檔放回抬頭之下，其餘閘照舊驗。
     pre = []
@@ -786,12 +892,15 @@ def main():
     diffs += action_card_gate(text, seat)
     diffs += hot_link_only_gate(seat)
     diffs += queue_dfs_gate(text)
+    diffs += queue_stall_gate(raw_text, seat)
+    diffs += arthur_address_gate(text)
     diffs += metab_table_gate(text)
-    diffs += evidence_claim_gate(reading if reading is not text else text)
+    _mach = machine_text_of(raw_text)  # PO-Heron r1689 審：text 已把「Machine 紀錄：」那行換成檔案內容，要用原文找檔
+    diffs += evidence_claim_gate(reading if reading is not text else text, _mach)
     diffs += memory_sink_gate(reading if reading is not text else text)
     diffs += admit_without_pr_gate(text)
     if reading is not text:
-        diffs += evidence_claim_gate(text)
+        diffs += evidence_claim_gate(text, _mach)
     diffs += inbox_root_gate(seat)
     diffs += own_card_pending_gate(seat)
     # PO-Heron r1595（Portal-Heron e773d3dd61d0；Arthur 11-30 10:5x「drift:fallbackchain呢」）：被擋後不把動作推回給 Arthur

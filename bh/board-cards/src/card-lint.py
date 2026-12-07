@@ -500,6 +500,48 @@ def lint_card(path):
         _c = re.sub(r'`[^`]*`|(Work@|Obsidian\.|OB:)\S+|https?://\S+|\[\[[^\]]*\]\]', '', _t)
         if len(re.findall(r'[。！？]', _c)) >= 2 or len(_c) > 120:
             add('CARD_LINE_MULTI', '一行只放一句；長的拆成條列或子項（Arthur 12-07 00:42「你是不會換行?」）', _t[:30])
+    # ── School-Heron 12-07 07:2x 補丁（PO-Heron r1686 請寫、審後併入）：三條 ──
+    import datetime as _dt
+    # (1) CARD_TIME_FUTURE（P&R-School-Heron-106；GLOBAL〈一〉「時間戳只寫已發生的分鐘」）：
+    #     「## 最新（席 MM-DD HH:MM）」與 frontmatter「更新」不得晚於檔案寫入時間（容許 2 分鐘；HH:Mx 的 x 當 0）
+    try:
+        _mt = _dt.datetime.fromtimestamp(p.stat().st_mtime)
+        _stamps = []
+        _mh = re.search(r'^## 最新[（(][^）)\n]*?(\d{1,2})-(\d{1,2})\s+(\d{1,2})[:：](\d)([\dx])', body, flags=re.M)
+        if _mh:
+            _mo, _d, _h, _m1, _m2 = _mh.groups()
+            _stamps.append(('最新', _dt.datetime(_mt.year, int(_mo), int(_d), int(_h), int(_m1) * 10 + (0 if _m2 == 'x' else int(_m2)))))
+        _up = fm.get('更新')
+        if _up:
+            _u = _up if isinstance(_up, _dt.datetime) else _dt.datetime.fromisoformat(str(_up))
+            if _u.tzinfo is not None:
+                _u = _u.astimezone().replace(tzinfo=None)
+            _stamps.append(('更新', _u))
+        for _k, _ts in _stamps:
+            if (_ts - _mt).days > 180:
+                _ts = _ts.replace(year=_ts.year - 1)
+            if (_ts - _mt).total_seconds() > 120:
+                add('CARD_TIME_FUTURE', '卡上時間只寫已發生的分鐘：「' + _k + '」不晚於檔案寫入時間（GLOBAL〈一〉）', _k + ' ' + _ts.strftime('%m-%d %H:%M') + ' > 寫入 ' + _mt.strftime('%m-%d %H:%M'))
+    except (ValueError, OSError, TypeError):
+        pass
+    # (2) CARD_HOT_DONE（P&R-School-Heron-108；R131L158、R131L180、R131L191）：非常駐卡在 hot，
+    #     「進度」全 true，或 frontmatter「已批」列了段落（已批的段落回 domain 原卷，hot 只留還要 Arthur 做的）
+    if '/human/hot/' in str(p) and not fm.get('常駐'):
+        _pg = fm.get('進度')
+        if isinstance(_pg, dict) and _pg and all(v is True for v in _pg.values()):
+            add('CARD_HOT_DONE', '進度全做完的卡離開 hot（收回 domain 原卷，Main 副本改 Accepted）', '進度 ' + str(len(_pg)) + '/' + str(len(_pg)) + ' true')
+        _gr = fm.get('已批') or []
+        if isinstance(_gr, str):
+            _gr = [_gr]
+        if _gr:
+            add('CARD_HOT_DONE', '已批的段落併回 domain 原卷，hot 只留還要 Arthur 做的段落', '已批：' + '、'.join(str(x) for x in _gr)[:40])
+    # (3) CARD_SELF_CONTAINED（School-Heron 12-06 23:58 提議、P&R-School-Heron-102 泛化）：
+    #     卷面引用讀者畫面外的內容（同第 N 段、照第 N 題、上次那題），讀者要捲動找原題；歷史段與「」引號內不算
+    _hz = re.search(r'^## (歷史|先前)', body, flags=re.M)
+    _live = re.sub(r'「[^」]*」', '', _strip_fences(body[:_hz.start()] if _hz else body))
+    _sc = re.search(r'(同|見|參考|參見)\s*第\s*[0-9０-９一二三四五六七八九十]+\s*(段|節|部分)|同\s*第\s*[0-9０-９一二三四五六七八九十]+\s*題|上次那題|同上題', _live)
+    if _sc:
+        add('CARD_SELF_CONTAINED', '每段自帶原題與作答；不寫「同第 N 段」「上次那題」叫讀者回頭找', _sc.group(0))
     _unproc = {b['actual'].split('@')[0] for b in bad if b['clause'] == 'CARD_ANSWER_UNPROCESSED'}
     bad = [b for b in bad if not (b['clause'] == 'CARD_INPUT_NOT_CLEARED' and b['actual'] in _unproc)]
     return bad
