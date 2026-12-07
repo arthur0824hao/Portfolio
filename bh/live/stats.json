@@ -3,16 +3,16 @@
   "revision": "2db78875e9b3",
   "revisions_kept": 175,
   "global_rule_tags": 155,
-  "global_lines": 369,
+  "global_lines": 368,
   "ir_rules": 20,
   "contracts": 23
  },
  "p_and_r": {
   "ledgers": 33,
   "entries": 1388,
-  "open": 418,
+  "open": 417,
   "handed_over": 165,
-  "resolved": 467,
+  "resolved": 468,
   "other": 338
  },
  "blocked_actions": {
