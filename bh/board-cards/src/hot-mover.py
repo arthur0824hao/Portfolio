@@ -381,11 +381,23 @@ def auto_accept(dry):
             rows.append({"auto_accept": p.name, "writer": item["writer"], "age_h": item["age_h"]})
         else:
             backlog.append(item)
-    if not dry:
+    # 12-07 PO-Heron 21:26（Portal-Heron p1207-hm）：兩台都寫這檔會被 Syncthing 撞出 sync-conflict。
+    # 只由改卡節點寫；內容（不算 age_h）沒變就不寫，age_h 以檔內 at 為準。
+    if not dry and _NODE.get("node") == EDIT_NODE:
         try:
-            BACKLOG_OUT.parent.mkdir(parents=True, exist_ok=True)
-            BACKLOG_OUT.write_text(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "backlog_h": BACKLOG_H,
-                                               "items": backlog}, ensure_ascii=False, indent=1), encoding="utf-8")
+            def _sig(items):
+                return [{k: v for k, v in it.items() if k != "age_h"} for it in items]
+            try:
+                old = json.loads(BACKLOG_OUT.read_text(encoding="utf-8"))
+                same = _sig(old.get("items") or []) == _sig(backlog) and old.get("backlog_h") == BACKLOG_H
+            except Exception:
+                same = False
+            if not same:
+                BACKLOG_OUT.parent.mkdir(parents=True, exist_ok=True)
+                _tmp = BACKLOG_OUT.with_name("." + BACKLOG_OUT.name + ".tmp")
+                _tmp.write_text(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "backlog_h": BACKLOG_H,
+                                            "items": backlog}, ensure_ascii=False, indent=1), encoding="utf-8")
+                os.replace(_tmp, BACKLOG_OUT)
         except OSError:
             pass
     return rows
@@ -418,7 +430,25 @@ def _edit_node():
         except Exception:
             return ""
 EDIT_NODE = _edit_node()
-STALE_S = int(os.environ.get("BH_HOT_MOVER_STALE_S") or 600)
+STALE_S = int(os.environ.get("BH_HOT_MOVER_STALE_S") or 900)  # 12-07 PO-Heron 21:26：600→900（Syncthing 同步心跳約慢 5～10 分）
+_NODE = {}
+
+
+def _live_heartbeat():
+    """12-07 PO-Heron 21:26：主節點先 ssh 直讀改卡節點本機的心跳（不經 Syncthing）；讀不到回 None，改用同步檔＋門檻。"""
+    if not EDIT_NODE or os.environ.get("BH_HOT_MOVER_NO_SSH") == "1":
+        return None
+    import subprocess
+    try:
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", EDIT_NODE,
+                            "cat Work/Obsidian/BH/agent/hot-mover/heartbeat.json"], capture_output=True, text=True, timeout=12)
+        if r.returncode == 0:
+            hb = json.loads(r.stdout)
+            if hb.get("node") == EDIT_NODE:
+                return hb
+    except Exception:
+        pass
+    return None
 
 
 def _writer_decision(node, prim, now=None, hb_path=None):
@@ -427,17 +457,25 @@ def _writer_decision(node, prim, now=None, hb_path=None):
     hb_path = Path(hb_path or HB)
     if node == EDIT_NODE:
         return True, "edit-node"
-    age = None
-    try:
-        hb = json.loads(hb_path.read_text(encoding="utf-8"))
-        if hb.get("node") == EDIT_NODE:
-            age = now - float(hb["epoch"])
-    except Exception:
-        age = None
+    age, src = None, "同步檔"
+    if node == prim:
+        live = _live_heartbeat() if hb_path == Path(HB) else None
+        if live is not None:
+            try:
+                age, src = now - float(live["epoch"]), "ssh 直讀"
+            except Exception:
+                age = None
+    if age is None:
+        try:
+            hb = json.loads(hb_path.read_text(encoding="utf-8"))
+            if hb.get("node") == EDIT_NODE:
+                age = now - float(hb["epoch"])
+        except Exception:
+            age = None
     if node == prim:
         if age is None or age > STALE_S:
-            return True, "primary-takeover（%s 心跳%s）" % (EDIT_NODE, "沒有" if age is None else "已 %d 秒" % age)
-        return False, "%s 心跳 %d 秒內，由它搬" % (EDIT_NODE, age)
+            return True, "primary-takeover（%s 心跳%s，%s）" % (EDIT_NODE, "沒有" if age is None else "已 %d 秒" % age, src)
+        return False, "%s 心跳 %d 秒內（%s），由它搬" % (EDIT_NODE, age, src)
     return False, "本機不是改卡節點也不是主節點"
 
 
@@ -458,6 +496,7 @@ def main():
         print("hot-mover：不認得的參數 " + " ".join(_bad) + "（只收 --dry-run、--help）", file=sys.stderr); return 2
     dry = "--dry-run" in sys.argv
     _isprim, node, prim = _is_primary_node()
+    _NODE["node"] = node
     ok, why = _writer_decision(node, prim)
     if not dry and not ok:
         print("HOT_MOVER SKIP：%s（本機 %s，主節點 %s，改卡節點 %s）" % (why, node, prim, EDIT_NODE)); return 0
