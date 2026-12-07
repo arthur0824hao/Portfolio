@@ -312,19 +312,21 @@ def lint_card(path):
         if re.search(r'gate[：:]\s*要他親手', _ln) and '被擋 loom' not in _ln and not re.search(r'「[^」]*gate[：:]\s*要他親手', _ln):
             add('CARD_GATE_HANDS', '「要他親手」只用在被擋 loom 也做不了的最終 fallback；可以打包的寫「被擋 loom」（GLOBAL R131L72；bh.mem 1000008270）', _ln.strip()[:40])
     pos = {}
-    for key, pat in (('最新', r'^## 最新'), ('目前', r'^## 目前'), ('回答', r'^## (回答|狀態)\s*$'), ('歷史', r'^## (歷史|先前)')):
+    # PO-Heron 12-07（Arthur 2026-12-07 19:20「以後machine的部分抽出來  放到last回答區下面 也就是last回答區 machine  history」）：可選第五段 ## machine，在回答與歷史之間
+    for key, pat in (('最新', r'^## 最新'), ('目前', r'^## 目前'), ('回答', r'^## (回答|狀態)\s*$'), ('machine', r'^## machine\s*$'), ('歷史', r'^## (歷史|先前)')):
         m = re.search(pat, body, flags=re.M)
         if m:
             pos[key] = m.start()
-    seq = [k for k in ('最新', '目前', '回答', '歷史') if k in pos]
+    seq = [k for k in ('最新', '目前', '回答', 'machine', '歷史') if k in pos]
     if [k for k in sorted(pos, key=pos.get)] != seq:
-        add('CARD_ORDER', '最新 → 目前 → 回答 → 歷史（r1655 四段）', ' → '.join(sorted(pos, key=pos.get)))
+        add('CARD_ORDER', '最新 → 目前 → 回答 →（machine）→ 歷史（r1655 四段；machine 可選，Arthur 12-07 19:20）', ' → '.join(sorted(pos, key=pos.get)))
     # r1656（PO-Goose 1f20ee6e93e2：舊 lint 放過「缺目前及回答」「最新前有插段＋重複最新」「歷史照貼到最新」）：
     # 看板卡（有 meta-bind 按鈕）H2 一律四段各一次；最新之前除卡名 H1 不得有 H2；最新裡不得有舊版段
     _board = 'meta-bind-button' in body or ('欄' in fm and any(x in str(p) for x in ('/human/hot/', '/human/processing/')))  # r1656c（PO-Goose d52e8dbab0d6）：控制被弄丟的卡也要報
     if _board:
         h2 = re.findall(r'^## (.+?)\s*$', body, flags=re.M)
-        names = [('最新' if h.startswith('最新') else '目前' if h.startswith('目前') else '回答' if h in ('回答', '狀態') else '歷史' if h.startswith(('歷史', '先前')) else h) for h in h2]
+        names = [('最新' if h.startswith('最新') else '目前' if h.startswith('目前') else '回答' if h in ('回答', '狀態') else '歷史' if h.startswith(('歷史', '先前')) else 'machine' if h.strip().lower() == 'machine' else h) for h in h2]
+        if names.count('machine') > 1: add('CARD_LAYOUT_SECTIONS', '## machine 至多一次（回答下面、歷史上面）', 'machine 出現 ' + str(names.count('machine')) + ' 次')
         for k in ('最新', '目前', '回答', '歷史'):
             n = names.count(k)
             if n == 0: add('CARD_LAYOUT_SECTIONS', '四段都要有：## 最新／## 目前／## 回答／## 歷史（沒有要看的寫「沒有」）', '缺 ' + k)
@@ -332,9 +334,9 @@ def lint_card(path):
         if names and names[0] != '最新':
             add('CARD_LAYOUT_SECTIONS', '第一個 H2 是「## 最新」，之前不插段', '第一個 H2 是「' + h2[0][:20] + '」')
         approve = fm.get('kind') == 'approve' or p.name.startswith('認可卷')
-        extra = [h for h, n in zip(h2, names) if n not in ('最新', '目前', '回答', '歷史') and not (approve and re.match(r'E\d+｜', h))]
+        extra = [h for h, n in zip(h2, names) if n not in ('最新', '目前', '回答', 'machine', '歷史') and not (approve and re.match(r'E\d+｜', h))]
         if extra:
-            add('CARD_LAYOUT_SECTIONS', 'H2 只有四段，其他內容降成 ### 放進四段裡', '多出：' + '、'.join(x[:16] for x in extra[:4]))
+            add('CARD_LAYOUT_SECTIONS', 'H2 只有四段（加可選的 ## machine），其他內容降成 ### 放進四段裡', '多出：' + '、'.join(x[:16] for x in extra[:4]))
         ml = re.search(r'(?ms)^## 最新.*?(?=^## (?!#)|\Z)', body)
         if ml and re.search(r'(?m)^#{3,4} .*(早一版|舊版|先前版|上一版|\d{2}-\d{2} \d{2}[:：]\d{2}.{0,6}版)', ml.group(0)):
             add('CARD_LATEST_HAS_HISTORY', '最新只放新進來的；舊版段搬到「## 歷史」，還有更動要看的搬「## 目前」', re.search(r'(?m)^#{3,4} .*(早一版|舊版|先前版|上一版|\d{2}-\d{2} \d{2}[:：]\d{2}.{0,6}版).*$', ml.group(0)).group(0)[:40])
