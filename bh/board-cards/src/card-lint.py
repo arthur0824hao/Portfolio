@@ -14,6 +14,7 @@
   CARD_ASK_GATE       要 Arthur 選或決定時「最新」寫「gate：」五類之一（GLOBAL 86 R131L72；Arthur 12-06 05:04）
   CARD_INPUT_BARE     回答框 INPUT[…] 要包在 ```meta-bind 圍欄裡（Arthur 12-07 03:12）
   CARD_NOISE          卡上不放已完成、不用回、舊版、過程說明；被擋 loom 卡只列還在等放行的包（Arthur 12-06 12:15）
+  CARD_ITEM_GATE／CARD_ITEM_CANON／CARD_ITEM_TRIED 〈要你做什麼〉每條自帶 gate、已查原話、要他親手附已試（P&R-PO-Finch-5）
   CARD_ASK_OWNER      要 Arthur 選或決定時「最新」寫「Harness 有沒有寫誰做：」，寫「有」就擋（PO-Heron r1692）
   CARD_ORDER          段落順序：最新 → 目前 → 回答 → 歷史（r1655：Arthur 2026-12-03 02:49／02:53 Study-Heron chat「最新(新進來的)／目前(之前的 有更動要我看的=residual)／回答(就是回答區與狀態)／歷史(之前的 沒有新的我不需要看)」（Study-Heron 6af813d8231d 轉；PO-Heron r1655））
   CARD_BP_METHOD_COORD drift BP 層表「更新方法」要有 BH 座標與行號（r1554）
@@ -62,6 +63,9 @@ def _strip_fences(body):
             continue
         out.append('' if inside else line)
     return '\n'.join(out)
+
+
+PRR_LAYER_COLUMNS = ['層', '這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related']
 
 
 def lint_card(path):
@@ -115,6 +119,24 @@ def lint_card(path):
             add('CARD_ASK_OWNER', '要 Arthur 選或決定的卡，「最新」寫一行「Harness 有沒有寫誰做：有／沒有（檔與行號）」（TRPG-Heron 6b1b6aa45244）', latest[:40].replace('\n', ' '))
         elif mo_owner.group(1).startswith('有'):
             add('CARD_ASK_OWNER', 'Harness 已寫誰做，就不是 Arthur 的題：照條文做，事後讀回', mo_owner.group(0)[:40])
+    # PO-Finch P&R-PO-Finch-5（Arthur 12-07 10:32「這是該問的嗎」、10:34「為什麼你會要我列」）：
+    # 〈要你做什麼〉每一條自帶 gate（五類之一）與「已查原話：」；標「要他親手」再附「已試：」路徑與讀數
+    for msec in re.finditer(r'^(?:\*\*要你做什麼\*\*[：:]?|#{2,4} 要你做什麼[：:]?)([^\n]*)\n(.*?)(?=^\*\*[^*\n]+\*\*[：:]|^#{1,4} |\Z)', body, flags=re.M | re.S):
+        inline, rest = msec.group(1).strip(), msec.group(2)
+        if re.match(r'^(無|沒有|不用)', inline):
+            continue
+        items = re.split(r'(?m)^(?=\d+\.\s)', rest)
+        common = items[0]
+        blocks = items[1:] if len(items) > 1 else ([inline + '\n' + rest] if inline or rest.strip() else [])
+        for blk in blocks:
+            head = (re.search(r'(?m)^\d+\.\s.*$', blk) or re.search(r'.+', blk)).group(0)[:40]
+            gm = re.search(r'gate[：:]\s*(不可逆|付費|他持有的新憑證|新憑證|對外入口|主觀驗收|要他親手)', blk)
+            if not gm:
+                add('CARD_ITEM_GATE', '〈要你做什麼〉每一條寫自己的「gate：」五類之一；五類都不是就自己做（GLOBAL L43/L88；P&R-PO-Finch-5）', head)
+            if '已查原話' not in blk:
+                add('CARD_ITEM_CANON', '〈要你做什麼〉每一條寫「已查原話：」bh.mem arthur-canon 查詢詞與結果；Arthur 已說過的就照做不問（P&R-PO-Finch-5）', head)
+            if gm and gm.group(1) == '要他親手' and not re.search(r'已試[：:]', blk):
+                add('CARD_ITEM_TRIED', '標「要他親手」要附「已試：」本席試過的路徑與讀數（P&R-PO-Finch-5）', head)
     pos = {}
     for key, pat in (('最新', r'^## 最新'), ('目前', r'^## 目前'), ('回答', r'^## (回答|狀態)\s*$'), ('歷史', r'^## (歷史|先前)')):
         m = re.search(pat, body, flags=re.M)
@@ -180,33 +202,38 @@ def lint_card(path):
         add('CARD_HISTORY_BOTTOM', '舊版放在最下面的 ## 歷史 裡（### 早一版…）', '卡上還有 ## 早一版')
     # CARD_HOT_WRITER_GOOSE 已退場：Arthur 2026-12-03 卡上「之後G也還是要可以寫卡」、15:59「Gside回復工作能力」
     # （CLUSTER/Goose/GENERAL.md:24，PO-Heron r1666）；PO-Heron r1672 依 PO-Goose 4ad71b1eeeb6 回補移除。
-    pm = re.search(r"^#{2,3}\s*p&r\s*$(.*?)(?=^#{1,3}\s|\Z)", body, flags=re.M | re.S | re.I)
+    pm = re.search(r"^#{2,3}\s*(prr|p&r)\s*$(.*?)(?=^#{1,3}\s|\Z)", body, flags=re.M | re.S | re.I)
     if pm:
         # PO-Heron r1684；Arthur 2026-12-06 00:44「"四欄是「問題｜原因｜誰能解｜狀態」"這是錯的 "編號 PR-<席>-n" 用P&R 不然會跟github PR撞」、00:45「很多時候都是出現行爲認知雙偏差」、00:49「Loss是具體CL:錯誤.L1 觀測到是錯了什麼 然後要構建P&R 也就是Gradient(更新什麼)以及如何BP(怎麼更新)」。
         # P&R＝Loss 一行＋drift BP 層表；舊四欄只放過 12-06 01:00 前更新的卡（GLOBAL R131L111 (e)）。
-        _sec = pm.group(1)
+        prr = pm.group(1).lower() == 'prr'
+        _sec = pm.group(2)
         rows_ = [l for l in _sec.splitlines() if l.strip().startswith('|')]
         hdr = [h.strip() for h in rows_[0].strip().strip('|').split('|')] if rows_ else []
         _bpw = ['層'] + ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', '狀態／讀回', '風險與隱患', '建議與延伸']
+        if prr:
+            _bpw = PRR_LAYER_COLUMNS
         _none = not rows_ and re.search(r'^\s*(\*\*Loss\*\*[：:]\s*)?(無|沒有)', _sec, flags=re.M)
         if not _none:
             if hdr != _bpw:
                 add('CARD_PNR_FORMAT', 'P&R＝Loss 一行＋層表：' + '｜'.join(_bpw) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
-            _ls = re.findall(r'^.*Loss.*$', _sec, flags=re.M)
+            _ls = re.findall(r'^.*(?:Problem|Loss).*$', _sec, flags=re.M)
             if not _ls:
                 add('CARD_PNR_FORMAT', 'P&R 先寫 Loss：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Loss')
             for _l in _ls:
-                if not re.search(r'P&R-[\w-]+-\d+|帳\s*\d+', _l):
+                if not re.search('PRR-[\\w-]+-\\d+' if prr else 'P&R-[\\w-]+-\\d+|帳\\s*\\d+', _l):
                     add('CARD_PNR_FORMAT', '每條 Loss 寫 P&R 帳號（P&R-<席>-n，避開 GitHub PR）', _l.strip()[:40])
             # 每條 Loss 同輪寫進本席 PR.md（R131L125）；Gradient 欄的推測要寫怎麼證實（R131L111 (b)）
             _wr = str(fm.get('writer', '')).strip()
             _lp = WORK / 'Obsidian/BH/agent' / _wr / 'PR.md' if _wr else None
             _ledger = _lp.read_text(encoding='utf-8', errors='replace') if _lp is not None and _lp.exists() else None
-            for _id in re.findall(r'P&R-[\w-]+-\d+', ' '.join(_ls)):
-                if _ledger is not None and _id.startswith('P&R-' + _wr + '-') and ('| ' + _id + ' |') not in _ledger:
+            for _id in re.findall(r'(?:PRR|P&R)-[\w-]+-\d+', ' '.join(_ls)):
+                if _ledger is not None and _id.startswith(('PRR-' + _wr + '-', 'P&R-' + _wr + '-')) and ('| ' + _id + ' |') not in _ledger:
                     add('CARD_PNR_LEDGER', '每條 Loss 同輪寫進本席 PR.md（R131L125）', _id)
             for _r in rows_[2:]:
                 _c = [x.strip() for x in _r.strip().strip('|').split('|')]
+                if prr and (len(_c) != len(PRR_LAYER_COLUMNS) or not _c[-1] or _c[-1] in ('—', '-')):
+                    add('CARD_PRR_RELATED', '五欄齊備，current related 查完沒有則填無', _c[0][:30])
                 if len(_c) > 1 and '推測' in _c[1] and not re.search(r'怎麼證|證法|要驗|驗證方式|讀回', _c[1]):
                     add('CARD_PNR_GUESS_HOW', 'Gradient 的推測要寫怎麼證實（R131L111 (b)）', _c[0][:30])
     if re.match(r"\d{2}-\d{2}｜今天", p.name):
@@ -253,17 +280,25 @@ def lint_card(path):
         # Arthur 2026-11-25 01:23「你drift report 卡的格式固定好 我說要加的要加」：照 模板/drift BP 回報卡.md（R131L152）
         m = re.search(r"^## 最新.*?(?=^## (?:回答|狀態|歷史))", body, flags=re.M | re.S)  # r1656c：BP 本體在最新或目前都算（新回覆進來後 BP 本體會降到目前）
         latest = m.group(0) if m else ""
-        for label in ("**Loss（Arthur 原話）**", "**出錯的輸出**", "**BP 範圍與每一層的更新**", "**還沒更新的**"):
+        problem_label = "**Problem（Arthur 原話）**" if "**Problem（Arthur 原話）**" in latest else "**Loss（Arthur 原話）**"
+        for label in (problem_label, "**出錯的輸出**", "**BP 範圍與每一層的更新**", "**還沒更新的**"):
             if label not in latest:
                 add("CARD_BP_FORMAT", "「## 最新」或「## 目前」裡有 " + label + "（模板/drift BP 回報卡.md）", "缺")
         hdr = re.search(r"^\|\s*層\s*\|(.*)$", latest, flags=re.M)
         cols = [c.strip() for c in hdr.group(1).strip().strip("|").split("|")] if hdr else []
         want = ["這層怎麼讓錯誤一定會出現", "更新方法", "這方法怎麼避免錯誤再次出現", "狀態／讀回", "風險與隱患", "建議與延伸"]  # r1594：Arthur 11-30 09:2x「更新方法右邊insert \"這方法怎麼避免錯誤再次出現\"」（RELAYED_BY Study-Heron 9573699ec6d0）
+        prr = problem_label.startswith("**Problem") or "current related" in cols
+        if prr:
+            want = PRR_LAYER_COLUMNS[1:]
+            if "**PRR 追查**" not in latest:
+                add("CARD_PRR_TRACE", "記錄 Reason 與 Related 的遞迴追查", "缺 PRR 追查")
         if cols == want:
             # Arthur 2026-11-25 01:24「改動要附座標」：每一列「狀態／讀回」都要有座標，體外要標「體外：」
             for row in re.findall(r"^\|(?!\s*層\s*\|)(?!-)(.*)$", latest, flags=re.M):
                 cells = [c.strip() for c in row.strip().strip("|").split("|")]
-                if len(cells) >= 5 and not re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[4]):  # r1594：插欄後「狀態／讀回」是第 5 欄
+                if prr and (len(cells) != len(PRR_LAYER_COLUMNS) or not cells[-1] or cells[-1] in ("—", "-")):
+                    add("CARD_PRR_RELATED", "五欄齊備，current related 查完沒有則填無", cells[0][:30])
+                if not prr and len(cells) >= 5 and not re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[4]):  # r1594：插欄後「狀態／讀回」是第 5 欄
                     add("CARD_BP_COORD", "「狀態／讀回」附改動座標（Work@主機:、Obsidian.庫:、OB:，或「體外：」）", cells[0][:30])
                 # PO-Heron r1554：Arthur 11-25 21:3x「更新方法…要給bh座標 我要去親眼看到」（GLOBAL R131L152）
                 if len(cells) >= 3 and not (re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[2]) and re.search(r":\d+|L\d+|第\s*\d+\s*行", cells[2])):  # r1564：更新方法是第 3 欄（cells[2]），原本誤查第 2 欄

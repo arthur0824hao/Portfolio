@@ -88,6 +88,8 @@ def auth_deferred_gate(text):
         if not m:
             continue
         for l in m.group(1).splitlines():
+            if re.match(r"\s*[-*]?\s*(?:\*\*)?gate(?:\*\*)?[：:]", l):  # r1690：gate 標籤「他持有的新憑證」是 R131L72 規定的五類之一，不是權限議題
+                continue
             if _pat.search(l):
                 bad.append(sec + "｜" + l.strip()[:60])
     return [{"clause": "AUTH_DEFERRED", "expected": "結論與 Grill 不談 role／auth／權限（R131L120）", "actual": b} for b in bad]
@@ -131,7 +133,7 @@ def report_card_gate(path, card):
         bad.append({"clause": "REPORT_CARD", "expected": "卡上有「## 最新」且在「## 回答」之前", "actual": path.name[:60]})
     elif m_ans and m_ans.start() < m_new.start():
         bad.append({"clause": "REPORT_CARD", "expected": "「## 最新」在「## 回答」之前", "actual": path.name[:60]})
-    if not re.search(r"^#{2,3}\s*p&r\s*$", card, re.MULTILINE | re.IGNORECASE):
+    if not re.search(r"^#{2,3}\s*(?:prr|p&r)\s*$", card, re.MULTILINE | re.IGNORECASE):
         bad.append({"clause": "REPORT_CARD", "expected": "卡上有 p&r 表（## p&r 或歷史裡的 ### p&r）", "actual": path.name[:60]})
     if not m_ans or "meta-bind-button" not in card:
         bad.append({"clause": "REPORT_CARD", "expected": "卡有範本下半段（## 回答、按鈕）", "actual": path.name[:60]})
@@ -186,7 +188,7 @@ def _pr_rows(seat):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if cells[0] == "編號":
             header = cells
-        elif header and re.fullmatch(r"[A-Za-z]*-?P&R-[A-Za-z0-9-]*\d+|P&R-[A-Za-z0-9-]*\d+", cells[0]) and len(cells) >= len(header):
+        elif header and re.fullmatch(r"(?:[A-Za-z]+-?)?(?:P&R|PRR)-[A-Za-z0-9-]*\d+", cells[0]) and len(cells) >= len(header):
             rows[cells[0]] = dict(zip(header, cells))
     return rows
 
@@ -236,7 +238,7 @@ def pr_sensor_gate(text, seat):
     if rows is None:
         return [{"clause": clause, "expected": f"Obsidian.BH:agent/{seat}/PR.md 存在（R131L125）", "actual": "沒有這個檔"}]
     bad = []
-    m = re.search(r"^(?:#+\s*|\*\*)p&r(?:\*\*)?[^\n]*\n(.*?)(?=^#{1,3}\s|\Z)", text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    m = re.search(r"^(?:#+\s*|\*\*)(?:prr|p&r)(?:\*\*)?[^\n]*\n(.*?)(?=^#{1,3}\s|\Z)", text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
     table = []
     if m:
         for line in m.group(1).splitlines():
@@ -245,7 +247,7 @@ def pr_sensor_gate(text, seat):
             elif table:
                 break
     if table and table[0].strip().strip("|").split("|")[0].strip() == "層":
-        table = ["", ""] + [l for l in m.group(1).splitlines() if "Loss" in l]  # PO-Heron r1684：新版 P&R 的帳號寫在 Loss 行
+        table = ["", ""] + [l for l in m.group(1).splitlines() if re.search(r"\b(?:Problem|Loss)\b", l)]  # PO-Heron r1684：新版 P&R 的帳號寫在 Loss 行
     for line in table[2:]:
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not any(cells) or cells[0] in ("無", "—", "-"):
@@ -255,7 +257,7 @@ def pr_sensor_gate(text, seat):
         for n in re.findall(r"帳\s*(\d+)", line):
             hit = [k for k in rows if int(re.findall(r"\d+", k)[-1]) == int(n)]
             ids |= set(hit) if hit else {"帳 " + n}
-        for pre_, n in re.findall(r"(P&R)-" + re.escape(seat) + r"-(\d+)", line):
+        for pre_, n in re.findall(r"(PRR|P&R)-" + re.escape(seat) + r"-(\d+)", line):
             if f"{pre_}-{seat}-{n}" not in rows:
                 ids.add(f"{pre_}-{seat}-{n}")
         if not ids:
@@ -458,10 +460,17 @@ def action_card_gate(text, seat):
     Endstate「通知/action」不是「無」時，要寫出 Obsidian.Main:human/ 卡的完整座標，
     卡要存在（hot 或已被移到 human/ 其他欄）且 writer＝本席；只寫「hot 裡某某卡」不放行。"""
     import re as _re
-    m = _re.search(r"^\s*[-*]?\s*通知/action[：:]\s*(.+)$", text, _re.M)
+    # r1690：容許「**通知/action**：」粗體與下一行起的子項（之前粗體寫法整條檢查沒跑）
+    m = _re.search(r"^(\s*)[-*]?\s*(?:\*\*)?通知/action(?:\*\*)?[：:][ \t]*(.*)$", text, _re.M)
     if not m:
         return []
-    val = m.group(1).strip()
+    sub = []
+    for ln in text[m.end():].splitlines()[1:]:
+        if ln.strip() and len(ln) - len(ln.lstrip()) > len(m.group(1)):
+            sub.append(ln.strip())
+        else:
+            break
+    val = (m.group(2) + " " + " ".join(sub)).strip()
     if _re.fullmatch(r"(action[：:]\s*)?無[。]?", val):
         return []
     paths = _re.findall(r"Obsidian\.Main:(human/[^`\n]+?\.md)", val)
@@ -511,7 +520,7 @@ def queue_dfs_gate(text):
     Endstate queue_topics 每一項後面要用全形括號寫「推到哪裡停、為什麼不能再推」（等誰、Arthur gate、外部條件、排在哪件之後）。
     沒寫停點的項目＝這輪沒有推到底。"""
     import re as _re
-    m = _re.search(r"^\s*[-*]?\s*queue_topics[：:]\s*(.+)$", text, _re.M)
+    m = _re.search(r"^\s*[-*]?\s*(?:\*\*)?queue_topics(?:\*\*)?[：:]\s*(.+)$", text, _re.M)  # r1690：容許「**queue_topics**：」粗體，之前粗體寫法整條檢查沒跑
     if not m:
         return []
     val = m.group(1).strip()
@@ -534,7 +543,13 @@ def queue_dfs_gate(text):
     # PO-Heron r1680（Study-Heron drift BP 12-05 20:03 提案二；Arthur 12-05 19:15「其他人沒醒 對應的domain llm該怎麼做?」；GLOBAL R131L166 一條龍、R131L102）：
     # 停點寫「等／卡在別席」時，同一括號要寫本席自己做了什麼（本席、自己、已做、一條龍）；只寫等別人＝把本席的活留成殘項。
     other = _re.compile(r"[（(][^）)]*(等|卡在|卡住|依賴|回件)[^）)]*([A-Za-z]+-(?:Heron|Goose)|對位席|別席)[^）)]*[）)]")
-    mine = _re.compile(r"本席|自己|已做|已實作|已寫|一條龍")
+    # PO-Heron r1690 採 PO-Goose r1679 v2（ea14efb1f6e6）QUEUE_SELF 這一段；r1680 反審（e37892915f5b）：「本席沒做」「本席以後再做」不算已做
+    mine = _re.compile(
+        r"[(（，、；。]\s*(?:(?:本輪|當輪)\s*)?"
+        r"(?:(?:本席|自己|我)\s*(?:(?:本輪|當輪)\s*)?(?:已(?:經)?|剛(?:剛)?)?|已(?:經)?|剛(?:剛)?)"
+        r"(?:做|完成|實作|實查|寫|回|讀|核|驗|對帳|查|測|跑|交|送|寄|採|更新|比對|整理|備妥|打包|開卡|審|修|併)"
+        r"(?!不了|不到|不成|不動|不起)|一條龍|接手"
+    )
     waits = [it for it in items if it not in bad and other.search(it) and not mine.search(other.search(it).group(0))]
     out = []
     if waits:
@@ -643,8 +658,15 @@ def metab_table_gate(text):
     did = bool(moved) or bool(t and (int(t.group(1)) > 0 or int(t.group(2)) > 0))
     if not did:
         return []
-    if re.search(r"^\|[^\n]*怎麼代謝[^\n]*\|[^\n]*(剩餘去哪|剩餘部分去了哪裡)[^\n]*\|\s*$", text, re.MULTILINE):
-        return []
+    first_columns = ("對象", "怎麼代謝", "distill 出什麼", "整合了什麼", "拆分了什麼")
+    last_columns = {"剩餘去哪", "剩餘部分去了哪裡"}
+    for line in text.splitlines():
+        header = line.strip()
+        if not (header.startswith("|") and header.endswith("|")):
+            continue
+        columns = tuple(column.strip().strip("*").strip() for column in header[1:-1].split("|"))
+        if len(columns) == 6 and columns[:5] == first_columns and columns[5] in last_columns:
+            return []
     return [{"clause": "METAB_TABLE", "expected": "當輪有代謝就附六欄表：對象｜怎麼代謝｜distill 出什麼｜整合了什麼｜拆分了什麼｜剩餘去哪（R131L184）", "actual": "有代謝動作但沒有六欄表"}]
 
 
@@ -778,7 +800,7 @@ def memory_sink_gate(text):
 
 # r1705（R131L111；drift 1–9 BP，Arthur 12-06 14:14「那你做錯時該怎麼做」）：承認錯誤或宣告部分完成的 return 必附 P&R。
 ADMIT = re.compile(r"(承認智力有問題|做錯了|我做錯|本席做錯|錯在|沒照規矩|沒照 ?GLOBAL|是我的錯|\(3\)|（3）|部分完成|\(2\)|（2）)")
-PNR_REF = re.compile(r"(P&R-[A-Za-z]+-[A-Za-z]+-\d+|P&R-[A-Za-z-]+-\d+)")
+PNR_REF = re.compile(r"(?:PRR|P&R)-[A-Za-z0-9-]+-\d+")
 PNR_TABLE = re.compile(r"^\|\s*層\s*\|", re.M)
 
 
@@ -787,10 +809,10 @@ def admit_without_pr_gate(text):
     m = ADMIT.search(head)
     if not m:
         return []
-    if PNR_REF.search(text) or (PNR_TABLE.search(text) and re.search(r"Loss", text)):
+    if PNR_REF.search(text) or (PNR_TABLE.search(text) and re.search(r"\b(?:Problem|Loss)\b", text)):
         return []
     return [{"clause": "ADMIT_WITHOUT_PNR",
-             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 P&R：寫 P&R-<席>-n 編號，或附 Loss＋層表（R131L111）",
+             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 P&R：寫 PRR-<席>-n 編號，或附 Problem＋層表（R131L111）",
              "actual": m.group(0) + "｜全文沒有 P&R 編號或層表"}]
 
 

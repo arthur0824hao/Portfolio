@@ -112,7 +112,7 @@ def read_pr_ledger(seat):
         if cells[0] == "編號":
             header = cells
             continue
-        if header and re.fullmatch(r"[A-Za-z]*-?P&R-[A-Za-z0-9-]*\d+|P&R-[A-Za-z0-9-]*\d+", cells[0]) and len(cells) >= len(header):
+        if header and re.fullmatch(r"(?:[A-Za-z]+-?)?(?:P&R|PRR)-[A-Za-z0-9-]*\d+", cells[0]) and len(cells) >= len(header):
             rows.append(dict(zip(header, cells)))
     opened = [row for row in rows if not re.match(r"(?i)\s*(已解|已結|closed|resolved|done|healed)", row.get("狀態", ""))]  # r1687：closed／resolved／done 也算結
     return {"state": "OK", "source": str(path), "open": len(opened), "total": len(rows),
