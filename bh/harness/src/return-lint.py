@@ -494,6 +494,32 @@ def action_card_gate(text, seat):
     return bad
 
 
+def pr_action_card_gate(text):
+    """PO-Finch 12-07（Arthur 2026-12-07 16:07「以後有這種pull都寫action card進來」，bh.mem 1000008287；PRR-PO-Finch-11）：
+    回覆提到 GitHub PR 連結，而同一行沒寫已合併／已關閉，就要有一張「分類: action」的卡含同一連結
+    （Obsidian.Main:human/ 或 scrumban/processing）。"""
+    import re as _re
+    urls = []
+    for ln in text.splitlines():
+        for u in _re.findall(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+", ln):
+            if not _re.search(r"已合併|合併了|merged|已關閉|closed|已結案", ln, _re.I) and u not in urls:
+                urls.append(u)
+    if not urls:
+        return []
+    work = Path(__file__).resolve().parents[3]
+    cards = list((work / "Obsidian/Main/human").glob("*/*.md")) + list((work / "Obsidian/Main/scrumban/processing").glob("*.md"))
+    bodies = []
+    for c in cards:
+        try:
+            t = c.read_text(encoding="utf-8")
+        except Exception:
+            continue
+        if _re.search(r"^分類:\s*action\s*$", t[:3000], _re.M):
+            bodies.append(t)
+    return [{"clause": "PR_ACTION_CARD", "expected": "要 Arthur 處理的 PR 當輪寫一張「分類: action」卡進 hot，卡內附同一連結（GLOBAL〈卷面與卡片〉卡種與卷種 (4)；Arthur 12-07 16:07）", "actual": u}
+            for u in urls if not any(u in b for b in bodies)]
+
+
 def hot_link_only_gate(seat):
     """PO-Heron r1536（Study-Heron BP；Arthur 11-25 00:39 WB「hot中不得只放一個連結 詳情有規定」，R131L154）：
     本席在 human/hot 的卡，「## 狀態」之前只有連結、沒有內容或副本就不放行（同 study/obs_annot_sensor.py 的判準）。"""
@@ -958,6 +984,7 @@ def main():
     diffs += report_card_fresh_gate(text, seat)
     diffs += wake_ledger_gate(seat, text=text)
     diffs += action_card_gate(text, seat)
+    diffs += pr_action_card_gate(text)
     diffs += hot_link_only_gate(seat)
     diffs += queue_dfs_gate(text)
     diffs += queue_stall_gate(raw_text, seat)

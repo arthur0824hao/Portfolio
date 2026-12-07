@@ -28,6 +28,7 @@
   CARD_WALL_OF_TEXT   「最新」「目前」裡單段（不含表、條列、程式碼）超過 160 字就拆段（r1675，Arthur 12-04 00:18）
   CARD_TOPIC_NO_ANSWER_ZONE 討論卷／plan卷「最新」「目前」裡每個 ### 題，結尾要有回答框 INPUT[…]（r1675，Arthur 12-04 00:32 drift）
   CARD_TOPIC_NO_PREAMBLE    同上每個 ### 題，開頭先寫「這題要決定」（議程）與「怎麼走到這裡」（前因後果）（r1675，Arthur 12-04 00:32 adjust）
+  CARD_KIND           卡的「分類」＝handoff 六類（notice／request／action／decision／result／incident）；卷的 kind＝卷種（Arthur 12-07 16:07，bh.mem 1000008287）
 用法：
   card-lint.py <卡片.md> [...]          檢查指定的卡
   card-lint.py --writer <席位> [--hours 24]   檢查 Obsidian.Main human/ 下該席位最近改過的卡
@@ -539,6 +540,15 @@ def lint_card(path):
             if ('認可.' + eid.lower()) not in sec: miss.append('認可.' + eid.lower() + ' 輸入框')
             if miss:
                 add('CARD_APPROVE_FORMAT', eid + ' 段要有 ' + '、'.join(miss), '缺')
+    # PO-Finch 12-07（Arthur 2026-12-07 16:07「你應該還記得handoff有哪些種類吧?  那就是卡的種類   卡跟卷都可以進hot  都有各自的種類」，bh.mem 1000008287）：
+    # 卡的「分類」＝GLOSSARY handoff.<category> 六類；卷（檔名「…卷｜」）的 kind＝卷種
+    _HANDOFF = ('notice', 'request', 'action', 'decision', 'result', 'incident')
+    _VOL_KINDS = ('plan', 'discuss', 'report', 'approve', 'teach', 'residual')
+    if re.match(r'^[^｜/]*卷｜', p.name):
+        if str(fm.get('kind', '')).strip() not in _VOL_KINDS:
+            add('CARD_KIND', '卷的 frontmatter「kind」寫卷種：' + '／'.join(_VOL_KINDS) + '（Arthur 12-07 16:07，bh.mem 1000008287）', str(fm.get('kind', '沒有這欄'))[:20])
+    elif str(fm.get('分類', '')).strip() not in _HANDOFF:
+        add('CARD_KIND', '卡的「分類」寫 handoff 六類之一：' + '／'.join(_HANDOFF) + '；回報與 drift BP 卡寫 result（Arthur 12-07 16:07，bh.mem 1000008287）', str(fm.get('分類', '沒有這欄'))[:20])
     # PO-Heron r1682（Arthur 2026-12-06 00:42「你在所有卷的基礎metadata加一個常駐的開關」「若我還沒閱讀 下一則出現了 就append進去」；00:43「只要還在ready代表我還沒讀」）
     _VOL = ('plan卷', '討論卷', 'report卷', '認可卷', '精讀卷', '教學卷')
     if p.name.startswith(_VOL) and str(fm.get('常駐', '')).strip().lower() not in ('true', 'false'):
