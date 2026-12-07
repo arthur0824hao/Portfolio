@@ -90,7 +90,7 @@ def auth_deferred_gate(text):
         for l in m.group(1).splitlines():
             if re.match(r"\s*[-*]?\s*(?:\*\*)?gate(?:\*\*)?[：:]", l):  # r1690：gate 標籤「他持有的新憑證」是 R131L72 規定的五類之一，不是權限議題
                 continue
-            if _pat.search(l):
+            if _pat.search(re.sub(r"「[^」]*」", "「」", l)):  # r1692：Arthur 原話引文不算本席談權限
                 bad.append(sec + "｜" + l.strip()[:60])
     return [{"clause": "AUTH_DEFERRED", "expected": "結論與 Grill 不談 role／auth／權限（R131L120）", "actual": b} for b in bad]
 
@@ -133,8 +133,8 @@ def report_card_gate(path, card):
         bad.append({"clause": "REPORT_CARD", "expected": "卡上有「## 最新」且在「## 回答」之前", "actual": path.name[:60]})
     elif m_ans and m_ans.start() < m_new.start():
         bad.append({"clause": "REPORT_CARD", "expected": "「## 最新」在「## 回答」之前", "actual": path.name[:60]})
-    if not re.search(r"^#{2,3}\s*(?:prr|p&r)\s*$", card, re.MULTILINE | re.IGNORECASE):
-        bad.append({"clause": "REPORT_CARD", "expected": "卡上有 PRR 表（### PRR，歷史的 P&R 仍可讀）", "actual": path.name[:60]})
+    if not re.search(r"^#{2,3}\s*(?:p&r|prr)\s*$", card, re.MULTILINE | re.IGNORECASE):
+        bad.append({"clause": "REPORT_CARD", "expected": "卡上有 p&r 表（## p&r 或歷史裡的 ### p&r）", "actual": path.name[:60]})
     if not m_ans or "meta-bind-button" not in card:
         bad.append({"clause": "REPORT_CARD", "expected": "卡有範本下半段（## 回答、按鈕）", "actual": path.name[:60]})
     return bad
@@ -188,7 +188,7 @@ def _pr_rows(seat):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if cells[0] == "編號":
             header = cells
-        elif header and re.fullmatch(r"(?:[A-Za-z]+-?)?(?:P&R|PRR)-[A-Za-z0-9-]*\d+", cells[0]) and len(cells) >= len(header):
+        elif header and re.fullmatch(r"[A-Za-z]*-?(?:P&R|PRR)-[A-Za-z0-9-]*\d+|(?:P&R|PRR)-[A-Za-z0-9-]*\d+", cells[0]) and len(cells) >= len(header):
             rows[cells[0]] = dict(zip(header, cells))
     return rows
 
@@ -238,7 +238,7 @@ def pr_sensor_gate(text, seat):
     if rows is None:
         return [{"clause": clause, "expected": f"Obsidian.BH:agent/{seat}/PR.md 存在（R131L125）", "actual": "沒有這個檔"}]
     bad = []
-    m = re.search(r"^(?:#+\s*|\*\*)(?:prr|p&r)(?:\*\*)?[^\n]*\n(.*?)(?=^#{1,3}\s|\Z)", text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    m = re.search(r"^(?:#+\s*|\*\*)(?:p&r|prr)(?:\*\*)?[^\n]*\n(.*?)(?=^#{1,3}\s|\Z)", text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
     table = []
     if m:
         for line in m.group(1).splitlines():
@@ -247,7 +247,7 @@ def pr_sensor_gate(text, seat):
             elif table:
                 break
     if table and table[0].strip().strip("|").split("|")[0].strip() == "層":
-        table = ["", ""] + [l for l in m.group(1).splitlines() if re.search(r"\b(?:Problem|Loss)\b", l)]  # PO-Heron r1684：新版 P&R 的帳號寫在 Loss 行
+        table = ["", ""] + [l for l in m.group(1).splitlines() if "Loss" in l]  # PO-Heron r1684：新版 P&R 的帳號寫在 Loss 行
     for line in table[2:]:
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not any(cells) or cells[0] in ("無", "—", "-"):
@@ -257,11 +257,11 @@ def pr_sensor_gate(text, seat):
         for n in re.findall(r"帳\s*(\d+)", line):
             hit = [k for k in rows if int(re.findall(r"\d+", k)[-1]) == int(n)]
             ids |= set(hit) if hit else {"帳 " + n}
-        for pre_, n in re.findall(r"(PRR|P&R)-" + re.escape(seat) + r"-(\d+)", line):
+        for pre_, n in re.findall(r"(P&R|PRR)-" + re.escape(seat) + r"-(\d+)", line):
             if f"{pre_}-{seat}-{n}" not in rows:
                 ids.add(f"{pre_}-{seat}-{n}")
         if not ids:
-            bad.append({"clause": clause, "expected": "PRR 每個 Problem 標明帳上編號（帳上的編號，或「帳 <n>」）", "actual": cells[0][:60]})
+            bad.append({"clause": clause, "expected": "p&r 每列寫明對到帳上哪一列（帳上的編號，或「帳 <n>」）", "actual": cells[0][:60]})
             continue
         for k in sorted(ids):
             row = rows.get(k)
@@ -559,6 +559,41 @@ def queue_dfs_gate(text):
     return out
 
 
+def disable_field_gate(raw_text, seat):
+    """PO-Heron r1692（P&R-PO-Heron-464；Arthur 2026-12-07 09:59「你的panel在說謊」）：PO 的 Endstate disable 欄
+    要跟 Plan/thread-stall.json 的 disable 名單一致（本席連續多輪手寫 0）。只查 PO 席。"""
+    import re as _re, json as _json
+    if not seat or not seat.startswith("PO-"):
+        return []
+    m = _re.search(r"^\s*[-*]?\s*(?:\*\*)?disable(?:\*\*)?[：:]\s*(.+)$", raw_text, _re.M)
+    if not m:
+        return []
+    try:
+        dis = _json.loads((WORK / ".bh/Thread/Heron/PO-Heron/Plan/thread-stall.json").read_text(encoding="utf-8")).get("disable", {})
+    except Exception:
+        return []
+    line = m.group(1)
+    missing = [w for w in dis if not _re.search(r"(?<![\w-])" + _re.escape(w) + r"(?![\w-])", line)]
+    if missing:
+        return [{"clause": "DISABLE_FIELD", "expected": "Endstate disable 欄列出 thread-stall.json disable 全部席位（" + "、".join(dis) + "）", "actual": "缺 " + "、".join(missing)}]
+    return []
+
+
+def harness_receipt_gate(seat):
+    """PO-Heron r1692（GLOBAL〈〇〉；Arthur 2026-12-07 11:2x「揮鞭子這件事要自動化」，School-Heron fe2c196e9d37 草案）：
+    回覆前本席 Plan/harness-read.json 的 revision 要等於 current.json；沒有收據或版本舊就 FAIL，改跑 harness-read.py read。"""
+    import subprocess as _sp
+    if not seat:
+        return []
+    tool = WORK / ".bh/scripts/po/harness-read.py"
+    if not tool.is_file():
+        return []
+    r = _sp.run(["python3", str(tool), "check", "--seat", seat], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        return [{"clause": "HARNESS_RECEIPT", "expected": "Plan/harness-read.json revision＝current.json", "actual": (r.stdout or r.stderr).strip()[:200]}]
+    return []
+
+
 def queue_stall_gate(raw_text, seat):
     """PO-Heron r1689（GLOBAL R131L64「派給 Goose 的事超過一輪沒動，Heron 就自己接手做完」、R131L166 一條龍、R131L183 還差要有截止）：
     queue_topics 同一項連兩輪（兩份不同的 Machine 紀錄）都停在等同一個別席，括號裡又沒有還沒到的截止（HH:MM）或「接手／一條龍」，就 FAIL。
@@ -742,9 +777,18 @@ def machine_text_of(text):
 
 
 def evidence_claim_gate(text, machine=None):
-    bad, fence = [], False
+    bad, fence, inq = [], False, 0
+    if text.lstrip().startswith("---"):  # r1692：卡的 YAML frontmatter（Arthur 回答框原文）不是本席的宣稱
+        _parts = text.lstrip().split("\n---", 1)
+        text = _parts[1] if len(_parts) > 1 else text
     for line in text.splitlines():
         s = line.strip()
+        # PO-Heron r1692：Arthur 原話的多行引文（「…」跨行）不是本席的宣稱，跳過
+        was_inq = inq > 0
+        inq = max(0, inq + s.count("「") - s.count("」"))
+        if was_inq:
+            continue
+        s = re.sub(r"「[^」]*」", "「」", s)
         if s.startswith("```"):
             fence = not fence
             continue
@@ -800,7 +844,7 @@ def memory_sink_gate(text):
 
 # r1705（R131L111；drift 1–9 BP，Arthur 12-06 14:14「那你做錯時該怎麼做」）：承認錯誤或宣告部分完成的 return 必附 P&R。
 ADMIT = re.compile(r"(承認智力有問題|做錯了|我做錯|本席做錯|錯在|沒照規矩|沒照 ?GLOBAL|是我的錯|\(3\)|（3）|部分完成|\(2\)|（2）)")
-PNR_REF = re.compile(r"(?:PRR|P&R)-[A-Za-z0-9-]+-\d+")
+PNR_REF = re.compile(r"((?:P&R|PRR)-[A-Za-z]+-[A-Za-z]+-\d+|(?:P&R|PRR)-[A-Za-z-]+-\d+)")
 PNR_TABLE = re.compile(r"^\|\s*層\s*\|", re.M)
 
 
@@ -809,10 +853,10 @@ def admit_without_pr_gate(text):
     m = ADMIT.search(head)
     if not m:
         return []
-    if PNR_REF.search(text) or (PNR_TABLE.search(text) and re.search(r"\b(?:Problem|Loss)\b", text)):
+    if PNR_REF.search(text) or (PNR_TABLE.search(text) and re.search(r"Loss", text)):
         return []
     return [{"clause": "ADMIT_WITHOUT_PNR",
-             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 PRR：寫 PRR-<席>-n 編號，或附 Problem＋層表（R131L111）",
+             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 P&R：寫 P&R-<席>-n 編號，或附 Loss＋層表（R131L111）",
              "actual": m.group(0) + "｜全文沒有 P&R 編號或層表"}]
 
 
@@ -915,6 +959,8 @@ def main():
     diffs += hot_link_only_gate(seat)
     diffs += queue_dfs_gate(text)
     diffs += queue_stall_gate(raw_text, seat)
+    diffs += disable_field_gate(raw_text, seat)
+    diffs += harness_receipt_gate(seat)
     diffs += arthur_address_gate(text)
     diffs += metab_table_gate(text)
     _mach = machine_text_of(raw_text)  # PO-Heron r1689 審：text 已把「Machine 紀錄：」那行換成檔案內容，要用原文找檔

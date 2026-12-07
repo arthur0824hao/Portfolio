@@ -254,6 +254,54 @@ def _fallback(work_root: Path, run_id: str, failed: list[tuple[dict[str, Any], s
     return out
 
 
+# ── p1207-purgeguard：程式碼跟部署清單不符就不准清除（Portal-Finch 12-07；r1692 換樹把清除修正蓋掉的教訓）──
+CODE_ROOT = Path(__file__).resolve().parents[5]
+SENSOR_STALE_S = 300
+
+
+def _manifest_path() -> Path:
+    return Path(os.environ.get("BH_DEPLOY_MANIFEST", "").strip() or CODE_ROOT / "DEPLOY-MANIFEST.json")
+
+
+def _sensor_path() -> Path:
+    raw = os.environ.get("BH_PURGE_SENSOR_STATUS", "").strip()
+    return Path(raw) if raw else Path.home() / ".local/state/bh/purge-manifest/status.json"
+
+
+def _sha256(path: Path) -> str | None:
+    import hashlib
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _guard() -> dict[str, Any]:
+    """{ok, bad[], why, sensor}: ok only when every file listed in DEPLOY-MANIFEST.json matches here and the
+    sensor (if it has reported in the last SENSOR_STALE_S seconds) saw no mismatch on any node."""
+    try:
+        manifest = json.loads(_manifest_path().read_text(encoding="utf-8"))
+        files = manifest["files"]
+        if not isinstance(files, dict) or not files:
+            raise ValueError("files empty")
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"ok": False, "bad": [], "why": "部署清單 DEPLOY-MANIFEST.json 讀不到或格式不對", "sensor": None}
+    bad = [rel for rel, spec in sorted(files.items())
+           if not isinstance(spec, dict) or _sha256(CODE_ROOT / rel) != spec.get("sha256")]
+    sensor = None
+    try:
+        s = json.loads(_sensor_path().read_text(encoding="utf-8"))
+        age = time.time() - float(s.get("checked_epoch", 0))
+        sensor = {"checked_at": s.get("checked_at"), "stale": age > SENSOR_STALE_S,
+                  "mismatches": s.get("mismatches", []), "unreachable": s.get("unreachable", [])}
+        if age <= SENSOR_STALE_S:
+            bad += [f"{m.get('node')}:{m.get('path')}" for m in s.get("mismatches", [])]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    why = "" if not bad else "程式跟部署清單不符：" + "、".join(bad[:6]) + "；清除先停用，等部署修好"
+    return {"ok": not bad, "bad": bad, "why": why, "sensor": sensor}
+
+
 def create_purge_router(work_root: Path, require_login: Callable, require_admin: Callable,
                         ensure_write_enabled: Callable) -> APIRouter:
     work_root = Path(work_root).resolve()
@@ -287,6 +335,7 @@ def create_purge_router(work_root: Path, require_login: Callable, require_admin:
                 cache["scan_started"] = _now()
             value = dict(cache.get("value") or {"at": None, "nodes": [], "total": {"items": 0, "bytes": 0, "unreachable": []}})
             value["scanning"] = bool(cache.get("scanning"))
+            value["guard"] = _guard()  # p1207-purgeguard
             value["scan_started"] = cache.get("scan_started")
         if start:
             _nodes(work_root)  # 清單壞了就直接回錯
@@ -359,6 +408,9 @@ def create_purge_router(work_root: Path, require_login: Callable, require_admin:
                                                    for k, v in expect.items()):
             raise HTTPException(status_code=400, detail="expect 格式不對")
         nodes = _nodes(work_root)
+        guard = _guard()  # p1207-purgeguard
+        if not guard["ok"]:
+            raise HTTPException(status_code=409, detail="清除已停用：" + guard["why"])
         if cache.get("scanning"):
             raise HTTPException(status_code=409, detail="還在盤點，等盤點完再按")
         pv = cache.get("value") or {"nodes": []}
