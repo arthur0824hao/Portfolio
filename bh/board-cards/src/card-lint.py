@@ -216,13 +216,13 @@ def lint_card(path):
         _none = not rows_ and re.search(r'^\s*(\*\*Loss\*\*[：:]\s*)?(無|沒有)', _sec, flags=re.M)
         if not _none:
             if hdr != _bpw:
-                add('CARD_PNR_FORMAT', 'P&R＝Loss 一行＋層表：' + '｜'.join(_bpw) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
+                add('CARD_PNR_FORMAT', ('PRR＝Problem 一行＋層表：' if prr else 'P&R＝Loss 一行＋層表：') + '｜'.join(_bpw) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
             _ls = re.findall(r'^.*(?:Problem|Loss).*$', _sec, flags=re.M)
             if not _ls:
-                add('CARD_PNR_FORMAT', 'P&R 先寫 Loss：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Loss')
+                add('CARD_PNR_FORMAT', 'PRR 先寫 Problem，舊帳沿用 Loss。附原話、阻點或出錯輸出。', '缺 Problem／Loss')
             for _l in _ls:
                 if not re.search('PRR-[\\w-]+-\\d+' if prr else 'P&R-[\\w-]+-\\d+|帳\\s*\\d+', _l):
-                    add('CARD_PNR_FORMAT', '每條 Loss 寫 P&R 帳號（P&R-<席>-n，避開 GitHub PR）', _l.strip()[:40])
+                    add('CARD_PNR_FORMAT', '每條 Problem 寫 PRR-<席>-n，舊帳沿用既有 P&R 編號', _l.strip()[:40])
             # 每條 Loss 同輪寫進本席 PR.md（R131L125）；Gradient 欄的推測要寫怎麼證實（R131L111 (b)）
             _wr = str(fm.get('writer', '')).strip()
             _lp = WORK / 'Obsidian/BH/agent' / _wr / 'PR.md' if _wr else None

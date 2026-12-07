@@ -134,7 +134,7 @@ def report_card_gate(path, card):
     elif m_ans and m_ans.start() < m_new.start():
         bad.append({"clause": "REPORT_CARD", "expected": "「## 最新」在「## 回答」之前", "actual": path.name[:60]})
     if not re.search(r"^#{2,3}\s*(?:prr|p&r)\s*$", card, re.MULTILINE | re.IGNORECASE):
-        bad.append({"clause": "REPORT_CARD", "expected": "卡上有 p&r 表（## p&r 或歷史裡的 ### p&r）", "actual": path.name[:60]})
+        bad.append({"clause": "REPORT_CARD", "expected": "卡上有 PRR 表（### PRR，歷史的 P&R 仍可讀）", "actual": path.name[:60]})
     if not m_ans or "meta-bind-button" not in card:
         bad.append({"clause": "REPORT_CARD", "expected": "卡有範本下半段（## 回答、按鈕）", "actual": path.name[:60]})
     return bad
@@ -261,7 +261,7 @@ def pr_sensor_gate(text, seat):
             if f"{pre_}-{seat}-{n}" not in rows:
                 ids.add(f"{pre_}-{seat}-{n}")
         if not ids:
-            bad.append({"clause": clause, "expected": "p&r 每列寫明對到帳上哪一列（帳上的編號，或「帳 <n>」）", "actual": cells[0][:60]})
+            bad.append({"clause": clause, "expected": "PRR 每個 Problem 標明帳上編號（帳上的編號，或「帳 <n>」）", "actual": cells[0][:60]})
             continue
         for k in sorted(ids):
             row = rows.get(k)
@@ -812,7 +812,7 @@ def admit_without_pr_gate(text):
     if PNR_REF.search(text) or (PNR_TABLE.search(text) and re.search(r"\b(?:Problem|Loss)\b", text)):
         return []
     return [{"clause": "ADMIT_WITHOUT_PNR",
-             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 P&R：寫 PRR-<席>-n 編號，或附 Problem＋層表（R131L111）",
+             "expected": "結論宣告（2）部分完成或（3）承認錯誤時，同一則附 PRR：寫 PRR-<席>-n 編號，或附 Problem＋層表（R131L111）",
              "actual": m.group(0) + "｜全文沒有 P&R 編號或層表"}]
 
 
