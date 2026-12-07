@@ -339,7 +339,7 @@ def blocked_loom_gate(text):
 SECURITY_WORDS = re.compile(r"安全審核|安全類|安全性審核|憑證|金鑰|密碼|帳號|權限設定|權限與|安全設定|稽核|對外入口|credential|secret|password|api[ _-]?key|oauth|ssh key|security review", re.I)
 HARD_REFUSAL_WORDS = re.compile(r"硬拒絕|明確拒絕|沒有核准途徑|usage policy|不得以其他工具|cannot help|refus", re.I)
 # PO-Heron r1689：SSH／網路的 refused（「Session open refused by peer」「Connection refused」）是技術失敗，走 (b)，不是平台硬拒絕
-TECH_REFUSAL = re.compile(r"(connection|session open|connect)[^|]{0,24}refused|refused by peer|ECONNREFUSED", re.I)
+TECH_REFUSAL = re.compile(r"(connection|session open|connect)[^|]{0,24}refused|refused by peer|ECONNREFUSED|\bREFUSED_[A-Z_]{3,}", re.I)  # r1692：BH 自己的攔截碼（例 harness-mirror REFUSED_CLAIM_LINT）照 GLOBAL R131L13 算技術失敗，不是平台硬拒絕
 # r1655（PO-Goose 962d72a4df8b）：硬拒絕列 fallback 寫「改用 Weaver／loom／其他工具重送」要抓；先剔掉否定片語（「不用 Weaver 重送」）再比
 RESEND_WORDS = re.compile(r"重送|重發|再送|重新送|改用|換用|另一個?工具|其他工具|Weaver|loom|blocked-looms|\.zip", re.I)
 NEGATED = re.compile(r"(不|勿|禁止|不得|不能|不再|沒有|未|別)[^，,；;。|]{0,16}")
