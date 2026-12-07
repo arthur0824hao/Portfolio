@@ -276,6 +276,41 @@ def render():
     return "\n".join(L) + "\n"
 
 
+def _mirror_counts():
+    """PO-Heron 12-08 00:15（incident EP live auth-get）：公開 WB 由 node-c 供應，/api/arthur/panel-counts 讀本機
+    .bh/state/panel-arthur.json；這檔只在 node-a 寫、.bh/state 不同步，node-c 上一直沒有 → 登入後 503。
+    非寫入節點每輪 ssh 直讀 node-a 那份（同 hot-mover _live_heartbeat 的做法），驗過形狀才原子寫入本機；讀不到就不動。"""
+    if os.environ.get("BH_COLD_PANEL_NO_SSH") == "1":
+        return "off"
+    import subprocess
+    try:
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", WRITER_HOST,
+                            "cat Work/.bh/state/panel-arthur.json"], capture_output=True, text=True, timeout=12)
+    except Exception as exc:
+        return "ssh-" + type(exc).__name__
+    if r.returncode != 0:
+        return "ssh-rc%d" % r.returncode
+    try:
+        v = json.loads(r.stdout)
+    except ValueError:
+        return "invalid-json"
+    lanes = v.get("lanes") if isinstance(v, dict) else None
+    keep = ("Ready", "Active", "Processed", "Issue&&Agenda")
+    if (not isinstance(lanes, dict) or set(lanes) != set(keep)
+            or any(type(lanes[k]) is not int or lanes[k] < 0 for k in keep)
+            or v.get("panel") != "Obsidian.Main:human/cold/Panel.md" or not isinstance(v.get("updated"), str)):
+        return "invalid-shape"
+    text = json.dumps(v, ensure_ascii=False, indent=1) + "\n"
+    try:
+        if JSON_OUT.read_text(encoding="utf-8") == text:
+            return "same"
+    except OSError:
+        pass
+    JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
+    jt = JSON_OUT.with_name("." + JSON_OUT.name + ".tmp"); jt.write_text(text, encoding="utf-8"); os.replace(jt, JSON_OUT)
+    return "wrote"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--force", action="store_true")
@@ -284,7 +319,7 @@ def main():
     if a.stdout:
         sys.stdout.write(render()); return 0
     if not _is_writer():
-        print("COLD_PANEL SKIP：只在 node-a 寫"); return 0
+        print("COLD_PANEL SKIP：只在 node-a 寫；panel-arthur.json 鏡像", _mirror_counts()); return 0
     if not a.force and OUT.exists() and time.time() - OUT.stat().st_mtime < MIN_GAP:
         print("COLD_PANEL SKIP：5 分鐘內剛算過"); return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)
