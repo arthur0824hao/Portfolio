@@ -215,14 +215,14 @@ def _card(hot: Path, run_id: str, packs: list[tuple[str, dict[str, Any], str, di
         size = (planned or {}).get("bytes")
         human = f"{size / 1e9:.1f} GB" if isinstance(size, int) else "大小未知"
         items = (planned or {}).get("items", "?")
-        lines.append(f"{i}. `obsidian:BH/Loom&Weave/blocked-looms/{zname}`：刪 {node['name']} 上全部 _to_delete（{items} 件，{human}）。")
+        lines.append(f"{i}. `Work@{os.uname().nodename.split('.')[0]}:.bh/Loom&Weave/blocked-looms/{zname}`：刪 {node['name']} 上全部 _to_delete（{items} 件，{human}）。")
         lines.append("")
         lines.append(f"   這台按清除時沒刪成：{why[:90]}。撤回＝包留在 blocked-looms 不動。")
         lines.append("")
     body = "\n".join([
-        "---", '編號: ""', f"工作包: {title}", "欄: Ready", "類: Human", "Domain: BH", "分類: 被擋 loom", "常駐: false",
+        "---", '編號: ""', f"工作包: {title}", "欄: Ready", "類: Human", "Domain: BH", "分類: action", "常駐: false",
         "選擇: []", '其他: ""', "Owner: Arthur", "管理 PO: PO-Heron", f"writer: {WRITER}", "executor: Weaver", "已審核: []",
-        f'來源: "WB 清除 {run_id}；Arthur 12-06 16:50 刪除流程"', 'WPT: ""', "上層: []", "子項: []", "依賴: []", "---", "",
+        f'來源: "WB 清除 {run_id}；Arthur 12-06 16:50 刪除流程"', 'WPT: ""', "上層: []", "子項: []", "依賴: []", "被依賴: []", f"建立時間: {local:%Y-%m-%d %H:%M}", f"更新: {local:%Y-%m-%d %H:%M}", 'notion: ""', "---", "",
         f"# {title}", "", "## 最新", "", *lines, "",
         "已查：按鈕預覽與刪除的回執在 WB `/api/purge/run/" + run_id + "`。", "",
         "## 目前", "", "放行＝把包移到 `Loom&Weave/` 根目錄；不放就在「其他」寫「不放」。", "", "## 歷史", "", f"- {local:%m-%d %H:%M} WB 清除 {run_id} 開卡。", ""])

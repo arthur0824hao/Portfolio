@@ -25,5 +25,5 @@
 | src | [test_hook_store.py](./src/test_hook_store.py) | 66 | TDD contract for the authenticated Workbench Hook Store toggle.""" |
 | src | [test_manual_transfer.py](./src/test_manual_transfer.py) | 155 | Backend PAT for manual-transfer response normalization.""" |
 | src | [purge.py](./src/purge.py) | 391 | WB 首頁「清除」：刪掉所有 BH 節點上的 _to_delete（Portal-Heron 2026-12-06，Arthur 定案；按鈕本身就是授權）。 |
-| src | [purge-widget.js](./src/purge-widget.js) | 80 | /* WB 首頁「清除」按鈕（Portal-Heron 2026-12-06）。放法：首頁加 <div id="bh-purge"></div> 與 <script src="/static/purge-widget.js" defer>< |
+| src | [purge-widget.js](./src/purge-widget.js) | 87 | /* WB 首頁「清除」按鈕（Portal-Heron 2026-12-06；12-07 移進首頁內容）。放法：頁面加 <div id="bh-purge"></div> 與 <script src="/static/purge-widge |
 | docs | [ARCHITECTURE.md](./docs/ARCHITECTURE.md) | 87 | Workbench 架構 |
