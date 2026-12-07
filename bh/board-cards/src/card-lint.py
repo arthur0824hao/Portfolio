@@ -36,9 +36,80 @@ import json, os, re, sys, time
 from pathlib import Path
 
 WORK = Path(os.environ.get('WORK_ROOT') or os.path.expanduser('~/Work'))
-PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related', '未來與隱患']  # Arthur 2026-12-07 10:38；11:59 report卷 statenow3「新增 未來與隱患 並且也要recursive的加入Problem」（PO-Heron r1692）
-PRR_COLS5 = PRR_COLS[:4]  # 12-07 10:38–12:20 的五欄
+PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related']
+PRR_HEADER = ['層', *PRR_COLS]
+PRR_CHANGE_AT = '2026-12-07 13:43'
+PRR_PREVIOUS_HEADERS = {
+    tuple(['Problem', *PRR_COLS]),
+    tuple(['Problem', *PRR_COLS, '未來與隱患']),
+    tuple(['層', *PRR_COLS, '未來與隱患']),
+    tuple(['層', *PRR_COLS[:3], '狀態／讀回', '風險與隱患', '建議與延伸']),
+}
 HUMAN = WORK / 'Obsidian/Main/human'
+
+
+def _prr_cells(row):
+    return [cell.strip() for cell in re.split(r'(?<!\\)\|', row.strip().strip('|'))]
+
+
+def _prr_items(cell):
+    return [item.strip() for item in re.split(r'<br\s*/?>', cell, flags=re.I) if item.strip()]
+
+
+def _lint_prr_graph(rows, add):
+    """Require each named branch to resolve and reach a declared terminal."""
+    coord = r"Work@[\w.-]+:\S|Obsidian\.\w+:\S|OB:\S|Harness:\S|體外："
+    refs = r"→\s*(P\d+)\b"
+    edges = {}
+    terminals = set()
+    for row in rows:
+        cells = _prr_cells(row)
+        label = cells[0] if cells else ''
+        match = re.match(r'^(P\d+)\b', label)
+        if len(cells) != len(PRR_HEADER) or not match or match[1] in edges:
+            add('CARD_PRR_RECURSE', '每列需有唯一 P<n> 與五欄', label[:45])
+            continue
+        node = match[1]
+        edges[node] = set()
+        reason, method, related = cells[1], cells[2], cells[4]
+        if not re.search(coord, method):
+            add('CARD_PRR_COORD', '更新方法附 BH 座標並指出改動', label[:45])
+        for index in (1, 2, 4):
+            cell = cells[index]
+            if len(cell) > 80 and len(_prr_items(cell)) < 2 and re.search(r'；|，再|，然後|。.', cell):
+                add('CARD_PRR_BR', '多項內容用 <br> 分行', f'{node} 第{index + 1}欄')
+        for item in _prr_items(reason) or ['']:
+            destinations = re.findall(refs, item)
+            if destinations:
+                edges[node].update(destinations)
+            elif re.match(r'^到底[：:]\s*\S', item):
+                terminals.add(node)
+            else:
+                add('CARD_PRR_RECURSE', '每項原因用 → P<n> 接到另一列，末端寫「到底：」及證據', f'{node} {item[:40]}')
+        if related not in ('無', '沒有'):
+            for item in _prr_items(related) or ['']:
+                destinations = re.findall(refs, item)
+                if not destinations:
+                    add('CARD_PRR_RECURSE', '每項 current related 都要用 → P<n> 接到另一列', f'{node} {item[:40]}')
+                if not re.search(coord, item) and not re.fullmatch(r'→\s*P\d+', item):
+                    add('CARD_PRR_COORD', '每項 current related 附 BH 座標，或直接指到含座標的一列', f'{node} {item[:40]}')
+                edges[node].update(destinations)
+    if not edges:
+        add('CARD_PRR_RECURSE', 'PRR 層表至少要有一列', '沒有分支')
+        return
+    for node, targets in edges.items():
+        for target in sorted(targets - edges.keys()):
+            add('CARD_PRR_RECURSE', '引用的分支必須有自己的列', f'{node} → {target}')
+        if node in targets:
+            add('CARD_PRR_RECURSE', '每項原因與相關處接到另一列', f'{node} → {node}')
+    reaches_terminal = set(terminals)
+    while True:
+        resolved = reaches_terminal | {node for node, targets in edges.items() if targets & reaches_terminal}
+        if resolved == reaches_terminal:
+            break
+        reaches_terminal = resolved
+    for node in sorted(edges.keys() - reaches_terminal):
+        add('CARD_PRR_RECURSE', '分支須追到有證據的末端，檢查斷線或循環', node)
 
 
 def _frontmatter(text):
@@ -212,40 +283,20 @@ def lint_card(path):
         _sec = pm.group(1)
         rows_ = [l for l in _sec.splitlines() if l.strip().startswith('|')]
         hdr = [h.strip() for h in rows_[0].strip().strip('|').split('|')] if rows_ else []
-        # PO-Heron r1692；Arthur 2026-12-07 10:38「…改成 層 這層怎麼讓錯誤一定會出現 更新方法 這方法怎麼避免錯誤再次出現 current related／以後P&R改成PRR  Problem Reason Related  並且除了原始Problem  每個reason與related都要遞迴追到底」（GLOBAL R131L111）
-        _bpw = ['Problem'] + PRR_COLS  # Arthur 12-07 10:5x「adjust:PRR的第一col要是Problem」
-        _bpw_l = ['層'] + PRR_COLS  # 10:38–10:59 的五欄寫法，只放過已降到歷史的表
-        _old7 = ['層', '這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', '狀態／讀回', '風險與隱患', '建議與延伸']
         _hist = body.find('\n## 歷史')
-        _bpw5 = ['Problem'] + PRR_COLS5
-        if (hdr == _old7 and str(fm.get('更新', '')) < '2026-12-07 10:38') or (hdr == _bpw5 and str(fm.get('更新', '')) < '2026-12-07 12:20') or (hdr in (_old7, _bpw_l, _bpw5) and _hist != -1 and pm.start() > _hist):
-            hdr = _bpw  # 12-07 10:38 前的卡、或已降到「## 歷史」的舊表保留舊七欄
+        _historical = _hist != -1 and pm.start() > _hist
+        _old_format = tuple(hdr) in PRR_PREVIOUS_HEADERS and (
+            _historical or '2026-01-01' <= str(fm.get('更新', '')) < PRR_CHANGE_AT
+        )
         _none = not rows_ and re.search(r'^\s*(\*\*Loss\*\*[：:]\s*)?(無|沒有)', _sec, flags=re.M)
         if not _none:
-            if hdr != _bpw:
-                add('CARD_PNR_FORMAT', 'PRR＝Problem（舊稱 Loss）一行＋層表：' + '｜'.join(_bpw) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
+            if hdr != PRR_HEADER and not _old_format:
+                add('CARD_PNR_FORMAT', 'PRR＝Problem（舊稱 Loss）一行＋層表：' + '｜'.join(PRR_HEADER) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
             _ls = [l for l in re.findall(r'^.*(?:Loss|Problem).*$', _sec, flags=re.M) if not l.lstrip().startswith('|')]
             if not _ls:
                 add('CARD_PNR_FORMAT', 'PRR 先寫 Problem：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Problem')
-            if rows_ and [h.strip() for h in rows_[0].strip().strip('|').split('|')] == _bpw:
-                for _r in rows_[2:]:
-                    _c = [x.strip() for x in _r.strip().strip('|').split('|')]
-                    if _c and (_c[0] in ('層', 'Problem') or re.fullmatch(r':?-{3,}:?', _c[0])):
-                        continue
-                    # Arthur 2026-12-07 10:5x 回答框「drift&&reject:current related,更新方法不精確  請用BH座標指名  更新方法請用BH座標指名 並說明改什麼／drift:書寫未格式內換行(shift+enter) 導致閱讀困難」
-                    _coord = r"Work@[\w.-]+:\S|Obsidian\.\w+:\S|OB:\S|Harness:\S|體外："
-                    if len(_c) >= 5:
-                        if not re.search(_coord, _c[2]):
-                            add('CARD_PRR_COORD', 'PRR「更新方法」逐項用 BH 座標指名改了哪裡，並寫改了什麼', _c[0][:30])
-                        if not re.fullmatch(r'無|沒有', _c[4]) and not all(re.search(_coord, _x) or re.search(r'→\s*P\d+', _x) for _x in re.split(r'<br>', _c[4]) if _x.strip() and not _x.strip().startswith('←') and '到底' not in _x[:4]):
-                            add('CARD_PRR_COORD', 'PRR「current related」每一項用 BH 座標指名（一項一行，用 <br> 分行）', _c[0][:30])
-                        for _k, _cell in ((1, _c[1]), (2, _c[2]), (4, _c[4])):
-                            if len(_cell) > 80 and '<br>' not in _cell and re.search(r'；|，再|，然後|。.', _cell):
-                                add('CARD_PRR_BR', 'PRR 表格儲存格超過 80 字要用 <br> 分行（一步一行）', _c[0][:20] + f'第{_k+1}欄')
-                    # Arthur 12-07 10:5x「reject:未遞迴將reason與related列為problem」：每列 Problem 以 P<n> 開頭；
-                    # reason 要指到下一列（→ P<m>）或寫「到底：」；related 每項指到某列（→ P<m>）或寫「無」
-                    if len(_c) >= 5 and not (re.match(r'P\d+', _c[0]) and (re.search(r'→\s*P\d+', _c[1]) or '到底' in _c[1]) and (re.fullmatch(r'無|沒有', _c[4]) or re.search(r'→\s*P\d+', _c[4])) and (len(_c) < 6 or re.fullmatch(r'無|沒有', _c[5]) or re.search(r'→\s*P\d+', _c[5]))):
-                        add('CARD_PRR_RECURSE', 'PRR 每列第 1 欄 Problem 以 P<n> 開頭；reason 與每個 related 都另列成 Problem（→ P<m>），追到「到底：」為止；related 沒有寫「無」（Arthur 12-07 10:38、10:5x）', _c[0][:30])
+            if hdr == PRR_HEADER and not _historical:
+                _lint_prr_graph(rows_[2:], add)
             for _l in _ls:
                 if not re.search(r'(?:P&R|PRR)-[\w-]+-\d+|帳\s*\d+', _l):
                     add('CARD_PNR_FORMAT', '每條 Problem 寫 PRR 帳號（PRR-<席>-n；舊號 P&R-<席>-n 照用）', _l.strip()[:40])
@@ -307,24 +358,22 @@ def lint_card(path):
         for label in ("**Loss（Arthur 原話）**", "**出錯的輸出**", "**BP 範圍與每一層的更新**", "**還沒更新的**"):
             if label not in latest:
                 add("CARD_BP_FORMAT", "「## 最新」或「## 目前」裡有 " + label + "（模板/drift BP 回報卡.md）", "缺")
-        hdr = re.search(r"^\|\s*(?:層|Problem)\s*\|(.*)$", latest, flags=re.M)
-        cols = [c.strip() for c in hdr.group(1).strip().strip("|").split("|")] if hdr else []
-        want = list(PRR_COLS)  # r1692：Arthur 12-07 10:38 改五欄（GLOBAL R131L111）
-        if cols == PRR_COLS5 and str(fm.get("更新", "")) < "2026-12-07 12:20":
-            want = cols  # 12-07 12:20 前的卡保留五欄
-        if cols == ["這層怎麼讓錯誤一定會出現", "更新方法", "這方法怎麼避免錯誤再次出現", "狀態／讀回", "風險與隱患", "建議與延伸"] and str(fm.get("更新", "")) < "2026-12-07 10:38":
-            want = cols  # 12-07 10:38 前的卡保留舊六欄  # r1594：Arthur 11-30 09:2x「更新方法右邊insert \"這方法怎麼避免錯誤再次出現\"」（RELAYED_BY Study-Heron 9573699ec6d0）
-        if cols == want:
-            # Arthur 2026-11-25 01:24「改動要附座標」：每一列「狀態／讀回」都要有座標，體外要標「體外：」
-            for row in re.findall(r"^\|(?!\s*(?:層|Problem)\s*\|)(?!-)(.*)$", latest, flags=re.M):
-                cells = [c.strip() for c in row.strip().strip("|").split("|")]
-                if len(cols) == 6 and cols[3] == "狀態／讀回" and len(cells) >= 5 and not re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[4]):  # 舊六欄卡才有「狀態／讀回」
-                    add("CARD_BP_COORD", "「狀態／讀回」附改動座標（Work@主機:、Obsidian.庫:、OB:，或「體外：」）", cells[0][:30])
-                # PO-Heron r1554：Arthur 11-25 21:3x「更新方法…要給bh座標 我要去親眼看到」（GLOBAL R131L152）
-                if len(cells) >= 3 and not (re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[2]) and re.search(r":\d+|L\d+|第\s*\d+\s*行", cells[2])):  # r1564：更新方法是第 3 欄（cells[2]），原本誤查第 2 欄
-                    add("CARD_BP_METHOD_COORD", "「更新方法」給 BH 座標與行號（R131L152）", cells[0][:30])
-        if cols != want:
-            add("CARD_BP_FORMAT", "PRR 表欄位＝Problem｜" + "｜".join(want), "｜".join(cols) if cols else "沒有 PRR 表")
+        rows = re.findall(r'^\|.*\|[ \t]*$', latest, flags=re.M)
+        header = _prr_cells(rows[0]) if rows else []
+        historical_header = (
+            tuple(header) in PRR_PREVIOUS_HEADERS
+            and '2026-01-01' <= str(fm.get('更新', '')) < PRR_CHANGE_AT
+        )
+        if header == PRR_HEADER:
+            _lint_prr_graph(rows[2:], add)
+        elif not historical_header:
+            add('CARD_BP_FORMAT', 'PRR 表欄位＝' + '｜'.join(PRR_HEADER), '｜'.join(header) if header else '沒有 PRR 表')
+        for row in rows[2:]:
+            cells = _prr_cells(row)
+            if historical_header and '狀態／讀回' in header and len(cells) >= 5 and not re.search(r'Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：', cells[4]):
+                add('CARD_BP_COORD', '「狀態／讀回」附改動座標', cells[0][:30])
+            if len(cells) >= 3 and not (re.search(r'Work@[\w.-]+:|Obsidian\.\w+:|OB:|Harness:|體外：', cells[2]) and re.search(r':\d+|L\d+|第\s*\d+\s*行', cells[2])):
+                add('CARD_BP_METHOD_COORD', '「更新方法」給 BH 座標與行號（R131L152）', cells[0][:30])
     # PO-Heron r1692；Arthur 2026-12-07 10:46 report卷｜BH 回答框「drift:"還差" 能作卻沒作」（GLOBAL R131L113 問題現場解決）：
     # 「最新」裡的「還差／還沒做」每一項都要寫卡在哪個外部條件（等誰、gate、擋下原文），只寫截止＝能做卻沒做。
     _lm = re.search(r"^## 最新.*?(?=^## )", body, flags=re.M | re.S)

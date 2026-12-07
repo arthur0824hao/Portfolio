@@ -302,11 +302,13 @@ def blocked_loom_gate(text):
         return []
     rows = [l for l in m.group(1).splitlines() if l.strip().startswith("|")]
     hdr = None
+    _pi = None
     bad = []
     for l in rows:
         cells = [c.strip() for c in l.strip().strip("|").split("|")]
         if "失敗原因" in cells and "fallback" in cells:
             hdr = (cells.index("失敗原因"), cells.index("fallback"))
+            _pi = next((i for i, c in enumerate(cells) if c.startswith("目的")), None)  # r1692：classifier 訊息三類都一樣，判 a1／a2 要看被擋的動作本身（GLOBAL〈六〉(a2)）
             continue
         if "BH 座標" in cells or "檔案／產物" in cells:  # PO-Heron r1532：換到交付物表就停用工具表的欄位
             hdr = None
@@ -321,7 +323,7 @@ def blocked_loom_gate(text):
         if re.search(r"無\s*loom[:：]\s*非\s*CLI\S*\s*\S", fb, re.I):
             continue
         names = re.findall(r"[\w.\-]+\.zip", fb)
-        kind = blocked_kind(why)
+        kind = blocked_kind(why + " " + (cells[_pi] if _pi is not None and _pi < len(cells) else ""))
         if kind == "a2":  # 安全審核：Arthur 本人做，不打 blocked loom
             if names or not re.search(r"Arthur", fb):
                 bad.append(("BLOCKED_SECURITY", "安全類被擋（憑證、金鑰、帳號權限、安全設定、對外入口）fallback 寫交 Arthur 本人做，不打 blocked loom（GLOBAL〈六〉(a2)）", f"{why[:30]}｜fallback={fb[:40]}"))
