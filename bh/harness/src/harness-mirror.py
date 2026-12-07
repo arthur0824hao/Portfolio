@@ -351,6 +351,23 @@ def main():
                 cl = subprocess.run([sys.executable, str(Path(__file__).with_name("claim-lint.py")), "--harness", str(H)], capture_output=True, text=True, env=dict(os.environ, WORK_ROOT=str(WORK)))
                 if cl.returncode != 0:
                     print(json.dumps(dict(report, action="REFUSED_CLAIM_LINT", lint=cl.stdout.strip().splitlines()[-5:]), ensure_ascii=False)); return 2
+            # PO-Heron r1692（PRRPO-Heron-469 P2；12-07 13:50 外層改寫 R131L111 掉了 Arthur 11:59「新增 未來與隱患…」原話，mirror 照樣發版 54df7ea91c2a）：
+            # 外層改動讓現行版的 Arthur 原話（「」內 6 字以上）在 GLOBAL 全部 .md（含 SOURCES、modules）都找不到＝丟原話，不發版，外層存 _mirror-conflict 等 PO 處理。
+            import re as _re
+            _q = _re.compile(r"「([^「」\n]{6,})」")
+            _pool = "\n".join((H / r).read_text(encoding="utf-8", errors="replace") for r in outer if r.startswith("GLOBAL/") and r.endswith(".md") and (H / r).is_file())
+            _drop = []
+            for rel in changed:
+                if not (rel.startswith("GLOBAL/") and rel.endswith(".md")):
+                    continue
+                _old = H / "revisions" / cur / rel
+                if _old.is_file():
+                    _drop += [(rel, q[:60]) for q in sorted(set(_q.findall(_old.read_text(encoding="utf-8", errors="replace")))) if q not in _pool]
+            if _drop:
+                keep = H / "_mirror-conflict" / (ts + "-quote-dropped")
+                for rel in changed:
+                    (keep / rel).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(H / rel, keep / rel)
+                print(json.dumps(dict(report, action="REFUSED_ARTHUR_QUOTE_DROPPED", dropped=_drop[:10], kept=str(keep.relative_to(H))), ensure_ascii=False)); return 2
             cur = new_revision(cur, changed, removed, f"MIRROR-EDIT-{ts}")
             report["new_revision"] = cur[:12]
         else:

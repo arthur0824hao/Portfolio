@@ -98,7 +98,12 @@ def classify(path, kind, seat):
             raise ValueError('EXPECTED_WEAVER_RETURN')
         return 'returns' if is_pass_return(path) else 'action'
     if not path.name.startswith(seat + '-'):
-        raise ValueError('THREAD_TARGET_NAME')
+        # PO-Heron r1692（Portal-Heron 24bd253e191c 回報）：停用席的信改投接手席（GLOBAL R131L197，thread-stall.json disable 的 successor／delegate），
+        # 檔名與 target 仍是原收件席；照原收件席驗 carrier，驗過就算本席的信，不再 THREAD_TARGET_NAME。
+        _orig = _handover_origin(path.name, seat)
+        if not _orig:
+            raise ValueError('THREAD_TARGET_NAME')
+        seat, kind = _orig
     if '-doctor-' in path.name and _legacy_doctor(path, kind, seat):
         return 'doctor'
     meta, _, _ = worktime._thread_motor().validate_zip(path, kind, seat)
@@ -264,3 +269,21 @@ def disabled_seats(work):
     if not isinstance(disabled, (dict, list)):
         raise ValueError('SEAT_DISABLE_STATE_INVALID')
     return set(disabled)
+
+
+def _handover_origin(name, seat):
+    import json
+    from pathlib import Path
+    work = Path(__file__).resolve().parents[3]
+    try:
+        dis = json.loads((work / '.bh/Thread/Heron/PO-Heron/Plan/thread-stall.json').read_text(encoding='utf-8')).get('disable') or {}
+    except Exception:
+        return None
+    if not isinstance(dis, dict):
+        return None
+    for old, v in dis.items():
+        if isinstance(v, dict) and seat in (v.get('successor'), v.get('delegate')) and name.startswith(old + '-'):
+            for k in ('Heron', 'Goose', 'Agent', 'Finch', 'Wren'):
+                if (work / '.bh/Thread' / k / old).is_dir():
+                    return old, k
+    return None
