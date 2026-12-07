@@ -348,6 +348,8 @@ def lint_card(path):
     # 「最新」裡「要你做」那一段（到下一個粗體標籤或 H2）要有 ```區塊、`指令`、http 網址、BH 座標，或明寫「這步沒有指令」。
     if _lm:
         _ask = re.search(r"^\s*[-*]?\s*(\*\*)?要你做.*?(?=^\s*[-*]?\s*\*\*[^*\n]+\*\*|\Z)", _lm.group(0), flags=re.M | re.S)
+        if _ask and re.match(r"^\s*[-*]?\s*(\*\*)?要你做[^：:\n]*[：:]\s*(\*\*)?\s*(無|沒有)\s*$", _ask.group(0).strip().split("\n")[0]):
+            _ask = None  # 「要你做什麼：無」不是交辦
         if _ask and not re.search(r"```|`[^`\n]+`|https?://|Obsidian\.\w+:|Work@[\w.-]+:|BH:\w|沒有指令|不用打指令", _ask.group(0)):
             add("CARD_HANDOFF_NO_ACTION", "「要你做」寫出要打的指令（```shell）、網址或 BH 座標，沒有指令就明寫「這步沒有指令」", _ask.group(0).strip()[:50])
     # PO-Heron r1535（Study-Heron 11-25 01:41）：panel head 把卡上的 %% 都當 Arthur 的文字標註（R131L154）。
