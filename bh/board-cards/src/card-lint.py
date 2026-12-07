@@ -38,6 +38,7 @@ from pathlib import Path
 WORK = Path(os.environ.get('WORK_ROOT') or os.path.expanduser('~/Work'))
 PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related']
 PRR_HEADER = ['層', *PRR_COLS]
+PRR_TREE_CHANGE_AT = '2026-12-07 14:15'
 PRR_CHANGE_AT = '2026-12-07 13:43'
 PRR_PREVIOUS_HEADERS = {
     tuple(['Problem', *PRR_COLS]),
@@ -110,6 +111,95 @@ def _lint_prr_graph(rows, add):
         reaches_terminal = resolved
     for node in sorted(edges.keys() - reaches_terminal):
         add('CARD_PRR_RECURSE', '分支須追到有證據的末端，檢查斷線或循環', node)
+
+
+def _lint_prr_tree(rows, add):
+    """Check question-to-node links, tree shape and declared solution evidence."""
+    coord = r"Work@[\w.-]+:\S|Obsidian\.\w+:\S|OB:\S|Harness:\S|體外："
+    label_pattern = r'^(P[1-9]\d*)\s+(原始問題|子問題|Reason|Related|Solution)(?=\s|[（(:：]|$)'
+    edge_pattern = r'[^？?→]+[？?]\s*→\s*(P[1-9]\d*)'
+    nodes = {}
+    children = {}
+    parents = {}
+    open_nodes = set()
+
+    for row in rows:
+        cells = _prr_cells(row)
+        label = cells[0] if cells else ''
+        match = re.match(label_pattern, label)
+        if len(cells) != len(PRR_HEADER) or not match or match[1] in nodes:
+            add('CARD_PRR_TREE', '每列需有唯一編號、節點類型和五欄', label[:50])
+            continue
+        node, kind = match.groups()
+        nodes[node] = cells
+        children[node] = []
+        for index in (1, 4):
+            cell = cells[index]
+            if cell in ('無', '沒有'):
+                continue
+            for item in _prr_items(cell) or ['']:
+                edge = re.fullmatch(edge_pattern, item)
+                if edge:
+                    child = edge[1]
+                    children[node].append(child)
+                    parents.setdefault(child, []).append(node)
+                else:
+                    add('CARD_PRR_TREE', '每條 edge 寫成對本列的質疑「問句？ → P<n>」，用 <br> 分行', f'{node} {item[:45]}')
+        method, verification = cells[2:4]
+        verified = re.match(r'^驗收[：:]\s*\S', verification) and re.search(coord, verification)
+        if kind == 'Solution':
+            if children[node]:
+                add('CARD_PRR_SOLUTION', 'Solution 必須是葉節點', node)
+            if not re.search(coord, method) or not verified or re.match(r'^(?:未解|候選|提案)', method):
+                add('CARD_PRR_SOLUTION', 'Solution 寫實際改動與座標，並以「驗收：」附真實入口的讀回證據', node)
+        elif not children[node]:
+            open_nodes.add(node)
+            if not re.match(r'^未解[：:]\s*\S', method):
+                add('CARD_PRR_SOLUTION', '仍未通往 Solution 的分支標「未解：」及具體欠項', node)
+        if not method:
+            add('CARD_PRR_TREE', '更新方法欄記錄實際處置或目前欠項', node)
+
+    roots = [node for node, cells in nodes.items() if re.match(r'^P[1-9]\d*\s+原始問題', cells[0])]
+    if roots != ['P1'] or next(iter(nodes), None) != 'P1':
+        add('CARD_PRR_TREE', '第一列必須是唯一的 P1 原始問題', ','.join(roots))
+    for node, incoming in parents.items():
+        if node not in nodes:
+            add('CARD_PRR_TREE', '質疑所指的 child 必須有一列', f'{incoming[0]} → {node}')
+    for node in nodes:
+        incoming = parents.get(node, [])
+        if len(incoming) != (0 if node == 'P1' else 1):
+            add('CARD_PRR_TREE', 'P1 無 parent，其餘每列只有一條 incoming edge', f'{node} ← {",".join(incoming)}')
+
+    visited = set()
+    pending = ['P1'] if 'P1' in nodes else []
+    while pending:
+        node = pending.pop()
+        if node in visited:
+            add('CARD_PRR_TREE', '質疑不能形成循環或重複連入同一節點', node)
+            continue
+        visited.add(node)
+        pending.extend(child for child in children[node] if child in nodes)
+    for node in sorted(nodes.keys() - visited):
+        add('CARD_PRR_TREE', '每個分支都要能從 P1 追到', node)
+
+    if 'P1' in nodes:
+        _, _, method, verification, _ = nodes['P1']
+        if re.match(r'^已解[：:]', method):
+            if open_nodes:
+                add('CARD_PRR_SOLUTION', '仍有未解分支，根問題保持開放', ','.join(sorted(open_nodes)))
+            if not re.match(r'^驗收[：:]\s*\S', verification) or not re.search(coord, verification):
+                add('CARD_PRR_SOLUTION', '宣告根問題已解時附根驗收讀回及座標', 'P1')
+
+
+def _lint_prr_rows(rows, add, updated):
+    """Apply the tree rule to new work and retain readback of dated legacy cards."""
+    timestamp = str(updated or '').replace('T', ' ', 1)[:16]
+    if '2026-01-01' <= timestamp < PRR_TREE_CHANGE_AT and not any(
+        re.match(r'^\|\s*P1\s+原始問題', row) for row in rows
+    ):
+        _lint_prr_graph(rows, add)
+    else:
+        _lint_prr_tree(rows, add)
 
 
 def _frontmatter(text):
@@ -296,7 +386,7 @@ def lint_card(path):
             if not _ls:
                 add('CARD_PNR_FORMAT', 'PRR 先寫 Problem：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Problem')
             if hdr == PRR_HEADER and not _historical:
-                _lint_prr_graph(rows_[2:], add)
+                _lint_prr_rows(rows_[2:], add, fm.get('更新'))
             for _l in _ls:
                 if not re.search(r'(?:P&R|PRR)-[\w-]+-\d+|帳\s*\d+', _l):
                     add('CARD_PNR_FORMAT', '每條 Problem 寫 PRR 帳號（PRR-<席>-n；舊號 P&R-<席>-n 照用）', _l.strip()[:40])
@@ -365,14 +455,15 @@ def lint_card(path):
             and '2026-01-01' <= str(fm.get('更新', '')) < PRR_CHANGE_AT
         )
         if header == PRR_HEADER:
-            _lint_prr_graph(rows[2:], add)
+            _lint_prr_rows(rows[2:], add, fm.get('更新'))
         elif not historical_header:
             add('CARD_BP_FORMAT', 'PRR 表欄位＝' + '｜'.join(PRR_HEADER), '｜'.join(header) if header else '沒有 PRR 表')
         for row in rows[2:]:
             cells = _prr_cells(row)
             if historical_header and '狀態／讀回' in header and len(cells) >= 5 and not re.search(r'Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：', cells[4]):
                 add('CARD_BP_COORD', '「狀態／讀回」附改動座標', cells[0][:30])
-            if len(cells) >= 3 and not (re.search(r'Work@[\w.-]+:|Obsidian\.\w+:|OB:|Harness:|體外：', cells[2]) and re.search(r':\d+|L\d+|第\s*\d+\s*行', cells[2])):
+            solution = re.match(r'^P[1-9]\d*\s+Solution\b', cells[0]) if cells else False
+            if len(cells) >= 3 and (historical_header or solution) and not (re.search(r'Work@[\w.-]+:|Obsidian\.\w+:|OB:|Harness:|體外：', cells[2]) and re.search(r':\d+|L\d+|第\s*\d+\s*行', cells[2])):
                 add('CARD_BP_METHOD_COORD', '「更新方法」給 BH 座標與行號（R131L152）', cells[0][:30])
     # PO-Heron r1692；Arthur 2026-12-07 10:46 report卷｜BH 回答框「drift:"還差" 能作卻沒作」（GLOBAL R131L113 問題現場解決）：
     # 「最新」裡的「還差／還沒做」每一項都要寫卡在哪個外部條件（等誰、gate、擋下原文），只寫截止＝能做卻沒做。
