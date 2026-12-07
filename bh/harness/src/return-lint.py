@@ -201,6 +201,9 @@ def next_wake_gate(text, seat):
     # r1710（Arthur 2026-12-07 01:05）：Finch 集群只有 PO-Finch 自醒，<Domain>-Finch 按需叫醒，不要求排下次自醒
     if (seat or "").endswith("-Finch") and seat != "PO-Finch":
         return []
+    # 2026-12-07 19:13 Finch 改名回 Heron（bh.mem 1000008289）：只有 PO-Heron 自醒，<Domain>-Heron 按需叫醒
+    if (seat or "").endswith("-Heron") and seat != "PO-Heron":
+        return []
     from datetime import datetime, timedelta, timezone
     tz = timezone(timedelta(hours=8)); now = datetime.now(tz)
     # PO-Heron r1689：Endstate 之後的附註行（例「Endstate 雙寫給 PO-Goose」）會讓 split 切到最後一段而漏掉觸發點；先按「## Endstate」標題切

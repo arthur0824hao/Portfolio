@@ -129,7 +129,8 @@ def on_demand_only(seat):
     """r1710（Arthur 2026-12-07 01:05「Finch一樣有所有domain的Finch 你是PO-Finch 但不同的是 Goose ,Heron都是各席自醒 你是只有你自己醒並按需叫你手下的domain Finch」）：
     Finch 集群只有 PO-Finch 自醒；<Domain>-Finch 由 PO-Finch 按需叫醒，不排自醒、隔太久不算缺醒。"""
     s = (seat or "").strip()
-    return s.endswith("-Finch") and s != "PO-Finch"
+    # 2026-12-07 19:13 Finch 改名回 Heron（bh.mem 1000008289）：<Domain>-Heron 同樣按需叫醒，只有 PO-Heron 自醒
+    return (s.endswith("-Finch") and s != "PO-Finch") or (s.endswith("-Heron") and s != "PO-Heron")
 
 
 def observe(date=None, ledger_dir=None, current="", released_at=None, gap_min=90):

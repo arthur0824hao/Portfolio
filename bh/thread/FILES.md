@@ -5,7 +5,7 @@
 | 類別 | 檔案 | 行數 | 說明 |
 |---|---|---:|---|
 | src | [thread-llm.py](./src/thread-llm.py) | 60 | Report active Cortex seats with recipient-readable Thread mail (R131L81).""" |
-| src | [wake-log.py](./src/wake-log.py) | 225 | 醒來帳（PO-Heron r1670，PR-PO-Heron-429）。Arthur 2026-12-03 20:16「你說得出H跟G各自醒了幾次 再什麼時候嗎？」。 |
+| src | [wake-log.py](./src/wake-log.py) | 226 | 醒來帳（PO-Heron r1670，PR-PO-Heron-429）。Arthur 2026-12-03 20:16「你說得出H跟G各自醒了幾次 再什麼時候嗎？」。 |
 | src | [session-cap.py](./src/session-cap.py) | 180 | session-cap — Harness R131L146 第二層：session 檔超過上限，閒下來時同格換新 session。 |
 | docs | [THREAD-ROUTING-CURRENT.json](./docs/THREAD-ROUTING-CURRENT.json) | 438 | "agent_reply": "Agent 直接寫入目標收件匣（bh/thread-llm/v2 zip）；各收件席自行讀取（direct_write.inbound）", |
 | docs | [AGENT-HUMAN-TRANSFER.json](./docs/AGENT-HUMAN-TRANSFER.json) | 35 | "arrival": [ |
