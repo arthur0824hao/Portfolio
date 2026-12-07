@@ -16,7 +16,10 @@ RID = re.compile(r"R131L\d+")
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--harness", default=str(W / "Obsidian/BH/Harness")); ap.add_argument("--init-exempt", action="store_true")
     a = ap.parse_args()
-    g = (Path(a.harness) / "GLOBAL/GLOBAL.md").read_text(encoding="utf-8").splitlines()
+    g = [l for l in (Path(a.harness) / "GLOBAL/GLOBAL.md").read_text(encoding="utf-8").splitlines() if "全文在 `L1/GLOBAL/modules/" not in l]
+    # r1685（Arthur 12-07 04:08 第一性原理代謝）：條文搬到 GLOBAL/modules/ 後一樣要配探針；索引行不是條文，條文在模組裡照查。
+    for mf in sorted((Path(a.harness) / "GLOBAL/modules").glob("*.md")):
+        g += mf.read_text(encoding="utf-8").splitlines()
     book = W / "Obsidian/BH/books/檢查書"
     checks = yaml.safe_load((book / "checks.yaml").read_text(encoding="utf-8")).get("checks", [])
     claimed = {c for ch in checks for c in (ch.get("claim") or [])}

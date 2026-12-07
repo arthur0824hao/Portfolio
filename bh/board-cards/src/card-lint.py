@@ -12,6 +12,7 @@
   CARD_CHOICE_CODE    frontmatter 的「選擇」只放代號（A、B、是、否…，每個不超過 3 個字）
   CARD_ASK_PRECHECK   要 Arthur 選或決定時「最新」寫「已查：」（r1654，P&R-PO-Heron-388）
   CARD_ASK_GATE       要 Arthur 選或決定時「最新」寫「gate：」五類之一（GLOBAL 86 R131L72；Arthur 12-06 05:04）
+  CARD_INPUT_BARE     回答框 INPUT[…] 要包在 ```meta-bind 圍欄裡（Arthur 12-07 03:12）
   CARD_NOISE          卡上不放已完成、不用回、舊版、過程說明；被擋 loom 卡只列還在等放行的包（Arthur 12-06 12:15）
   CARD_ASK_OWNER      要 Arthur 選或決定時「最新」寫「Harness 有沒有寫誰做：」，寫「有」就擋（PO-Heron r1692）
   CARD_ORDER          段落順序：最新 → 目前 → 回答 → 歷史（r1655：Arthur 2026-12-03 02:49／02:53 Study-Heron chat「最新(新進來的)／目前(之前的 有更動要我看的=residual)／回答(就是回答區與狀態)／歷史(之前的 沒有新的我不需要看)」（Study-Heron 6af813d8231d 轉；PO-Heron r1655））
@@ -78,6 +79,8 @@ def lint_card(path):
     outside = _strip_fences(body)
     if re.search(r'`INPUT\[multiSelect', outside):
         add('CARD_INLINE_MULTI', 'multiSelect 寫在 ```meta-bind 區塊', '行內 `INPUT[multiSelect…]`')
+    if re.search(r'(?m)^\s*INPUT\[', outside):  # Study-Heron 12-07 03:18；Arthur 12-07 03:12「drift:metabind 語法錯誤」
+        add('CARD_INPUT_BARE', '回答框寫在 ```meta-bind 圍欄裡；圍欄外裸寫的 INPUT[…] 在 Obsidian 會顯示語法錯誤', '圍欄外有裸寫的 INPUT[…]')
     n_status = len(re.findall(r'^## (回答|狀態)\s*$', body, flags=re.M))
     if n_status > 1:
         add('CARD_STATUS_COUNT', '「## 回答」一段', f'{n_status} 段')
@@ -188,24 +191,24 @@ def lint_card(path):
         _none = not rows_ and re.search(r'^\s*(\*\*Loss\*\*[：:]\s*)?(無|沒有)', _sec, flags=re.M)
         if not _none:
             if hdr != _bpw:
-                add('CARD_PR_FORMAT', 'P&R＝Loss 一行＋層表：' + '｜'.join(_bpw) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
+                add('CARD_PNR_FORMAT', 'P&R＝Loss 一行＋層表：' + '｜'.join(_bpw) + '（同 drift BP 卡）', '｜'.join(hdr)[:60] or '沒有表')
             _ls = re.findall(r'^.*Loss.*$', _sec, flags=re.M)
             if not _ls:
-                add('CARD_PR_FORMAT', 'P&R 先寫 Loss：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Loss')
+                add('CARD_PNR_FORMAT', 'P&R 先寫 Loss：具體錯誤（Arthur 原話或 block，加出錯的輸出）', '缺 Loss')
             for _l in _ls:
                 if not re.search(r'P&R-[\w-]+-\d+|帳\s*\d+', _l):
-                    add('CARD_PR_FORMAT', '每條 Loss 寫 P&R 帳號（P&R-<席>-n，避開 GitHub PR）', _l.strip()[:40])
+                    add('CARD_PNR_FORMAT', '每條 Loss 寫 P&R 帳號（P&R-<席>-n，避開 GitHub PR）', _l.strip()[:40])
             # 每條 Loss 同輪寫進本席 PR.md（R131L125）；Gradient 欄的推測要寫怎麼證實（R131L111 (b)）
             _wr = str(fm.get('writer', '')).strip()
             _lp = WORK / 'Obsidian/BH/agent' / _wr / 'PR.md' if _wr else None
             _ledger = _lp.read_text(encoding='utf-8', errors='replace') if _lp is not None and _lp.exists() else None
             for _id in re.findall(r'P&R-[\w-]+-\d+', ' '.join(_ls)):
                 if _ledger is not None and _id.startswith('P&R-' + _wr + '-') and ('| ' + _id + ' |') not in _ledger:
-                    add('CARD_PR_LEDGER', '每條 Loss 同輪寫進本席 PR.md（R131L125）', _id)
+                    add('CARD_PNR_LEDGER', '每條 Loss 同輪寫進本席 PR.md（R131L125）', _id)
             for _r in rows_[2:]:
                 _c = [x.strip() for x in _r.strip().strip('|').split('|')]
                 if len(_c) > 1 and '推測' in _c[1] and not re.search(r'怎麼證|證法|要驗|驗證方式|讀回', _c[1]):
-                    add('CARD_PR_GUESS_HOW', 'Gradient 的推測要寫怎麼證實（R131L111 (b)）', _c[0][:30])
+                    add('CARD_PNR_GUESS_HOW', 'Gradient 的推測要寫怎麼證實（R131L111 (b)）', _c[0][:30])
     if re.match(r"\d{2}-\d{2}｜今天", p.name):
         # Arthur 2026-11-30 17:3x WB「不要說什麼砍範圍 縮減什麼的」「把要補的一起放進residual」「別忘記每天一篇的論文」（R131L180；School-Heron 9cdaa7b364a8）
         for w_ in ('砍', '縮減', '減量', '有空再'):
@@ -232,7 +235,7 @@ def lint_card(path):
         lat3_ = re.search(r'(?ms)^## 最新.*?(?=^## (?!#)|\Z)', body)
         if not (lat3_ and re.search(r'(?m)^### 影響', lat3_.group(0))):
             add('CARD_IMPACT', 'Domain BH 回報卡的「## 最新」要有「### 影響」：改前／改後、誰感覺得到、每次多花多少、怎麼收回（GLOBAL 目標函數先行條）', 'missing')
-    # PO-Heron r1685：舊四欄 p&r 的逐列檢查（CARD_PR_REASON、CARD_PR_SOLVABLE_NOW、CARD_PR_MOVEUP、CARD_PR_SELF_SOLVABLE）隨舊表代謝；帳號與推測檢查併進上面的 P&R 段。
+    # PO-Heron r1685：舊四欄 p&r 的逐列檢查（CARD_PNR_REASON、CARD_PNR_SOLVABLE_NOW、CARD_PNR_MOVEUP、CARD_PNR_SELF_SOLVABLE）隨舊表代謝；帳號與推測檢查併進上面的 P&R 段。
     # Arthur 11-30 drift BP 卡 reject「root問題衍生出子問題後  llm會回答完子問題就return 以為任務完成」：
     # 卡上提到根問題（ROOT-<席>-n）就要寫一行根問題現況；還差東西時不能宣告 (1) 完全完成（PO-Heron r1611）
     if re.search(r'ROOT-[A-Za-z]+(?:-[A-Za-z]+)?-\d+', body):
@@ -443,7 +446,7 @@ def lint_card(path):
         if not _ln.lstrip().startswith('#') and re.search(_DEFER, _ln) and not re.search(_EXT, _ln):
             add('CARD_DEFER_SELF', '本席自己現在能做的當輪做完再寫；真要延後，同一行寫卡在哪個外部條件（等誰、等什麼）', _ln.strip()[:50])
     # CARD_NOISE（Arthur 2026-12-06 12:15「我去看卡時不要讓我看到 "這件事已經好了"」「我以後不要再卡上讓我看到廢話」）：最新／目前只放他還要讀或處理的
-    _NOISE = r'已經?好了|已完成|已解決|已處理完|已修好|不用回|沒有要你回|無須回覆|沒有新的|以下為先前紀錄|先前紀錄|上一版最新|早一版|僅供參考|供參考|已移到歷史|搬到歷史|過程如下|怎麼走到這裡'
+    _NOISE = r'已經?好了|已完成|已解決|已處理完|已修好|不用回|沒有要你回|無須回覆|沒有新的|以下為先前紀錄|先前紀錄|上一版最新|早一版|僅供參考|供參考|已移到歷史|搬到歷史|過程如下'  # Study-Heron 12-07 03:06：拿掉「怎麼走到這裡」，它是 CARD_TOPIC_NO_PREAMBLE 要求的題首句（Arthur 12-07 03:01 BP 卡「打架就是代謝沒做完啊 都拖多久了」）
     for _ln in _live.splitlines():
         _mn = re.search(_NOISE, _ln)
         if _mn and '新題：' not in _ln:
@@ -485,6 +488,18 @@ def lint_card(path):
             _bt = re.sub(r'(?ms)^```.*?^```[^\n]*$', lambda m_: m_.group(0) if 'INPUT[' in m_.group(0) else '', _blk)
             if 'INPUT[' not in _bt:
                 add('CARD_TOPIC_NO_ANSWER_ZONE', 'report卷「最新」每一件結尾放自己的回應框（INPUT[textArea…:回報.<id>]）', _head[:30])
+    # Portal-Heron 12-07 01:1x drift BP（Arthur 12-07 00:42 在〈report卷｜Socratic（常駐）〉其他欄「你是不會換行?」；
+    # 同類第二次：12-04 00:18「書寫沒有依照閱讀方便性進行格式化 如換行」）。CARD_WALL_OF_TEXT 只量段落，條列一行塞好幾句抓不到。
+    # 「最新」「目前」裡每一行（含條列項）只放一句：兩個以上句號，或去掉座標與行內碼後超過 120 字，就報 CARD_LINE_MULTI。
+    # 只管 report卷與回報卡（教學卷、精讀卷的講解本來就是段落，先不擋；要擴大由 PO-Heron 定）
+    _txt2 = re.sub(r'(?ms)^```.*?^```[^\n]*$', '', _sec('最新') + '\n' + _sec('目前')) if p.name.startswith(('report卷', '回報')) else ''
+    for _ln in _txt2.splitlines():
+        _t = _ln.strip()
+        if not _t or _t.startswith(('#', '|', '>', '<', '**根問題**')):
+            continue
+        _c = re.sub(r'`[^`]*`|(Work@|Obsidian\.|OB:)\S+|https?://\S+|\[\[[^\]]*\]\]', '', _t)
+        if len(re.findall(r'[。！？]', _c)) >= 2 or len(_c) > 120:
+            add('CARD_LINE_MULTI', '一行只放一句；長的拆成條列或子項（Arthur 12-07 00:42「你是不會換行?」）', _t[:30])
     _unproc = {b['actual'].split('@')[0] for b in bad if b['clause'] == 'CARD_ANSWER_UNPROCESSED'}
     bad = [b for b in bad if not (b['clause'] == 'CARD_INPUT_NOT_CLEARED' and b['actual'] in _unproc)]
     return bad
