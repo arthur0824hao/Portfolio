@@ -36,7 +36,8 @@ import json, os, re, sys, time
 from pathlib import Path
 
 WORK = Path(os.environ.get('WORK_ROOT') or os.path.expanduser('~/Work'))
-PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related']  # Arthur 2026-12-07 10:38（PO-Heron r1692）
+PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related', '未來與隱患']  # Arthur 2026-12-07 10:38；11:59 report卷 statenow3「新增 未來與隱患 並且也要recursive的加入Problem」（PO-Heron r1692）
+PRR_COLS5 = PRR_COLS[:4]  # 12-07 10:38–12:20 的五欄
 HUMAN = WORK / 'Obsidian/Main/human'
 
 
@@ -216,7 +217,8 @@ def lint_card(path):
         _bpw_l = ['層'] + PRR_COLS  # 10:38–10:59 的五欄寫法，只放過已降到歷史的表
         _old7 = ['層', '這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', '狀態／讀回', '風險與隱患', '建議與延伸']
         _hist = body.find('\n## 歷史')
-        if (hdr == _old7 and str(fm.get('更新', '')) < '2026-12-07 10:38') or (hdr in (_old7, _bpw_l) and _hist != -1 and pm.start() > _hist):
+        _bpw5 = ['Problem'] + PRR_COLS5
+        if (hdr == _old7 and str(fm.get('更新', '')) < '2026-12-07 10:38') or (hdr == _bpw5 and str(fm.get('更新', '')) < '2026-12-07 12:20') or (hdr in (_old7, _bpw_l, _bpw5) and _hist != -1 and pm.start() > _hist):
             hdr = _bpw  # 12-07 10:38 前的卡、或已降到「## 歷史」的舊表保留舊七欄
         _none = not rows_ and re.search(r'^\s*(\*\*Loss\*\*[：:]\s*)?(無|沒有)', _sec, flags=re.M)
         if not _none:
@@ -242,7 +244,7 @@ def lint_card(path):
                                 add('CARD_PRR_BR', 'PRR 表格儲存格超過 80 字要用 <br> 分行（一步一行）', _c[0][:20] + f'第{_k+1}欄')
                     # Arthur 12-07 10:5x「reject:未遞迴將reason與related列為problem」：每列 Problem 以 P<n> 開頭；
                     # reason 要指到下一列（→ P<m>）或寫「到底：」；related 每項指到某列（→ P<m>）或寫「無」
-                    if len(_c) >= 5 and not (re.match(r'P\d+', _c[0]) and (re.search(r'→\s*P\d+', _c[1]) or '到底' in _c[1]) and (re.fullmatch(r'無|沒有', _c[4]) or re.search(r'→\s*P\d+', _c[4]))):
+                    if len(_c) >= 5 and not (re.match(r'P\d+', _c[0]) and (re.search(r'→\s*P\d+', _c[1]) or '到底' in _c[1]) and (re.fullmatch(r'無|沒有', _c[4]) or re.search(r'→\s*P\d+', _c[4])) and (len(_c) < 6 or re.fullmatch(r'無|沒有', _c[5]) or re.search(r'→\s*P\d+', _c[5]))):
                         add('CARD_PRR_RECURSE', 'PRR 每列第 1 欄 Problem 以 P<n> 開頭；reason 與每個 related 都另列成 Problem（→ P<m>），追到「到底：」為止；related 沒有寫「無」（Arthur 12-07 10:38、10:5x）', _c[0][:30])
             for _l in _ls:
                 if not re.search(r'(?:P&R|PRR)-[\w-]+-\d+|帳\s*\d+', _l):
@@ -308,13 +310,15 @@ def lint_card(path):
         hdr = re.search(r"^\|\s*(?:層|Problem)\s*\|(.*)$", latest, flags=re.M)
         cols = [c.strip() for c in hdr.group(1).strip().strip("|").split("|")] if hdr else []
         want = list(PRR_COLS)  # r1692：Arthur 12-07 10:38 改五欄（GLOBAL R131L111）
+        if cols == PRR_COLS5 and str(fm.get("更新", "")) < "2026-12-07 12:20":
+            want = cols  # 12-07 12:20 前的卡保留五欄
         if cols == ["這層怎麼讓錯誤一定會出現", "更新方法", "這方法怎麼避免錯誤再次出現", "狀態／讀回", "風險與隱患", "建議與延伸"] and str(fm.get("更新", "")) < "2026-12-07 10:38":
             want = cols  # 12-07 10:38 前的卡保留舊六欄  # r1594：Arthur 11-30 09:2x「更新方法右邊insert \"這方法怎麼避免錯誤再次出現\"」（RELAYED_BY Study-Heron 9573699ec6d0）
         if cols == want:
             # Arthur 2026-11-25 01:24「改動要附座標」：每一列「狀態／讀回」都要有座標，體外要標「體外：」
             for row in re.findall(r"^\|(?!\s*(?:層|Problem)\s*\|)(?!-)(.*)$", latest, flags=re.M):
                 cells = [c.strip() for c in row.strip().strip("|").split("|")]
-                if len(cols) == 6 and len(cells) >= 5 and not re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[4]):  # 舊六欄卡才有「狀態／讀回」
+                if len(cols) == 6 and cols[3] == "狀態／讀回" and len(cells) >= 5 and not re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[4]):  # 舊六欄卡才有「狀態／讀回」
                     add("CARD_BP_COORD", "「狀態／讀回」附改動座標（Work@主機:、Obsidian.庫:、OB:，或「體外：」）", cells[0][:30])
                 # PO-Heron r1554：Arthur 11-25 21:3x「更新方法…要給bh座標 我要去親眼看到」（GLOBAL R131L152）
                 if len(cells) >= 3 and not (re.search(r"Work@[\w.-]+:|Obsidian\.\w+:|OB:|體外：", cells[2]) and re.search(r":\d+|L\d+|第\s*\d+\s*行", cells[2])):  # r1564：更新方法是第 3 欄（cells[2]），原本誤查第 2 欄

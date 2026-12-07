@@ -686,8 +686,27 @@ def panel_liveness(stale_hours=24, report=None):
     return rows
 
 
+def _cluster_of_seat(seat):
+    for _c in ("Heron", "Goose", "Agent", "Finch", "Wren"):
+        if (WORK / ".bh/Thread" / _c / seat).is_dir():
+            return _c
+    return "Heron"
+
+
 def head(seat, loop=0, carried=None):
     p = compile_panel(seat)
+    # PO-Heron r1692（GLOBAL R131L196 現狀協議；Arthur 2026-12-07 11:59 report卷 statenow3「drift:那這件\"現在狀態\"有接入BH嗎? 會被用嗎? harness是不是要改?」）：
+    # 每次 head 都從正本產生一次現狀快照（Plan/STATE/），印快照檔名與「9 矛盾」各行，席位用它取代摘要裡的待辦。
+    try:
+        import subprocess as _sp
+        _r = _sp.run([sys.executable, str(Path(__file__).with_name("state-now.py")), "--seat", seat, "--no-net"], capture_output=True, text=True, timeout=90)
+        _conf = [l for l in _r.stdout.splitlines() if "【矛盾】" in l]
+        _snap = sorted((WORK / ".bh/Thread" / _cluster_of_seat(seat) / seat / "Plan/STATE").glob("*.json"))[-1:] if (WORK / ".bh/Thread" / _cluster_of_seat(seat) / seat / "Plan/STATE").is_dir() else []
+        print("STATE_NOW snapshot=%s 矛盾=%d（全文：python3 .bh/scripts/po/state-now.py --seat %s）" % (_snap[0].name if _snap else "無", len(_conf), seat))
+        for _l in _conf[:15]:
+            print("STATE_NOW_CONFLICT " + _l.lstrip("- ")[:220])
+    except Exception as _e:
+        print("STATE_NOW 讀不到：" + repr(_e)[:160])
     prior = _load(_state_path(seat))
     previous = prior.get("pre", {}).get("inbox_frontier")
     # Machine decoupling (Arthur 2026-11-20 19:31): the read/ baseline is keyed by
@@ -1038,10 +1057,28 @@ def tail(seat):
         print("PANEL UNVERIFIED：", ",".join(unverified), "讀不到，不放行；超過 30 分鐘就開卡給 Arthur"); return 3
     carried = new_letters + [c["title"][:60] for c in new_cards]
     carried.extend(f'{change["event"]}: {change["card"].get("id")}' for change in local_changes)
+    # 根問題帳逾期棘輪（PO-Heron r1692；Arthur 2026-12-07 09:59「還有持續追蹤 還有你的panel在說謊」：worktime tail 的
+    # ROOT_STALE 早就 FAIL 40 條，但 panel tail 不看它照樣 RELEASE）。逾期條數不得比上次放行多；上次 >0 時這次要更少。
+    _rs, _rp = None, None
+    try:
+        from root_stale import root_stale as _root_stale
+        _rs = _root_stale(WORK, seat)
+        _rp = _state_path(seat).with_name(f"{seat}.root-stale.json")
+        _prev = json.loads(_rp.read_text(encoding="utf-8")).get("count") if _rp.exists() else None
+        for _r in _rs[:5]:
+            print("ROOT_STALE", _r[0], _r[2], _r[1])
+        print("ROOT_STALE_COUNT", len(_rs), "上次放行", _prev)
+        if _prev is not None and len(_rs) > 0 and len(_rs) >= _prev:
+            print(f"PANEL BLOCKED ROOT_STALE：根問題帳逾期 {len(_rs)} 條，沒有比上次放行（{_prev}）少；本輪至少關掉或重排一條（附讀回），不能只改日期"); return 1
+    except Exception as _e:
+        _rs, _rp = None, None
+        print("ROOT_STALE_CHECK_ERROR", type(_e).__name__, str(_e)[:120])
     root_verdict = check_root_return(seat)
     if root_verdict.status != "UNSCOPED" and root_return_gate.output(root_verdict, "checkpoint"):
         return 4
     rid = release(seat, st, carried)
+    if _rs is not None and _rp is not None:
+        _rp.write_text(json.dumps({"count": len(_rs), "release": rid, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, ensure_ascii=False), encoding="utf-8")
     print(f"PANEL RELEASE {rid}" + (f"（{len(carried)} 項新事務帶到下一輪）" if carried else ""))
     return 0
 

@@ -4,7 +4,7 @@
 
 | 類別 | 檔案 | 行數 | 說明 |
 |---|---|---:|---|
-| src | [panel.py](./src/panel.py) | 1151 | Seat panel (Arthur 2026-11-18 08:34 method, 10:04 GO, 10:08 diffuse + cry channel). |
+| src | [panel.py](./src/panel.py) | 1188 | Seat panel (Arthur 2026-11-18 08:34 method, 10:04 GO, 10:08 diffuse + cry channel). |
 | src | [panel-board.py](./src/panel-board.py) | 132 | Render one seat's panel without replacing other seats' published heads. |
 | src | [panel_alerts.py](./src/panel_alerts.py) | 88 | Panel 報警來源（PO-Heron r1660）。 |
 | src | [panel_inbox.py](./src/panel_inbox.py) | 267 | Read-only inventory. Dispatch, artifact verification and adoption keep separate receipts.""" |
