@@ -10,6 +10,6 @@
 | src | [panel_inbox.py](./src/panel_inbox.py) | 290 | Read-only inventory. Dispatch, artifact verification and adoption keep separate receipts.""" |
 | src | [seat-panels.py](./src/seat-panels.py) | 275 | 每席的唯讀 panel（Arthur 2026-11-22 15:04「panel 分成編輯與 read，正常使用都是只讀，一切不需要 LLM 操作， |
 | src | [cold-panel.py](./src/cold-panel.py) | 352 | Arthur 的 cold 總覽 panel（Arthur 2026-11-21 21:06「cold那邊你新增一個給我的panel」）。 |
-| src | [install-panel-timer.sh](./src/install-panel-timer.sh) | 29 | PO-Heron 2026-11-22：每分鐘搬 hot 卡（hot-mover）＋重算 panel（cold-panel→seat-panels，5 分鐘內不重算）。 |
+| src | [install-panel-timer.sh](./src/install-panel-timer.sh) | 30 | PO-Heron 2026-11-22：每分鐘搬 hot 卡（hot-mover）＋重算 panel（cold-panel→seat-panels，5 分鐘內不重算）。 |
 | src | [worktime-board.py](./src/worktime-board.py) | 83 | Cold page: every LLM seat's worktime flow (head/tail), projected from Harness/WORKTIME. |
 | docs | [PO-REPORT.json](./docs/PO-REPORT.json) | 119 | "acp_report": { |

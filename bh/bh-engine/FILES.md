@@ -8,7 +8,7 @@
 | src | [bh-engine-guardian.py](./src/bh-engine-guardian.py) | 693 | bh-engine guardian — the ONLY system-cron line on a host; its one job is keeping bh-engine alive |
 | src | [bh-engine-sentinel.py](./src/bh-engine-sentinel.py) | 726 | bh-engine sentinel (WB M1): one resident per bh.machine, stdlib only. |
 | src | [bh_engine_journal.py](./src/bh_engine_journal.py) | 132 | bh-engine log module: append-only JSONL journal shared by the Workbench router and every sentinel. |
-| src | [bh_cron.py](./src/bh_cron.py) | 469 | bh.cron job format: loader, compiler and lint (canon mem68432, plan §3.2). |
+| src | [bh_cron.py](./src/bh_cron.py) | 500 | bh.cron job format: loader, compiler and lint (canon mem68432, plan §3.2). |
 | src | [cluster_primary.py](./src/cluster_primary.py) | 441 | M2 majority leases; PRIMARY.json is the only selected holder pointer. |
 | src | [cluster-primary.py](./src/cluster-primary.py) | 85 | bh cluster-primary: inspect, authenticated passive voter, acquire or renew. |
 | src | [connector-canary.py](./src/connector-canary.py) | 338 | One bh.cron connector probe; no resident loop, credential provisioning or cutover. |

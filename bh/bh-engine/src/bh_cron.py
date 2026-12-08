@@ -393,6 +393,36 @@ def _job(raw: dict, where: str, work: Path, hosts: set[str], seats: set[str], ho
     }
 
 
+def resident_guard_errors(work: Path, jobs: list[dict]) -> list[str]:
+    """共用機常駐預算（PO-Heron 12-08 13:28）：active 作業凡排到共用機（.bh/config/shared-hosts.json），
+    以作業名為 id 過 resident_guard；12-08 已存在的作業列在 resident-baseline.json，不追溯；新作業要附
+    .bh/config/resident-specs/<name>.json。GATE 就整份 registry 不編譯（引擎留用上一份 last-good）。
+    work 底下沒有 shared-hosts.json（測試用的暫存 work）時不檢查。"""
+    work = Path(work)
+    if not (work / ".bh/config/shared-hosts.json").exists():
+        return []
+    gp = HERE.parent / "po" / "resident_guard.py"
+    try:
+        spec = importlib.util.spec_from_file_location("resident_guard", gp)
+        rg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rg)
+        cfg = rg.rbl.load_cfg(work / ".bh/config/shared-hosts.json")
+    except Exception as exc:  # 守門本身壞了就不放行（fail closed）
+        return [f"resident_guard unavailable ({gp}): {type(exc).__name__}: {exc}"]
+    out = []
+    for j in jobs:
+        if j.get("status") != "active":
+            continue
+        hosts = list(cfg["shared_hosts"]) if "all" in j["hosts"] else j["hosts"]
+        for h in hosts:
+            if h not in cfg["shared_hosts"]:
+                continue
+            r = rg.check(h, entry_id=j["name"], source="bh-cron.d/" + str(j.get("source", "")), work=work, cfg=cfg, log=False)
+            if r["state"] == "GATE":
+                out.append(rg.summary(r))
+    return out
+
+
 def compile_registry(work: Path, host: str | None = None, cron_dir: Path | None = None) -> dict:
     """Compile every bh-cron.d file into one registry dict or raise CompileError (never partial)."""
     work = Path(work)
@@ -424,6 +454,7 @@ def compile_registry(work: Path, host: str | None = None, cron_dir: Path | None 
             if job:
                 job["source"] = path.name
                 jobs.append(job)
+    errors.extend(resident_guard_errors(work, jobs))
     names = [j["name"] for j in jobs]
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:

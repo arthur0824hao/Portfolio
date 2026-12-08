@@ -51,6 +51,26 @@ for p in sys.argv[1:]:
         r['rules_hit'] = [*r['rules_hit'], failure]
         r['items'] = [*r['items'], dict(rule=failure, severity='GATE', file='PACKAGE.json', detail=detail)]
         summary = (summary + ' ' + detail).strip()
+    # 共用機常駐預算（PO-Heron 12-08 13:16；resident-budget-lint.py）：常駐裝到共用機前先算掃描量、NFS、nice、停用旗標。
+    try:
+        if any(i.get('rule') == 'R1' for i in r['items']):  # Weaver 2.5.189 起 intake 自己有 R1，不重複判
+            raise StopIteration
+        import importlib.util as _ilu
+        _sp = _ilu.spec_from_file_location('rbl', pathlib.Path(__file__).with_name('resident-budget-lint.py'))
+        _rbl = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_rbl)
+        rb = _rbl.lint(p)
+    except StopIteration:
+        rb = {'state': 'PASS', 'items': []}
+    except Exception as e:  # lint 本身壞掉不擋件，但要看得到
+        rb = {'state': 'WARN', 'items': [dict(rule='RESIDENT_BUDGET_LINT_ERROR', severity='WARN', detail=repr(e)[:200])]}
+    for i in rb['items']:
+        r['items'] = [*r['items'], dict(rule=i['rule'], severity=i['severity'], file='RESIDENT.json', detail=i['detail'])]
+        if i['severity'] == 'GATE':
+            r['state'] = 'GATE'; r['counts']['GATE'] += 1
+            r['rules_hit'] = [*r['rules_hit'], i['rule']]
+            summary = (summary + ' 共用機常駐預算：' + i['detail']).strip()
+        else:
+            r['warnings'] = [*r['warnings'], i['rule']] if isinstance(r.get('warnings'), list) else r.get('warnings')
     bad += r['state'] == 'GATE'
     print(json.dumps({'package': p, 'release': cur['release_id'][:12], 'state': r['state'], 'rules_hit': r['rules_hit'], 'counts': r['counts'],
                       'warnings': r['warnings'], 'summary': summary, 'items': [{k: i.get(k) for k in ('rule', 'severity', 'detail', 'file', 'line')} for i in r['items']]}, ensure_ascii=False))
