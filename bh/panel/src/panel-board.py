@@ -22,7 +22,7 @@ STATE = panel.STATE
 def seats():
     reg = json.loads((WORK / "Obsidian/BH/Harness/current/REGISTRY/CURRENT-SEATS.json").read_text(encoding="utf-8"))
     out = []
-    for k in ("Heron", "Goose", "Agent"):
+    for k in ("Heron", "Goose", "Agent", "Finch", "Wren"):
         v = reg.get(k) or {}
         names = list(v.keys()) if isinstance(v, dict) else [x if isinstance(x, str) else (x.get("id") or x.get("seat")) for x in v]
         out += [(k, n) for n in names if n]
@@ -121,7 +121,12 @@ def render(selected_seat):
         H.append(f"| {kind} | [{seat}]({seat}.md) |")
     H += ["", "head／tail、最近放行與 cry 都保留在各席原頁；更新一席不重寫其他席位。",
           "各席的設定檔在 OB:BH/Harness/WORKTIME/。"]
-    (OUT / "PANELS.md").write_text("\n".join(H) + "\n", encoding="utf-8")
+    index = OUT / "PANELS.md"
+    data = "\n".join(H) + "\n"
+    if not index.exists() or index.read_text(encoding="utf-8") != data:
+        tmp = index.with_name(f".PANELS.{os.getpid()}.tmp")
+        tmp.write_text(data, encoding="utf-8")
+        os.replace(tmp, index)
     return len(selected)
 
 if __name__ == "__main__":

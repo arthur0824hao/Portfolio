@@ -60,7 +60,10 @@ def last_read(kind, seat):
 def circuit(kind, seat):
     try:
         d = json.loads((WORK / ".bh/Thread" / kind / seat / "Plan/CURRENT.json").read_text(encoding="utf-8"))
-        return d.get("circuit"), d.get("updated_at") or d.get("generated_at"), d.get("next_trigger")
+        c = d.get("circuit")
+        if isinstance(c, dict):
+            c = " · ".join(str(c[k]) for k in ("id", "display_name", "phase") if c.get(k)) or None
+        return c, d.get("updated_at") or d.get("generated_at"), d.get("next_trigger")
     except Exception:
         return None, None, None
 
@@ -139,9 +142,13 @@ def shared_block(trees, stalls):
     except Exception:
         pass
     try:
-        g = json.loads((WORK / ".bh/state/harness-guard.jsonl").read_text(encoding="utf-8").strip().splitlines()[-1])
-        bad = [k for k, v in g.get("peers", {}).items() if not v.get("ok")]
-        L.append(f"- 節點同步（{g.get('at', '')[11:16]}）：" + ("全部正常" if not bad else "連不上 " + "、".join(bad)))
+        with (WORK / ".bh/state/harness-guard.jsonl").open("rb") as f:
+            f.seek(max(0, f.seek(0, 2) - 65536))
+            g = json.loads(f.read().strip().splitlines()[-1])
+        peers = g.get("peers") or {}
+        if peers:
+            L.append("- 上次同步檢查 " + str(g.get("at", "時間未知")) + "（非即時）：" +
+                     "、".join(f"{esc(k)} {'通過' if v.get('ok') is True else '未確認'}" for k,v in peers.items()))
     except Exception:
         pass
     if stalls:
@@ -154,7 +161,7 @@ def view_block(kind, seat):
     items = view_items(kind, seat)
     L += ["## 我想看的", ""]
     if not items:
-        L += ["（還沒設定。在 `OB:BH/Harness/WORKTIME/" + seat + ".json` 加 \x22view\x22 清單。）", ""]
+        L += ["（尚未指定額外資料，可在個人工作台增減觀測項目。）", ""]
     for it in items:
         L.append(f"### {esc(it.get('title') or it.get('file') or '項目')}")
         L.append("")
@@ -172,10 +179,11 @@ def view_block(kind, seat):
 
 
 def render(kind, seat, trees, stalls, now, old):
-    lr = last_read(kind, seat)
+    lr = old["read_time"] if "read_time" in old else last_read(kind, seat)
     cir, cir_at, nxt = circuit(kind, seat)
     L = ["---", f"seat: {seat}", f"kind: {kind}", "view: read", "generated_by: .bh/scripts/po/seat-panels.py", f"updated: {now}", "---", "",
          f"# {seat}", "", f"更新：{now[:16].replace('T', ' ')}　這頁自動產生、只讀；要改想看的東西，改 Harness WORKTIME 的 view（見最下面）。", ""]
+    L += [f"[[human/cold/席位工作台/{seat}|開啟可自行編排的工作台]]", ""]
     L += shared_block(trees, stalls)
     L += ["## 基礎", "",
           f"- 狀態：{esc(old.get('status') or '—')}；最近 head：{esc((old.get('head_at') or '—')[:16])}",
@@ -198,7 +206,7 @@ def render(kind, seat, trees, stalls, now, old):
         L.append("")
     prs = pr_rows(seat)
     if prs:
-        L += ["### 還沒關的 P&R", "", "| 編號 | 問題 | 狀態 |", "|---|---|---|"]
+        L += ["### 待處理的問題", "", "| 編號 | 問題 | 狀態 |", "|---|---|---|"]
         for r in prs[:15]:
             L.append(f"| {esc(r.get('編號'))} | {esc((r.get('問題') or '')[:60])} | {esc((r.get('狀態') or '')[:40])} |")
         L.append("")
@@ -224,7 +232,9 @@ def _is_primary_node():
         prim = _json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))["primary"].lower()
     except Exception:
         prim = "node-a"
-    return node == prim, node, prim
+    # Main on D: is Goose's local projection, independent of the primary's own vault.
+    local_main = node == "node-a" and (OB / "Main").resolve() == Path("/mnt/d/Work/Obsidian/Main")
+    return node == prim or local_main, node, prim
 
 def main():
     _ok, _node, _prim = _is_primary_node()
@@ -245,6 +255,7 @@ def main():
     stalls = []
     for kind, seat in seats:
         lr = last_read(kind, seat)
+        by_seat[seat]["read_time"] = lr
         if lr and time.time() - lr > 6 * 3600:
             stalls.append(seat)
     now = datetime.now().astimezone().isoformat(timespec="seconds")

@@ -1,16 +1,16 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "e58c36f487803057c087d7c02e47c2f6e3422d28ca1a0104ee8c10900ba4ddf5",
+  "revision": "d2e944ddcc1cdd749073cf273d6b63da907730fdb24876b75f19e050f8fcc4cc",
   "parents": [
-    "cbf33f881622c5360332c1abf98d130b16e6fb51b9ededd192e26261778936cb"
+    "e58c36f487803057c087d7c02e47c2f6e3422d28ca1a0104ee8c10900ba4ddf5"
   ],
-  "release_label": "MIRROR-EDIT-20261208T152002",
+  "release_label": "MIRROR-EDIT-20261208T162927",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Heron.Harness.MirrorEdit.20261208T152002",
+  "request_id": "PO-Heron.Harness.MirrorEdit.20261208T162927",
   "author": "PO-Heron（writer）；Arthur post-review",
-  "created_at": "2026-12-08T15:20:02+0800",
+  "created_at": "2026-12-08T16:29:27+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 CONTRACTS/METABOLISM-MARKING-SPEC.md。rollback＝current 指回 cbf33f881622c5360332c1abf98d130b16e6fb51b9ededd192e26261778936cb",
+  "change": "外層直接修改：改 CONTRACTS/METABOLISM-MARKING-SPEC.md。rollback＝current 指回 e58c36f487803057c087d7c02e47c2f6e3422d28ca1a0104ee8c10900ba4ddf5",
   "changed_files": [
     "GLOBAL/GLOBAL.md"
   ]

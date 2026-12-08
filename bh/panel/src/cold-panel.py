@@ -119,7 +119,7 @@ def seat_pages():
                 if published_at and published_at > local_at and row["status"] in ("已放行", "head 之後還沒放行"):
                     pass  # The published foreign head can be newer than this node's cache.
                 elif not h:
-                    row["status"] = "從沒跑過 panel"
+                    row["status"] = "本機沒有開工讀數"
                 elif r and r.get("head_at") == h.get("head_at"):
                     row["status"] = "已放行"
                 else:
@@ -219,6 +219,7 @@ def render():
     L = ["---", "seat: PO-Heron", "kind: view", "generated_by: .bh/scripts/po/cold-panel.py", f"updated: {now}", "---", "",
          "# panel.Arthur", "", f"更新：{now[:16].replace('T', ' ')}。有席位在 node-a 跑 panel head／放行時自動重算，最快 5 分鐘一次。", ""]
     rows = seat_pages()
+    L += ["[[human/cold/席位工作台/總覽|開啟每席可自行編排的工作台]]", ""]
     # PO-Heron r1561：Arthur 2026-11-26 11:41「我panel那邊單開一個thread.llm吧  放名字就好 我要快速知道要叫誰」
     try:
         import subprocess as _sp2
@@ -340,7 +341,7 @@ def main():
     print("COLD_PANEL WROTE", OUT, len(text))
     try:
         import subprocess
-        subprocess.run([sys.executable, str(WORK / ".bh/scripts/po/seat-panels.py")], timeout=120, capture_output=True)
+        subprocess.run([sys.executable, str(WORK / ".bh/scripts/po/seat-panels.py")], timeout=120, capture_output=True, check=True)
         subprocess.run([sys.executable, str(WORK / ".bh/scripts/po/worktime-board.py")], timeout=120, capture_output=True)
     except Exception as exc:
         print("SEAT_PANELS_FAIL", type(exc).__name__)

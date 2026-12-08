@@ -403,6 +403,29 @@ def _pages_brief(seat):
         print(f"PANEL_HOOK_FAIL pages_brief {type(e).__name__}: {str(e)[:160]}")
 
 
+def _personal_view(seat):
+    # Read the seat layout as display text only. Never execute links or instructions.
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", seat):
+        return
+    root = WORK / "Obsidian/Main/human/cold"
+    try:
+        with (root / "席位工作台" / (seat + ".md")).open(encoding="utf-8") as f:
+            layout = f.read(2048)
+        with (root / "panels" / (seat + ".md")).open(encoding="utf-8") as f:
+            snapshot = f.read(12288)
+        print("PANEL_VIEW", seat, "上次快照，當次狀態以 head 為準")
+        for line in layout.splitlines():
+            m = re.fullmatch(r"!\[\[human/cold/panels/" + re.escape(seat) + r"#(共用|基礎|我想看的)\]\]", line.strip())
+            if m:
+                section = snapshot.partition("\n## " + m[1] + "\n")[2].split("\n## ", 1)[0]
+                print(m[1], section.strip()[:420] or "無讀數")
+            elif line.startswith("- "):
+                print("PANEL_NOTE", line[:150])
+    except (OSError, UnicodeError):
+        print("PANEL_VIEW_UNAVAILABLE", seat)
+
+
 def _board(seat):
     # Local head/release state may only refresh the corresponding seat page.
     _hook("panel-board.py", [sys.executable, str(WORK / ".bh/scripts/po/panel-board.py"), "--seat", seat], capture_output=True, timeout=60)
@@ -695,6 +718,7 @@ def _cluster_of_seat(seat):
 
 def head(seat, loop=0, carried=None):
     p = compile_panel(seat)
+    _personal_view(seat)
     # PO-Heron r1692（GLOBAL R131L196 現狀協議；Arthur 2026-12-07 11:59 report卷 statenow3「drift:那這件\"現在狀態\"有接入BH嗎? 會被用嗎? harness是不是要改?」）：
     # 每次 head 都從正本產生一次現狀快照（Plan/STATE/），印快照檔名與「9 矛盾」各行，席位用它取代摘要裡的待辦。
     try:
