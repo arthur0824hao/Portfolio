@@ -29,6 +29,7 @@
   CARD_TOPIC_NO_ANSWER_ZONE 討論卷／plan卷「最新」「目前」裡每個 ### 題，結尾要有回答框 INPUT[…]（r1675，Arthur 12-04 00:32 drift）
   CARD_TOPIC_NO_PREAMBLE    同上每個 ### 題，開頭先寫「這題要決定」（議程）與「怎麼走到這裡」（前因後果）（r1675，Arthur 12-04 00:32 adjust）
   CARD_KIND           卡的「分類」＝handoff 六類（notice／request／action／decision／result／incident）；卷的 kind＝卷種（Arthur 12-07 16:07，bh.mem 1000008287）
+  CARD_DUP_INCIDENT   hot 裡任兩張卡的工作包去掉括號裡的時間後相同 → 同一件事開了兩張（PO-Heron 12-08 08:48；Arthur 12-08 08:47，bh.mem 1000008294）
 用法：
   card-lint.py <卡片.md> [...]          檢查指定的卡
   card-lint.py --writer <席位> [--hours 24]   檢查 Obsidian.Main human/ 下該席位最近改過的卡
@@ -787,9 +788,36 @@ def lint_card(path):
     _sc = re.search(r'(同|見|參考|參見)\s*第\s*[0-9０-９一二三四五六七八九十]+\s*(段|節|部分)|同\s*第\s*[0-9０-９一二三四五六七八九十]+\s*題|上次那題|同上題', _live)
     if _sc:
         add('CARD_SELF_CONTAINED', '每段自帶原題與作答；不寫「同第 N 段」「上次那題」叫讀者回頭找', _sc.group(0))
+    # CARD_DUP_INCIDENT（PO-Heron 12-08 08:48；Arthur 12-08 08:47「同樣的incident應該要stack進已有的(所以新的在上面)」，bh.mem 1000008294）：
+    # hot 裡任兩張卡的工作包去掉括號裡的時間後相同 → 應該疊成一張（感測器走 .bh/scripts/po/hot_incident.py）
+    if p.parent.name == 'hot' and p.parent.parent.name == 'human':
+        _me = _dup_key(fm.get('工作包') or p.stem)
+        if _me:
+            _twins = []
+            for q in sorted(p.parent.glob('*.md')):
+                if q == p or '.sync-conflict' in q.name:
+                    continue
+                try:
+                    _qfm, _ = _frontmatter(q.read_text(encoding='utf-8'))
+                except (OSError, UnicodeDecodeError, ValueError):
+                    continue
+                if _dup_key(_qfm.get('工作包') or q.stem) == _me:
+                    _twins.append(q.stem)
+            if _twins:
+                add('CARD_DUP_INCIDENT', '同一件事 hot 只留一張卡：新的疊進已有那張的「最新」，舊的最新移到「歷史」最上面，多的卡移 _to_delete（hot_incident.py）', '同名：' + '、'.join(t[:40] for t in _twins[:3]))
     _unproc = {b['actual'].split('@')[0] for b in bad if b['clause'] == 'CARD_ANSWER_UNPROCESSED'}
     bad = [b for b in bad if not (b['clause'] == 'CARD_INPUT_NOT_CLEARED' and b['actual'] in _unproc)]
     return bad
+
+
+_DUP_TIME = re.compile(r'\d{1,2}-\d{1,2}(?:[ T]\d{1,2}[-:：]\d{2})?|\d{1,2}[:：]\d{2}')
+
+
+def _dup_key(title):
+    """工作包去掉括號裡的時間（12-08 01-25、11-30、19:21…）；括號只剩空白就整個拿掉。"""
+    t = str(title or '').strip()
+    t = re.sub(r'[（(]([^（）()]*)[）)]', lambda m: (lambda r: '' if not r.strip(' ，、,') else '（' + r.strip() + '）')(_DUP_TIME.sub('', m.group(1))), t)
+    return re.sub(r'\s+', ' ', t).strip()
 
 
 def recent_cards(writer, hours=24.0):
