@@ -67,13 +67,31 @@ def main():
     ap.add_argument("--no-pull", action="store_true")
     a = ap.parse_args()
     pf, sd, me, sim = Path(a.primary_file), Path(a.state_dir), a.me, set(a.simulate_down)
+    # HOME may be shared by a fleet. Only registered node heads may update lease state.
+    roster = json.loads(pf.read_text(encoding="utf-8"))
+    if me not in roster.get("succession", []) or me not in roster.get("members", {}):
+        print(json.dumps(dict(me=me, decision="NOT_A_NODE_HEAD")))
+        return 0
+    if (Path.home()/".local/state/bh/node-b-contact.PAUSED").exists():
+        sim.add("node-b")
     sd.mkdir(parents=True, exist_ok=True)
     st = json.loads((sd / "state.json").read_text()) if (sd / "state.json").exists() else {"miss": 0, "ok": {}}
     d = json.loads(pf.read_text(encoding="utf-8"))
+    # BH local maintenance holds do not depend on Thread replication.
+    holds = Path.home() / ".local/state/bh/node-holds"
+    blocked = {n for n in d["members"] if (holds / n).is_file()}
+    if me in blocked:
+        out = dict(schema="bh/primary-lease/v1", observed_at=now(), me=me,
+                   primary=d["primary"], term=d["term"], decision="MAINTENANCE",
+                   probe_ok=False, miss=0, alerts=[], events=["local hold"])
+        (sd / "status.json").write_text(json.dumps(out))
+        print(json.dumps(out))
+        return 0
+    sim.update(blocked)
     events = []
     if not a.no_pull:
         far = pull(d.get("members", {}), me, sim)
-        if far and far.get("term", 0) > d.get("term", 0):
+        if far and far.get("primary") not in blocked and far.get("term", 0) > d.get("term", 0):
             pf.write_text(json.dumps(far, ensure_ascii=False, indent=2), encoding="utf-8")
             events.append("adopted term %s primary %s" % (far["term"], far["primary"]))
             d = far
@@ -83,7 +101,7 @@ def main():
     st["miss"] = 0 if ok else st.get("miss", 0) + 1
     # degraded 成員連 3 次正常才回候選
     for name, m in d.get("members", {}).items():
-        if m.get("role") == "degraded" and name != prim:
+        if name not in blocked and m.get("role") == "degraded" and name != prim:
             g, _ = probe(name, me, sim)
             st["ok"][name] = st["ok"].get(name, 0) + 1 if g else 0
             if st["ok"][name] >= NEED:
@@ -98,7 +116,7 @@ def main():
             if cand != prim and d["members"].get(cand, {}).get("role") != "degraded":
                 ahead.append(cand)
         alive_ahead = [c for c in ahead if probe(c, me, sim)[0]]
-        if me in d.get("succession", []) and not alive_ahead:
+        if me in d.get("succession", []) and d["members"].get(me, {}).get("role") == "standby" and not alive_ahead:
             old = {"primary": prim, "term": d["term"], "since": d["since"]}
             d.update({"primary": me, "term": d["term"] + 1, "since": now(), "previous": old,
                       "elected_by": "primary-lease 自動轉移（%s 連 %d 次偏離）" % (prim, st["miss"]),
@@ -112,7 +130,7 @@ def main():
             decision = "WAIT_FOR %s" % ",".join(alive_ahead or ["(not in succession)"])
     (sd / "state.json").write_text(json.dumps(st))
     out = {"schema": "bh/primary-lease/v1", "observed_at": now(), "me": me, "primary": d["primary"], "term": d["term"],
-           "probe_ok": ok, "probe_seconds": dt, "miss": st["miss"], "decision": decision, "events": events,
+           "probe_ok": ok, "probe_seconds": dt, "miss": st["miss"], "decision": decision, "events": events, "maintenance": sorted(blocked),
            "alerts": [] if ok or d["primary"] == me else [{"source": "primary-lease", "state": "PRIMARY %s miss %d/%d" % (prim, st["miss"], NEED), "pr": None, "head": None}]}
     (sd / "status.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(json.dumps(out, ensure_ascii=False))
