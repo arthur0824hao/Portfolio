@@ -19,7 +19,7 @@ v2 起本規格以四步為骨架；v1 與四步有出入處一律以四步為�
 
 - **標記不動檔。** 這一輪只產生標記，不搬、不刪、不改原檔；標記本身就是決策紀錄，可整批撤回。唯一例外見 §5（D 槽緊急）。
 - **標記放在旁邊的帳本，不寫進原檔、不改檔名。** 原檔的 SHA 不變，指標和連結不會壞。
-- **分工**：掃描與寫帳本＝執行者（Raven／Finch／subPO-Goose，機器活）；DELETE＝搬進同層 `_to_delete/`，前提＝該部位 History JSONL 已有該件內容去處（distill 去處，或與保留件同 sha256）；沒有內容去處的不搬，退回 Librarian-Goose 補 distill；`_to_delete/` 由 Arthur 按 WB 首頁「清除」永久刪除，按鈕不能用時席位在 hot 開刪除卡並打包 blocked loom（GLOBAL〈代謝＝四步〉）。 分類規則、模糊項判定、總帳，以及執行者沒做或做不完時的直接執行＝Librarian-Goose（最終 sink，BH-266）；可回退的先斬後奏（BH-267），不等抽樣核准。執行者照 §3 規則能自己判的直接標；判不了的標 `ASK`，交 Librarian。
+- **分工**：掃描與寫帳本＝執行者（Raven／Finch／PO-Goose，機器活）；DELETE＝搬進同層 `_to_delete/`，前提＝該部位 History JSONL 已有該件內容去處（distill 去處，或與保留件同 sha256）；沒有內容去處的不搬，退回 Librarian-Goose 補 distill；`_to_delete/` 由 Arthur 按 WB 首頁「清除」永久刪除，按鈕不能用時席位在 hot 開刪除卡並打包 blocked loom（GLOBAL〈代謝＝四步〉）。 分類規則、模糊項判定、總帳，以及執行者沒做或做不完時的直接執行＝Librarian-Goose（最終 sink，BH-266）；可回退的先斬後奏（BH-267），不等抽樣核准。執行者照 §3 規則能自己判的直接標；判不了的標 `ASK`，交 Librarian。
 - 各席自己的 C24 代謝照舊；本帳本把各席回報也收進來，Librarian 核對數字。
 
 ## 1. 帳本位置與格式
@@ -80,7 +80,7 @@ v2 起本規格以四步為骨架；v1 與四步有出入處一律以四步為�
 |---|---|---|
 | Raven | `wsl-home`：/home/node-a 中 ~/Work 以外（約 650 GB，R677 du 清單）；`wsl-work-temp`：~/Work/TEMP、~/Work/.bh；`d-bh`：<WORK_ROOT>\Obsidian\BH\TEMP 與各席 Thread History；`vhdx`：壓縮預估 | 1（容量） |
 | Finch | `git-worktrees`：~/Work/worktrees（31 GB）與 BH/TEMP 下的 worktree；`git-branches`：BH.Github／bh-weaver 已合入分支；`git-objects`：~/Work/.git gc 預估；`wb-data` | 2 |
-| subPO-Goose | `node-a-thread`：Thread/Goose/** 各席 Plan／History；`bh-engine-state`：bh-engine journal、state、log 與 resident runs；`adapters`：GitHub 測試資料 | 3 |
+| PO-Goose | `node-a-thread`：Thread/Goose/** 各席 Plan／History；`bh-engine-state`：bh-engine journal、state、log 與 resident runs；`adapters`：GitHub 測試資料 | 3 |
 | Librarian-Goose | 讀全部帳本：判 ASK 並直接處置、抽樣複核（不擋執行）、核各席 C24／r672 回報數字、出總帳 | 收齊後 |
 
 ## 6b. v1 → v2 對應

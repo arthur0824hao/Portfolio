@@ -84,8 +84,7 @@
     ],
     "doctor_card": [
       "PO-Goose",
-      "PO-Heron",
-      "subPO-Goose"
+      "PO-Heron"
     ],
     "package_result": [
       "PO-Goose",
@@ -110,7 +109,7 @@
   "submission": {
     "caller_source": "caller 取 CLI 的 --caller 或環境變數 BH_CALLER；兩者皆空時，互動終端記 Arthur，其餘記 UNDECLARED",
     "decision": "Arthur 2026-10-05 14:11（PO-Heron chat）",
-    "owner": "subPO-Goose（cortex）／convoy（husk）",
+    "owner": "PO-Goose（cortex）／convoy（husk）",
     "record": "Weaver 在每次提交時寫 RETURN-CONTEXT.submission：caller（席位 ID 或 Arthur）、entry（cli｜rerun｜resident-api｜auto）、submitted_at、origin_sha256、seq（同一 origin SHA 的第幾次提交）、rerun_of（前一個 run id，首次為空）、tty（提交端是否為互動終端）",
     "resubmit": "seq 是提交紀錄的編號，run 與 effect 另有身分（run_id、effect_id，綁 origin_sha256）。同一包（相同 origin_sha256）重送：新增一筆提交紀錄（seq 加一、deduped_to＝既有 run_id），回既有 run 的狀態，effect 維持單次。重新執行是另一個動作，由操作者明示並記 rerun_of。pending／go 綁定 exact package SHA；選取到提交之間包被替換或已執行時重新對帳，以 SHA 為準（Arthur 2026-10-05 19:17（PO-Heron chat））",
     "ret_lineage": "同一 origin 的後續提交保留前一份 ret（檔名或 RETURN-CONTEXT 帶 seq），首次執行的 ret 維持可讀",

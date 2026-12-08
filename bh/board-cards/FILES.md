@@ -11,4 +11,4 @@
 | src | [teach-answer-merge.py](./src/teach-answer-merge.py) | 24 | Merge Meta Bind answers between the two copies of a fill-in doc (non-empty wins; both set -> newer file wins). |
 | docs | [SCRUMBAN.json](./docs/SCRUMBAN.json) | 46 | "columns": [ |
 | docs | [HUMAN-SURFACE-LANGUAGE.json](./docs/HUMAN-SURFACE-LANGUAGE.json) | 61 | "adoption": "ARTHUR_APPROVED", |
-| docs | [WB-DEMO-CARDS.json](./docs/WB-DEMO-CARDS.json) | 74 | "approval_id": "ARTHUR-ACP-2026-10-01-PO-HERON-R16-G12-G13-G14", |
+| docs | [WB-DEMO-CARDS.json](./docs/WB-DEMO-CARDS.json) | 73 | "approval_id": "ARTHUR-ACP-2026-10-01-PO-HERON-R16-G12-G13-G14", |

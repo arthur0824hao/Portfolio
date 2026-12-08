@@ -9,7 +9,7 @@
 - Arthur 2026-10-14 20:08（PO-Heron chat）「先把BH架構規格歸回你身上吧」（BH 本體架構規格歸回 PO-Heron）
 
 PO-Heron 細則（PO 可改）：
-- 每個模組登記三個角色：架構負責人＝該 domain 的 Heron 席（BH 本體＝PO-Heron，實作 subPO-Goose；跨 domain 一致性由全域架構規格總管 PO-Heron 審）；前端實作＝Heron 席（視覺亦由該 Heron 席負責，R131 C32 Design-Goose 退役；指揮與驗收另列 PO-Goose）；後端實作＝domain Goose 席。
+- 每個模組登記三個角色：架構負責人＝該 domain 的 Heron 席（BH 本體＝PO-Heron，實作 PO-Goose；跨 domain 一致性由全域架構規格總管 PO-Heron 審）；前端實作＝Heron 席（視覺亦由該 Heron 席負責，R131 C32 Design-Goose 退役；指揮與驗收另列 PO-Goose）；後端實作＝domain Goose 席。
 - 後端架構規格由架構負責人寫：模組邊界、API 與資料契約（產生的型別、view model、可用動作與理由）、驗收測試清單；一次寫完整一個模組。domain Goose 照規格實作，測試＝清單上的驗收測試＋該 repo 完整測試套件；規格外的想法寫一段提案寄架構負責人。
 - 順序＝視覺稿與後端架構規格 → 後端實作與驗收測試 → 前端接線；前端缺資料時更新後端架構規格再交實作。
 - 一個改動跨多個模組時，各模組負責人審自己那一段；default 負責人超過一個 circuit（門檻 PO 可調）仍待審時，由劃分責任的 PO 代審；仍有爭議寄 Thread 給 Arthur。劃分 PO＝該 domain 的指揮 PO（BH 基建＝PO-Heron）。

@@ -23,7 +23,7 @@
       "body": "內文第一行是固定的「Arthur 經 WB 回覆」（thread-notice 的 on_behalf 契約），第二段的「# 標題」是 Arthur 寫的那一句，之後是內文；有附件時在 PAYLOAD/，最後一行列檔名與檢查碼",
       "category": "「寫一封」與寄件匣依席位的類別（Agent／Goose／Heron）篩選；category＝席位的類別（Arthur 2026-10-07 c2r19-G1，DEFAULTABLE 採建議）",
       "outbox": "寄件匣列出 Arthur 從 Workbench 寄出的每一封（回覆與寫的信）與對方的已讀狀態；已讀的判定同 read_state",
-      "owner": "畫面與路由 /api/arthur/seats、/api/arthur/outbox、/api/arthur/compose＝Workbench（PO-Heron）；固定第一行與 on_behalf 契約＝thread-notice（subPO-Goose）",
+      "owner": "畫面與路由 /api/arthur/seats、/api/arthur/outbox、/api/arthur/compose＝Workbench（PO-Heron）；固定第一行與 on_behalf 契約＝thread-notice（PO-Goose）",
       "rule": "Arthur 在 Workbench 的「寫一封」直接寄 Thread 給一個或多個席位。每個席位各收到一封；檔名含 -arthur-wb-compose-，THREAD.json 帶 on_behalf_of＝Arthur、provenance＝WB_ARTHUR_SESSION、session_receipt.item＝compose:<席位>",
       "source": "Arthur 2026-10-07 20:4x（Workbench 回覆 843954683e00；provenance WB_ARTHUR_SESSION）",
       "standing": "這種 Thread 的地位與 Workbench 的回覆相同：是 Arthur 的話，收件席讀完寫入 plan 的 open action 並照做；Arthur 的 gate 決定在 chat 以 grill 成立（arthur_thread.direction）"
@@ -72,7 +72,7 @@
         "GET /api/arthur/items": "{root, writers:[{writer, do, know}], items:[arthur_cod.list_items：writer, kind, id, label, order, where, done_when, done, body, anchor|source]}",
         "POST /api/arthur/tick {writer, id}": "{tick, done}；DONE 列 source＝WB Arthur tab；只限 Arthur session"
       },
-      "current_consumer": "<PRIVATE_HOST> 的 /arthur 由 po-current（backend/routes/po_current.py，DECIDE／TRY／READ）提供；Finch b9b952a18 的 arthur_tab 為待調和的第二個 consumer（Raven wb-arthur-route-owner-reconcile）；route owner 由 subPO-Goose 與 Finch 調和後回寫本欄",
+      "current_consumer": "<PRIVATE_HOST> 的 /arthur 由 po-current（backend/routes/po_current.py，DECIDE／TRY／READ）提供；Finch b9b952a18 的 arthur_tab 為待調和的第二個 consumer（Raven wb-arthur-route-owner-reconcile）；route owner 由 PO-Goose 與 Finch 調和後回寫本欄",
       "file_projection": "Thread/Arthur/TODO.md 為檔案投影（Weaver resident 每 30 秒重建）",
       "implementation": "Finch dev/husk/Finch/wb-arthur-tab-20261002 b9b952a18；WB TUI 分頁為下一步",
       "release": "Arthur 在 WB Arthur 分頁勾一項 → DONE.jsonl 讀回該筆 → 30 秒內 TODO.md 同步移出；手機開到同一份清單",
@@ -113,7 +113,7 @@
     "errors": "放行途中的例外寫成 typed receipt（AUTO_M_ERROR、已放行清單、待放行清單），該包轉 held",
     "idempotency": "recipient History 內同 SHA 的件記 HISTORY_CONSUMED，維持單次投遞",
     "provenance": "自動放行記 thread_policy＝RELEASED_BY_AUTO_M 並附資格快照（state、accepted／total、product outcome、targets）；Arthur 親手 m 記 RELEASED_BY_ARTHUR_M；兩者分列",
-    "release_owner": "Finch（Weaver resident release）；候選來源 subPO-Goose",
+    "release_owner": "Finch（Weaver resident release）；候選來源 PO-Goose",
     "ret_to_writer": "terminal、sealed、state PASS、accepted＝total、total 大於 0、零 typed gate 的 ret：Weaver 自動送回 writer 收件匣",
     "threads_to_others": "同一包給其他席與 Arthur 頁的 FINALE Thread：上列條件成立，且 Product Outcome＝MET、predicate 至少一條時自動放行；其餘狀態 held，writer 與 PO 在卡片上看到 held 原因"
   },
@@ -140,7 +140,7 @@
         ],
         "missing": "缺證據的接點記為進行中；其他獨立的 scope 續行",
         "reading": "當輪 payload 的閱讀以實際讀取為準；上一次的 frontier＝0、檔名、mtime、selected Harness 的版本各自是線索",
-        "runtime": "subPO-Goose（cortex）與當下的 convoy 接到既有的 weaver／worktime producer，回 init、mid、end 三段的 behavior fixture；輪詢維持有界",
+        "runtime": "PO-Goose（cortex）與當下的 convoy 接到既有的 weaver／worktime producer，回 init、mid、end 三段的 behavior fixture；輪詢維持有界",
         "source": "Arthur 2026-10-06（PO-Goose chat；RELAYED_BY_PO_GOOSE，checkpoint-frontend-adapter-current-27ffa3b17750）",
         "steps": "本席收件匣 History 以外的完整 census → 逐件讀原文 → message_id、來源與權限對帳 → 採入唯一的 Plan → 把已讀且 SHA 相同的 carrier 移入 History → 重掃",
         "when": [
@@ -172,13 +172,13 @@
       "web_upload": "Arthur 的 bh/thread-web-upload-confirmation/v1（人工 bus 路徑）"
     },
     "owners": {
-      "cortex": "subPO-Goose",
+      "cortex": "PO-Goose",
       "husk": "當下被指派 convoy 的席位",
       "judgment": "PO-Heron",
       "policy_text": "PO-Heron"
     },
     "prime_custody": {
-      "implementation": "native typed inbox 的 Prime custody 接線由 subPO-Goose 實作；接好前 Prime 以讀取與轉交為主，原件留原處",
+      "implementation": "native typed inbox 的 Prime custody 接線由 PO-Goose 實作；接好前 Prime 以讀取與轉交為主，原件留原處",
       "receipt": "每次接管或歸檔記 actor＝Prime、on_behalf_of＝收件席、source sha256、處置（轉交／接管／歸檔）；去重、單一搬移者、來源保全沿 custody.acceptance",
       "rule": "所屬集群的 Prime 可以讀取、轉交、接管並歸檔該集群席位收件匣裡的件（REGISTRY/CURRENT-SEATS.cluster_primes）；收件席自己醒來讀的同樣有效",
       "scope": "只限本集群的席位；跨集群的件先寄目標集群的 Prime",
@@ -207,12 +207,12 @@
     "model": "CONTRACTS/DUAL-PO-AUTHORITY v6（COEQUAL_PRIMARY_SCOPE）"
   },
   "execution_roles": {
-    "batches": "A 類（runtime）由 subPO-Goose 修正並測試；B 類（selected Harness 的派工欄位）由 PO-Heron 依 cortex 回的實際解析結果發布；來源與收據保留原身分。清冊：TEMP/PO-Heron/old-routes/OLD-ROUTE-INVENTORY.zh-TW.md（sha256 214fa3f9f10f732eda0fa34fc0e3c084dba49b8c444aa2cbf54841cf2569dfef）",
+    "batches": "A 類（runtime）由 PO-Goose 修正並測試；B 類（selected Harness 的派工欄位）由 PO-Heron 依 cortex 回的實際解析結果發布；來源與收據保留原身分。清冊：TEMP/PO-Heron/old-routes/OLD-ROUTE-INVENTORY.zh-TW.md（sha256 214fa3f9f10f732eda0fa34fc0e3c084dba49b8c444aa2cbf54841cf2569dfef）",
     "collaboration_read": "讀取依授權範圍判定：協作授權範圍內的唯讀放行，其 receipt 標為 COLLAB_READ；授權範圍外的讀取回 typed gate。歸檔依據限 THREAD.target 本席的 native receipt。Heron 席現行的讀取授權＝BH vault 唯讀（Project instructions「讀取直讀」），寫入範圍另計（Arthur 2026-10-05 16:22（PO-Heron chat））",
     "negative_route_check": "錯誤路由的反例要確認實際上零副作用：carrier 以外零檔案變動、零 History 搬動、零 run 啟動、零接單回條（Arthur 2026-10-05 16:22（PO-Heron chat））",
     "reading_older_text": "契約內寫成 Weaver 或機器工作 owner 的 Agent ID（Finch、Raven、Wren 等）一律讀作「當下被指派 convoy 的席位」",
-    "routing": "執行端的 outlet 寄給負責的 cortex：Weaver 與 BH Engine 寄 subPO-Goose，domain 工作寄該 domain 的 Goose 或 PO-Goose；由 cortex 交給當下的 convoy。Heron 席的規則、契約與登記以角色（cortex、convoy）書寫",
-    "weaver": "改 Weaver 的 cortex＝subPO-Goose（設計、patch、測試、交付候選）；husk＝Arthur 當下指派做 convoy 的那一席（在機器上套用、發布、回 installed receipt）。husk 以角色書寫；Arthur 讓同一時間只有一名 convoy 在執行，單一寫入由此成立（Arthur 2026-10-05 15:36（PO-Heron chat））"
+    "routing": "執行端的 outlet 寄給負責的 cortex：Weaver 與 BH Engine 寄 PO-Goose，domain 工作寄該 domain 的 Goose 或 PO-Goose；由 cortex 交給當下的 convoy。Heron 席的規則、契約與登記以角色（cortex、convoy）書寫",
+    "weaver": "改 Weaver 的 cortex＝PO-Goose（設計、patch、測試、交付候選）；husk＝Arthur 當下指派做 convoy 的那一席（在機器上套用、發布、回 installed receipt）。husk 以角色書寫；Arthur 讓同一時間只有一名 convoy 在執行，單一寫入由此成立（Arthur 2026-10-05 15:36（PO-Heron chat））"
   },
   "format": "bh/thread-llm/v2",
   "github_temporary_transport": {
@@ -242,7 +242,7 @@
     "gate": "Arthur 逐字下達 loom＝plan→machine gate，放行的單位是一個 scope（Arthur 2026-10-02 G1–G5 全 A）；scope 內 writer 連續出 loom（CONTRACTS/GOOSE-PLAN-LOOM-LOOP.scope_loop，Arthur 2026-10-06 16:59）",
     "online": "provider ONLINE、<WORK_ROOT>\\Obsidian\\BH 可讀寫、Weaver CLI readback＝PASS：writer 編譯 origin ZIP → 原子發布到 Loom&Weave/ 根目錄並 SHA 讀回 → 從 WSL 執行 weaver '~/Work/.bh/Loom&Weave/<origin.zip>' → 觀察至 typed ret／gate → writer 自行 harvest ret、direct Thread → 回 plan",
     "plan": "online 時 loom 以 plan_ref 指向 Thread/Goose/<ID>/Plan/CURRENT；離線 fallback 的 package 帶 PLAN/APPROVED-CURRENT-PLAN.zip",
-    "weaver_release": "Weaver resident 的 release 由 Finch 經 deploy_release 發布；需要 Weaver 新功能的席位以提案 Thread 交 subPO-Goose 與 Finch（PATCH 原始碼、測試、需求）"
+    "weaver_release": "Weaver resident 的 release 由 Finch 經 deploy_release 發布；需要 Weaver 新功能的席位以提案 Thread 交 PO-Goose 與 Finch（PATCH 原始碼、測試、需求）"
   },
   "heron_loom": "Heron 席的 Thread 一律直寫；Heron loom 為純 weave，THREAD-INTENTS 只用於需要 post-weave 注入內容的 Thread（Arthur 2026-10-01）",
   "heron_seats": [
@@ -337,7 +337,7 @@
     "thread_body": "Thread 本體維持 bh/thread-llm/v2 與 target-first 檔名"
   },
   "read_set": {
-    "check": "WB 入口拿 read_set 比對該席收件匣：早於回件時間、仍留在最上層、message_id 落在 read_set 之外的件標示為「回件時待讀」，機制同 circuit lint；實作 owner＝subPO-Goose",
+    "check": "WB 入口拿 read_set 比對該席收件匣：早於回件時間、仍留在最上層、message_id 落在 read_set 之外的件標示為「回件時待讀」，機制同 circuit lint；實作 owner＝PO-Goose",
     "meaning": "標示出的件＝Harness 要修的訊號（Arthur 2026-10-10 21:5x：「如果你發現他們work了但沒讀那就是harness要修」）；收件匣有件、該席的最近回件早於這些件＝待喚醒",
     "rule": "每席的回件在 RESULT.json 帶 read_set：本次 wake 讀過並移入 History 的 message_id 清單（c6r2 G5＝A）"
   },
@@ -352,7 +352,7 @@
     "content_revision": "Thread 的 logical identity 保持；正文編輯生成 immutable content revision 並更新現行 projection，所有現行 target 的已讀／已回信歸待處理，bh-engine 再 pull 本版；前版正文與收據留在 event History",
     "echo_isolation": "送達／已讀／回信的 metadata 更新與 router 生成的回條帶 origin marker；只有正文、附件或 Arthur 明示重開等語義變化生成新的內容版次",
     "once_key": "provider／account／container／kind／resource／qualified-target／generation；改信時 revision 綁新的 delivery generation，每 target 每版一次；相同事件 retry 回同一收據",
-    "owners": "subPO-Goose 持 adapter／runtime；PO-Heron 持 canonical Harness／IR；各席以自身 principal read／reply",
+    "owners": "PO-Goose 持 adapter／runtime；PO-Heron 持 canonical Harness／IR；各席以自身 principal read／reply",
     "reply_route": "agent 一律用同一 read／ack／reply 契約；adapter 依入站保存的 reply_route 回原 provider 的原 conversation／issue／thread（Teams→Teams、issue→issue、Discord→Discord）；GitHub 沿既有 issue／PR body 與 owner 區塊 CAS；正式回信以原 provider 的 message／version 讀回成立",
     "source": "Arthur 2026-10-08（PO-Goose chat；RELAYED_BY_PO_GOOSE 3e2e3622bb9b）：G2＝C＋metadata table、G3＝A＋once per target、G4＝B＋更新後清掉所有 target 的本版已讀／已回信",
     "stale_ack": "前版的延遲 ack／reply 記在前版紀錄；current 狀態只接受匹配 required revision 的 ack；重讀後先核 product effect identity，已完成的產品前綴沿原 receipt 續接",

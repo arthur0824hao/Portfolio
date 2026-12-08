@@ -14,7 +14,7 @@
     ],
     "lint": "交付前兩段 lint：(1) exact-schema lint——欄位集合、順序、數量與字面完全相符（七欄、thread.llm、通知/action）；(2) 值語意——每欄的值符合 semantics 與 value_lint。兩段都過才交付",
     "position": "回覆的最後一段；Plan SHA、Harness、A%、receipt、驗證分母放在 Machine 與閱讀區",
-    "scope": "給 Arthur 的回覆、頁面與 report；Weaver 卡片的閱讀區由 cortex subPO-Goose 出候選、當下的 convoy 發布後生效",
+    "scope": "給 Arthur 的回覆、頁面與 report；Weaver 卡片的閱讀區由 cortex PO-Goose 出候選、當下的 convoy 發布後生效",
     "semantics": {
       "ID": "本席的席位 ID（例：PO-Heron）",
       "斷點": "本席現在停在哪裡、在等什麼，一句",

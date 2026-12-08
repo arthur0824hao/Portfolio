@@ -66,7 +66,7 @@
  },
  "lint": {
   "self_check": "兩位 PO 送出回報前跑 circuit lint 與 Endstate lint，兩者 PASS 才送出。",
-  "ingress_check": "PO-Goose 的回件進 Weaver／WB 時跑同一支 circuit lint；FAIL 的回件在 WB 標示並退回 PO-Goose（c5r1 G3＝A，實作 owner＝subPO-Goose）。",
+  "ingress_check": "PO-Goose 的回件進 Weaver／WB 時跑同一支 circuit lint；FAIL 的回件在 WB 標示並退回 PO-Goose（c5r1 G3＝A，實作 owner＝PO-Goose）。",
   "clauses": [
    "第一段是 Circuit 段，C<n> 與 phase 和 tracker 第一行一致",
    "Circuit 段含 tracker 表",

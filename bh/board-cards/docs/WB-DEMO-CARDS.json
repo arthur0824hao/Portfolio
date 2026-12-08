@@ -57,10 +57,9 @@
   "registry": "WB 端 live registry（WB 維護者決定儲存位置並回報 PO-Heron，寫入本契約 registry_location）；harness 只放本契約",
   "registry_location": "PG：node-a cluster Work-memory（PG18 :5435）schema wb_demo {card, revision, channel, event}；唯一寫入介面＝bh demo-card motor（lib wb_demo_registry）；ACCEPT 以 CAS 升版並保留每版紀錄；runtime presence＝$HOME/.local/state/bh/wb-demo/<ID>/<path>/<channel>/demand.json（重啟即重建）（Raven 2026-10-01）",
   "roles": {
-    "PO-Goose": "各 domain 上架順序；WB 上的 portal 類 demo 全數上架，首張樣板 Portal-Goose/ce",
+    "PO-Goose": "各 domain 上架順序；WB 上的 portal 類 demo 全數上架，首張樣板 Portal-Goose/ce；Weaver deploy-to-card 步驟、共用 RESULT 表單接線",
     "PO-Heron": "本契約與 harness",
-    "Raven": "WB portal demo gateway、按需啟動與 5 分鐘休眠 supervisor、pub tunnel 路由（指派實作 Agent）",
-    "subPO-Goose": "Weaver deploy-to-card 步驟、共用 RESULT 表單接線"
+    "Raven": "WB portal demo gateway、按需啟動與 5 分鐘休眠 supervisor、pub tunnel 路由（指派實作 Agent）"
   },
   "schema": "bh/wb-demo-cards/v1",
   "single_entry": "每個產品的 demo 只有一個入口＝一張 WB card（<ID>/<path>），local 與 pub 各一個 surface；裸 port 與各候選 host 作為 gateway 後端；給 Arthur 的 Thread 只寫 card ID（Arthur 2026-10-01 23:20）",
