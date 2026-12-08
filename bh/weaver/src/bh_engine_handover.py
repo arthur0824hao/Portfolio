@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """bh.cron -> Weaver standing handover (Arthur G23b=A, 2026-10-01; contract .bh/contracts/bh-job-table-v1.json).
 
-Weaver (subPO-Goose, standing mode) becomes the single BH executor. Jobs move one at a time:
+Weaver (PO-Goose, standing mode) becomes the single BH executor. Jobs move one at a time:
 
-  bh-engine-active  --(subPO starts Weaver shadow)-->  weaver-shadow
-  weaver-shadow     --(subPO NCS pass, receipt)---->  weaver-accepted       (derived: a valid receipt exists)
+  bh-engine-active  --(PO starts Weaver shadow)-->  weaver-shadow
+  weaver-shadow     --(PO NCS pass, receipt)---->  weaver-accepted       (derived: a valid receipt exists)
   weaver-accepted   --(bh engine handover --apply)->  bh-engine-disabled    (ledger entry; engine skips the job)
 
 The only state bh-engine acts on is bh-engine-disabled, and only while it is *proven*: the ledger entry's

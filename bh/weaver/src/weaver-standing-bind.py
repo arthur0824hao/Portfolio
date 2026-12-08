@@ -6,9 +6,9 @@
   ncs3 <job> [--apply]               3-sample NCS: run Weaver's own nerve probe() against the bound endpoint and
                                      match each sample with the legacy bh-engine observation nearest in time;
                                      as role weaver_standing write one standing_run + one standing_receipt
-  draft <job> [--out DIR]            from a PASS ncs3 evidence: an UNSIGNED acceptance draft for subPO-Goose (Raven
+  draft <job> [--out DIR]            from a PASS ncs3 evidence: an UNSIGNED acceptance draft for PO-Goose (Raven
                                      never signs Weaver's acceptance) + Raven's legacy cutover receipt; the cutover
-                                     itself stays `bh engine handover <legacy> --to weaver --apply` on subPO's receipt
+                                     itself stays `bh engine handover <legacy> --to weaver --apply` on PO's receipt
 
 Evidence and receipts: ~/Work/.bh/Weaver/Receipts/bh-job-acceptance/ (override BH_WEAVER_ACCEPTANCE_DIR).
 """
@@ -200,9 +200,9 @@ RETURNING json_build_object('run_id', run_id, 'receipt_id', receipt_id);""",
 
 
 def draft(job_id: str, out: str | None) -> int:
-    """Raven never signs Weaver's acceptance (that is subPO-Goose's verdict). From a PASS ncs3 evidence this writes
-    (a) an UNSIGNED bh/weaver-job-acceptance/v1 draft -- verdict DRAFT_FOR_SUBPO, accepted_by empty, so it can never
-    satisfy `bh engine handover` until subPO writes the real receipt to the inbox -- and (b) Raven's own legacy
+    """Raven never signs Weaver's acceptance (that is PO-Goose's verdict). From a PASS ncs3 evidence this writes
+    (a) an UNSIGNED bh/weaver-job-acceptance/v1 draft -- verdict DRAFT_FOR_PO, accepted_by empty, so it can never
+    satisfy `bh engine handover` until PO writes the real receipt to the inbox -- and (b) Raven's own legacy
     cutover receipt (conditions + commands). Both go to --out (default: the evidence directory, *.draft / *.cutover)."""
     b = binding()
     j = b["jobs"][job_id]
@@ -220,24 +220,24 @@ def draft(job_id: str, out: str | None) -> int:
     jsha = h.job_sha_of(raw)
     receipt = {
         "schema": h.RECEIPT_SCHEMA, "contract": h.CONTRACT, "job": legacy, "job_sha256": jsha, "executor": "weaver",
-        "verdict": "DRAFT_FOR_SUBPO", "accepted_by": "", "accepted_at": "",
+        "verdict": "DRAFT_FOR_PO", "accepted_by": "", "accepted_at": "",
         "ncs": {"path": str(ev_path), "sha256": sha(ev_path.read_bytes()), "rc": 0, "verdict": "PASS",
                 "predicates": [f"{s['standing']['sample_id']}: standing {s['standing'].get('status_code') or '000'} == "
                                f"legacy {(s.get('legacy') or {}).get('http')} (dt {s.get('delta_sec')} s)"
                                for s in ev["samples"]]},
         "shadow": {"runs": len(ev["samples"]), "divergences": 0, "from": ev["samples"][0]["t"], "to": ev["samples"][-1]["t"]},
-        "weaver": {"release": "<subPO: deployed standing release>", "run_id": "<subPO: standing run id>",
+        "weaver": {"release": "<PO: deployed standing release>", "run_id": "<PO: standing run id>",
                    "origin_sha256": "", "ncs_pg_run_id": ev["pg"]["run_id"], "ncs_pg_receipt_id": ev["pg"]["receipt_id"],
                    "ncs_standing_rev": ev["standing_rev"]},
-        "_how_to_sign": "subPO-Goose: set verdict ACCEPTED, accepted_by, accepted_at, weaver.release/run_id from the "
+        "_how_to_sign": "PO-Goose: set verdict ACCEPTED, accepted_by, accepted_at, weaver.release/run_id from the "
                         f"live standing unit, write to {INBOX}/{legacy}.{jsha[:12]}.json",
     }
     cutover = {
         "schema": "bh/legacy-cutover-receipt/v1", "legacy_job": legacy, "job_sha256": jsha, "standing_job": job_id,
-        "owner": "raven", "at": utc(), "state": "ARMED_WAITING_SUBPO_ACCEPTANCE_AND_STANDING_LIVE",
+        "owner": "raven", "at": utc(), "state": "ARMED_WAITING_PO_ACCEPTANCE_AND_STANDING_LIVE",
         "ncs3_evidence": {"path": str(ev_path), "sha256": sha(ev_path.read_bytes()), "verdict": "PASS"},
         "cutover_condition": [
-            f"subPO-Goose writes the signed bh/weaver-job-acceptance/v1 receipt {legacy}.{jsha[:12]}.json to {INBOX}",
+            f"PO-Goose writes the signed bh/weaver-job-acceptance/v1 receipt {legacy}.{jsha[:12]}.json to {INBOX}",
             "bh-weaver-standing@ serve-wb-health active on node-a with ~/.config/bh-weaver/standing.env",
             ">= 3 consecutive bh_runtime.standing_run rows for job wb-health-probe by the standing runtime",
         ],
