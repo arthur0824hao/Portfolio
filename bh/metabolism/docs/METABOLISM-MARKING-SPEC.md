@@ -1,100 +1,27 @@
-# BH 代謝標記規格 v2（MARKING-SPEC）
+# BH 全量代謝規格 v3
 
-> PO-Heron 2026-10-20 18:5x。依據：Arthur 18:46「讓Librarian第一次上工吧 把所有該代謝的都標記好 怎麼標記就讓你決定 執行標記讓Raven|Finch|subPO.G做」。
+2026-12-08 Arthur 決定取消事前 Mark。沿用原檔名供既有讀取端定位。v3 取代 v2 的標記入口、按人名分派、等待標記確認與按標記計進度的規定。舊版可從 Harness 歷史版本查閱。
 
-## 00. 代謝四步（Arthur 2026-10-20 19:35：「代謝總共是四個步驟喔 先聚合同類的，再拆分成模組，之後把切下來的部分distill 最後cleanse，如果有出入的話請以這個四步代謝為準」）
+## 範圍與分類
 
-適用 GLOBAL/modules/代謝.md 的雙向追查規則。先追規則、觸發、寫入者，再追副本、實際讀者、決策與回寫，另找未標記的體內產生行為。標記只是候選，不能替代使用證據或授權。
+全體納入，先聚合同類的，再拆分成模組，再蒸餾有效內容，最後清理。分類用來決定如何處理，不能排除候選。從現行部位、程式、設定、契約、席位權責、工作入口、體外產品和平台反向找來源，再從產生者正向追到所有副本、消費者、決策及回寫。未分類、未標記和沒有 owner 的部分照查。每個缺口列明缺少的觀測。
 
-### 12-08 歷史標記重審與行為實驗
+- 事前 Mark 清空，沒有待標、等待 KEEP 解鎖或依舊 DELETE 自動重播的佇列。既有帳只供來源、證據、保護與還原查詢。原授權邊界、未結責任、已生效的處置與回退紀錄不因重設而失效。
+- 一個工作單位是一條用途及其相依關係。同一件跨機副本合併查，版本、承諾、未決事項和證據逐件可反查。遇到交叉引用、同名異物、同文不同附件或時間，分開驗證。不得只因名稱相同而合併。
+- 對席位名稱、分派、授權、值守、監測和通知本身做代謝。找出能力、適用範圍、獨立審核與失效時的接替者。不得直接以移除人名取代交接，也不得因此放寬權限。停用前驗證收件、執行、讀回、故障接替及不重複執行。
 
-12-08 前代謝帳的所有 mark 只作來源索引。舊 KEEP 不得排除重查，舊 DELETE 不授權刪除。現行保護、保密、保全與人工核准仍有效。從現行產生者與使用者獨立建候選集，再與歷史帳交叉核對，保留原始標記與本次判定的區別。
+## 工作與實驗
 
-BH 自身也是研究。每次變更或保留決定都要能檢驗。沿用同一份工作紀錄，事先說明要改善什麼、預期和最小對照，事後記錄觀測、代價、反例、受影響使用方及回退條件。能由既有資料重算就不另生逐件回條。已知結果標為回溯，未觀測保持未知。不得為驗證而重新接觸隔離資源。
+BH 本身是研究。每項行為沿用原有紀錄寫明問題、預期、最小對照、觀測、成本、反例、依賴與回退條件。已知結果記為回溯，未知不得補零。比較有無該行為時，哪些問題答錯、哪些工作停止、是否降低人工干預與重複產生量。不得為測試重啟隔離資源。以機器批次處理確定性工作，語意、例外、歧義和後果由負責席核實。
 
-v2 起本規格以四步為骨架；v1 與四步有出入處一律以四步為準。
+1. 聚合。以觸發、負責能力、輸出和使用者建立關聯，舊帳只能補線索。體外需另核實實際部署、儲存及平台副本。
+2. 拆模組。辨認現行正本、使用路徑、唯一資訊、保護條件與可重建內容。無法看到的體外部分單列，不推定已處理。
+3. 蒸餾。將有用內容整合進現行來源，核對來源及去處、實際使用方的讀回和原本可回答的問題。修改產生行為時比對輸出、失敗與恢復情境。
+4. 清理。先修復產生端，再按 GLOBAL 的保護、授權和驗收要求安排原件。移存保留相對路徑、內容證據和回退方法。只處理已有處置依據的部分，其他分支繼續推進。
 
-| 步 | 做什麼 | 帳本欄位 | 誰 |
-|---|---|---|---|
-| 1 聚合 | 同類的放在一起（同主題、同產出源、同類型的檔或內容） | `group` | 執行者掃描時先填建議 group，Librarian 定案 |
-| 2 拆模組 | 每個 group 決定歸屬的現行模組（哪個唯一來源、哪個 owner 擁有）；不屬任何模組的就是「切下來的部分」 | `module`（`-`＝切下來的） | Librarian 定，owner 確認 |
-| 3 distill | 切下來的部分裡還有用的內容，蒸餾進對應模組的現行來源，回寫 evidence | `evidence` | 該模組 owner |
-| 4 delete | 蒸餾完、內容已有去處的原件搬進Work 根的 `_to_delete/`；永久刪除＝Arthur 按 WB 首頁「清除」（fallback：hot 刪除卡＋blocked loom）；MOVE／REBUILD／COMPACT 歸第 3 步 distill（GLOBAL〈代謝＝四步〉） | `mark`、`status` | 執行者搬；Arthur 清除 |
+## 保護與相容
 
-順序不能跳：沒有 group 不定 module；module 為 `-` 且還沒 evidence 的不能 cleanse（REBUILD 類例外：可重建，不需蒸餾）。
-
-## 0. 原則
-
-- **標記不動檔。** 這一輪只產生標記，不搬、不刪、不改原檔；標記本身就是決策紀錄，可整批撤回。唯一例外見 §5（D 槽緊急）。
-- **標記放在旁邊的帳本，不寫進原檔、不改檔名。** 原檔的 SHA 不變，指標和連結不會壞。
-- **分工**：掃描與寫帳本＝執行者（Raven／Finch／PO-Goose，機器活）；DELETE＝搬進Work 根的 `_to_delete/`，前提＝該部位 History JSONL 已有該件內容去處（distill 去處，或與保留件同 sha256）；沒有內容去處的不搬，退回 Librarian-Goose 補 distill；`_to_delete/` 由 Arthur 按 WB 首頁「清除」永久刪除，按鈕不能用時席位在 hot 開刪除卡並打包 blocked loom（GLOBAL〈代謝＝四步〉）。 分類規則、模糊項判定、總帳，以及執行者沒做或做不完時的直接執行＝Librarian-Goose（最終 sink，BH-266）；可回退的先斬後奏（BH-267），不等抽樣核准。執行者照 §3 規則能自己判的直接標；判不了的標 `ASK`，交 Librarian。
-- 各席自己的 C24 代謝照舊；本帳本把各席回報也收進來，Librarian 核對數字。
-
-## 1. 帳本位置與格式
-
-- 位置：`<WORK_ROOT>\Obsidian\BH\Metabolism\LEDGER\<executor>\<scope>.jsonl`（一個 scope 一檔，例 `Raven/wsl-home.jsonl`、`Finch/git-worktrees.jsonl`、`subPO-Goose/node-a-thread.jsonl`）。
-- 每行一筆（一個檔或一個目錄單位，目錄可當一筆以免爆量；目錄筆要附件數與總 bytes）：
-
-```json
-{"id": "<executor>:<scope>:<seq>", "path": "<絕對路徑>", "kind": "file|dir",
- "step": "AGGREGATE|MODULE|DISTILL|CLEANSE", "group": "<同類鍵，例 raven-loom-source-cache>", "module": "<歸屬模組或 ->",
- "bytes": 0, "files": 1, "sha256": "<檔案才填>", "mtime": "<ISO>",
- "owner": "<席位或 Arthur 或 UNKNOWN>", "mark": "<§2 標記>", "reason": "<一句話>",
- "evidence": "<內容已在哪個現行來源；KEEP/DISTILL 必填>",
- "rebuild": "<可重建時怎麼重建，例 conda env create -f …>",
- "marked_by": "<executor>", "marked_at": "<ISO>", "rule": "<§3 規則編號>",
- "status": "MARKED|ASK|CONFIRMED|EXECUTED|REVERTED"}
-```
-
-- 每個 scope 另寫一份 `<scope>.summary.json`：各 group 與各標記的筆數與 bytes 合計、掃描起訖時間、掃描範圍、略過範圍與原因。
-
-## 2. 標記（mark；第 4 步 cleanse 的處置，加上 KEEP／DISTILL／ASK）
-
-| mark | 意思 | 之後誰做什麼 |
-|---|---|---|
-| `KEEP` | 現行來源、進行中、被指標引用、憑證、Arthur 原件 | 不動 |
-| `DISTILL` | 有用內容還沒進現行來源 | owner 先蒸餾，回寫 evidence 後改標 MOVE |
-| `MOVE` | 已蒸餾或已無用，可移進Work 根的 `_to_delete/`（可還原） | 執行者照 §4 執行 |
-| `REBUILD` | 可重建的快取或產物（套件快取、建置產物、可重下載的模型） | 執行者可直接清（§5） |
-| `DELETE` | 內容已有去處，搬進Work 根的 `_to_delete/` 等 Arthur 按 WB「清除」 | 執行者搬；Arthur 清除 |
-| `COMPACT` | 不是刪檔，是回收空間（vhdx 壓縮、git gc、DB vacuum） | 需停服務者屬 Arthur gate |
-| `ASK` | 規則判不了、owner 不明、或可能是別人的進行中資料 | Librarian 直接判定並執行（可回退：preimage 進 _to_delete/、事後通知 owner）；只有不可回退的才問 Arthur |
-
-## 3. 判定規則（執行者可直接套用）
-
-- R1 **KEEP 一律優先**：憑證與金鑰、`Harness/revisions` 中被 current／ACTIVE／POINTER／history 指到的版本、各席 `Plan/CURRENT*`、收件匣根目錄未讀件、Arthur 原件（`Thread/Arthur/**`、Arthur 上傳原檔）、進行中 PR 的分支與 worktree、Obsidian `Main/**` 筆記本身。
-- R2 **REBUILD**：conda `pkgs` 快取、pip／npm／uv／huggingface／torch 的 cache、`__pycache__`、`node_modules`（有 lockfile 可重裝者）、建置輸出（dist、build、`.next`、`media/videos/*/partial_movie_files`）。模型權重只有在能從公開來源重下載、且 rebuild 欄寫得出指令時才標 REBUILD，否則 ASK。
-- R3 **MOVE（已合入）**：git 分支已合入 base 且無開著的 PR → 分支與其 worktree 標 MOVE（worktree 先確認沒有未提交變更，有就 ASK）。
-- R4 **MOVE（過期 TEMP）**：`TEMP/<席位>/` 下 30 天未改、且不在該席 Plan／收件匣引用中的項目；可回復移存統一用 Work 根的 `_to_delete/`。
-- R5 **MOVE（Thread History 超量）**：各席 History 超過 Harness 保留範圍（現行 200 件／Plan 10 版）的最舊件。
-- R6 **DISTILL**：TEMP 或 History 裡的報告、回件、證據，若內容被現行來源引用不到（evidence 找不到落點）→ DISTILL，owner＝產出席。
-- R7 **COMPACT**：`ext4.vhdx`、`.git`（`git count-objects -vH` 的 garbage 與 pack 可回收）、PG／SQLite 檔。
-- R8 **ASK**：owner 判不出、跨席共用目錄、資料集與實驗產物（`results`、`runs`、`checkpoints`）、任何 > 5 GB 但規則沒命中的單位。
-
-## 4. 執行（標記被確認之後）
-
-- MOVE：Work 根的 `_to_delete/` 保留相對路徑與 SHA；一輪多步打成一個 loom（C22）；帳本 status 改 EXECUTED 並記 loom id。
-- DELETE：只表示依 §00 移存。無人反對不等於授權永久刪除，實刪與回執依 GLOBAL R131L99、194。
-- REVERT：任何人發現標錯，帳本該筆改 REVERTED 並寫原因；已 MOVE 的搬回原位。
-
-## 5. D 槽緊急例外（2026-10-20：D:\ 剩約 1%）
-
-- Raven 可先直接清 R2 `REBUILD` 中的套件快取類（`conda clean -a`、`pip cache purge`、各 cache 目錄），清前清後記 free bytes，帳本照樣記 EXECUTED。
-- 其他類別照 §0 先標後做。vhdx 壓縮（COMPACT）要停 WSL，屬 Arthur gate，由 Raven 備好步驟與預期回收量。
-
-## 6. 範圍分派（第一次上工）
-
-| 執行者 | scope | 優先 |
-|---|---|---|
-| Raven | `wsl-home`：/home/node-a 中 ~/Work 以外（約 650 GB，R677 du 清單）；`wsl-work-temp`：~/Work/TEMP、~/Work/.bh；`d-bh`：<WORK_ROOT>\Obsidian\BH\TEMP 與各席 Thread History；`vhdx`：壓縮預估 | 1（容量） |
-| Finch | `git-worktrees`：~/Work/worktrees（31 GB）與 BH/TEMP 下的 worktree；`git-branches`：BH.Github／bh-weaver 已合入分支；`git-objects`：~/Work/.git gc 預估；`wb-data` | 2 |
-| PO-Goose | `node-a-thread`：Thread/Goose/** 各席 Plan／History；`bh-engine-state`：bh-engine journal、state、log 與 resident runs；`adapters`：GitHub 測試資料 | 3 |
-| Librarian-Goose | 讀全部帳本：判 ASK 並直接處置、抽樣複核（不擋執行）、核各席 C24／r672 回報數字、出總帳 | 收齊後 |
-
-## 6b. v1 → v2 對應
-
-已照 v1 寫的帳本不用重寫：補 `group` 欄即可（Librarian 可代補）；`module`、`step` 由 Librarian 在第 1、2 步定案時補上。
-
-## 7. 總帳（Librarian 交雙 PO 與 Arthur）
-
-每個 scope 一行：group 數、各 group 歸屬模組、標記筆數與 bytes（依 mark 分）、已執行、ASK 待決、抽樣錯誤率；最上面一行寫「可立即回收空間」與「需要 Arthur 決定的事」。
+- R1 **KEEP 一律優先**：此處只指保全義務，不是預先標記。保護憑證與金鑰、有效版本和指標引用、Plan/CURRENT、未讀信件、Arthur 原件及上傳、進行中工作和未提交變更、Obsidian Main 筆記、研究資料和檢查點。保護物件仍須評估其產生與維護行為。
+- 歷史帳本中的 KEEP、MOVE、ASK、REBUILD、COMPACT、DISTILL、DELETE 僅為舊格式。當前以實際證據、引用、適用授權及 GLOBAL 為準。舊緊急清理例外不延用。不得因時間、容量或可重建性單獨執行刪除。
+- 可回復移存使用 Work 根的 `_to_delete/`。永久清除由 Arthur 在 WB 確認，其他流程依現行 GLOBAL 與安全審核規定。資料庫壓縮、停機和不可逆操作遵守原授權。遇衝突先保全，記錄差異。
+- 依 GLOBAL R131L99 等現行條文計進度。正本整合要有來源 SHA、去處及 SHA、使用方讀回。實刪另記授權、件數、位元組與回執。盤點、改標、移存、重建、估算、未驗證修改及單純縮小檔數均另列。沿用 History 與現有工作帳，不新增全量逐檔標記表。

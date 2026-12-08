@@ -135,6 +135,18 @@ def seat_pages():
         row["review"] = None if errors else len(groups["review"])
         row["oldest_h"] = oldest_hours(groups["letter"] + groups["action"] + groups["doctor"])
         row["scan_errors"] = errors
+        # Count only filenames from this scan. A repeated subject never closes a Thread.
+        topics = {}
+        if not errors:
+            for records in groups.values():
+                for entry in records:
+                    if entry.get("location") != "root":
+                        continue
+                    matched = re.fullmatch(r"(.+)-([a-f0-9]{12})[.]zip", entry["name"])
+                    for topic in ("wag-binding-fault", "bh-engine-notice", "mobile-vault-conflicts"):
+                        if matched and entry["name"].endswith("-" + topic + "-" + matched[2] + ".zip"):
+                            topics[topic] = topics.get(topic, 0) + 1
+        row["notice_topics"] = topics
         rows.append(row)
     return rows
 

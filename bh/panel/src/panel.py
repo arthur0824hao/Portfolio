@@ -1055,6 +1055,7 @@ def check_root_return(seat):
 
 def tail(seat):
     sp = _state_path(seat)
+    _personal_view(seat)
     if not sp.exists():
         print("PANEL BLOCKED NO_HEAD：本輪沒有 head 讀數，先跑 panel.py head"); return 1
     st = json.loads(sp.read_text(encoding="utf-8"))

@@ -119,6 +119,7 @@ def new_revision(parent, changed, removed, label):
     pushed = push_peers(addr)
     point(parent, addr, req)
     push_pointers(addr, [h for h, rc in pushed.items() if rc == 0])
+    rescan_peers(addr, [h for h, rc in pushed.items() if rc == 0])
     return addr
 
 
@@ -152,6 +153,35 @@ def push_peers(addr):
 
 # PO-Finch r1718（12-07 05:15）：node-a 的 Harness 在 Windows 磁碟，Syncthing 掃 2.6 萬檔要很久，指標常晚到約 1 小時。
 # 新版資料夾推到某節點成功後，把指標（current.json、ACTIVE.json、PROMPT/MANIFEST.yaml、current 捷徑）也直接推過去。
+# PO-Heron 12-08 16:31 (b)(i)：同一批 revisions 走兩條通道（這裡的 tar 推送、各節點 Syncthing 的 bh-harness folder）。
+# tar 落地後目標的 Syncthing 還沒掃到，就照別台索引再拉一次，在 revisions/ 留下 .syncthing.*.tmp（e58c36f48780 在 node-a 161 個）。
+# 推成功後叫目標（與本機）的 Syncthing 立刻重掃這個 revision 資料夾。API key 只在目標本機讀，不經過這裡、不印。
+# 收成單一通道要等 tar 涵蓋全部節點且失敗會重推（現況：node-x 只能經 node-b 的共用 home 收、推失敗不重推），見 Portal-Heron todo 21。
+def rescan_peers(addr, hosts):
+    import subprocess
+    out = {}
+    sub = f"revisions/{addr}"
+    me = socket.gethostname().split(".")[0]
+    for h in [me] + [x for x in hosts if x != me]:
+        w = str(WORK) if h == me else PEER_ROOTS.get(h)
+        if not w:
+            continue
+        cmd = f"python3 {w}/.bh/scripts/po/syncthing-rescan.py --path-suffix Obsidian/BH/Harness --sub {sub}"
+        try:
+            r = subprocess.run(cmd if h == me else f"timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=8 {h} '{cmd}'",
+                               shell=True, capture_output=True, text=True, timeout=25)
+            out[h] = (r.stdout.strip().splitlines() or [f"rc={r.returncode}"])[-1][:160]
+        except Exception as exc:
+            out[h] = type(exc).__name__
+    try:
+        last = H / ".selected-cache" / "mirror-last"; last.mkdir(parents=True, exist_ok=True)
+        with open(last / "push-log.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": now().isoformat(timespec="seconds"), "revision": addr[:12], "rescan": out}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    return out
+
+
 def push_pointers(addr, hosts):
     import subprocess
     out = {}

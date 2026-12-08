@@ -190,6 +190,9 @@ def render(kind, seat, trees, stalls, now, old):
           f"- 收件匣：{old['inbox'] if old['inbox'] is not None else '待核'} 封 Thread、{old['returns'] if old['returns'] is not None else '待核'} 件機器回件與通知（machine/ 與根目錄待分流）、{old['doctor'] if old['doctor'] is not None else '待核'} 個 Doctor 通知、{old['review'] if old['review'] is not None else '待核'} 個待核檔；read/ 最近檔案時間：{ago(lr)}",
           f"- circuit：{esc(cir or '—')}" + (f"（Plan 更新 {esc(str(cir_at)[:16])}）" if cir_at else ""),
           ""]
+    if old.get("notice_topics"):
+        names = {"wag-binding-fault": "終端綁定異常", "bh-engine-notice": "排程通知", "mobile-vault-conflicts": "手機同步衝突"}
+        L += ["- 收件主題（按檔名分組，逐封保留）：" + "、".join(f"{names[t]} {n} 封" for t,n in sorted(old["notice_topics"].items())), ""]
     own = [t for t in trees if t.get("owner") == seat]
     mine = [(t, n) for t in trees for n in t["nodes"] if n.get("who") == seat and n.get("group") not in (None, "done")]
     if own:
