@@ -6,11 +6,11 @@
 |---|---|---:|---|
 | src | [raw-pattern-miner.py](./src/raw-pattern-miner.py) | 43 | raw 指令樣式探勘（PO-Heron r1542；Arthur 11-25 11:16 WB「應該如何改進metabolism 才能主動發現可優化之工作路徑 並將其自動化」）。 |
 | src | [thread-history-metabolize.py](./src/thread-history-metabolize.py) | 109 | Thread History 四步代謝工具（PO-Heron 2026-11-16，R131L74/L75）。 |
-| src | [todelete-consolidate.py](./src/todelete-consolidate.py) | 196 | Consolidate explicit old holding directories into the single Work/_to_delete.""" |
+| src | [todelete-consolidate.py](./src/todelete-consolidate.py) | 201 | Consolidate explicit old holding directories into the single Work/_to_delete.""" |
 | src | [home-metabolism.py](./src/home-metabolism.py) | 153 | PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02). |
 | src | [disk.py](./src/disk.py) | 40 | 各機磁碟狀況：量 Obsidian 各庫（含被同步排除的資料夾）與 .bh/TEMP，寫 JSON。只讀。 |
 | src | [disk-md.py](./src/disk-md.py) | 24 | W = os.path.join(os.path.expanduser('~'), 'Work'); D = os.path.join(W, '.bh', 'TEMP', 'PO-Heron', 'disk') |
 | src | [bh-metab-apply.py](./src/bh-metab-apply.py) | 1454 | Librarian v1 requests: reversible, intent-first MOVE; never permanent DELETE. |
 | src | [metabolism-run.py](./src/metabolism-run.py) | 169 | metabolism-run — the Q5 book-traversal metabolism orchestrator (P-Aster-378 Q5=A). |
-| src | [bh-safe-unlink-core.py](./src/bh-safe-unlink-core.py) | 928 | bh-safe-unlink-core.py — batch trash/recover/purge implementation. |
+| src | [bh-safe-unlink-core.py](./src/bh-safe-unlink-core.py) | 943 | bh-safe-unlink-core.py — batch trash/recover/purge implementation. |
 | docs | [METABOLISM-MARKING-SPEC.md](./docs/METABOLISM-MARKING-SPEC.md) | 28 | BH 全量代謝規格 v3 |

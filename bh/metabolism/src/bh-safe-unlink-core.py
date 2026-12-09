@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import hashlib
+import errno
 import json
 import os
 import re
@@ -50,7 +51,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from runtime_custody import overlaps as runtime_overlaps, review as runtime_review
+from runtime_custody import lock_refusal, overlaps as runtime_overlaps, review as runtime_review
 
 SHA256_MAX_BYTES = 50 * 1024 * 1024
 LIVE_ROOTS = (".bh/inbox", ".bh/sentinel-state", "note/ICD", "note/GPD")
@@ -336,7 +337,7 @@ class Violation(Exception):
         self.message = message
 
 
-def validate_target(raw: str, root: Path, force_dirty: bool, allow_live: bool) -> dict:
+def validate_target(raw: str, root: Path, force_dirty: bool, allow_live: bool, lock_watch=None, preimages=None) -> dict:
     abs_path = _resolve_abs(raw)
     if not abs_path.exists() and not abs_path.is_symlink():
         raise Violation("not-found", f"not found: {raw}")
@@ -367,9 +368,12 @@ def validate_target(raw: str, root: Path, force_dirty: bool, allow_live: bool) -
 
     st = abs_path.lstat()
     is_dir = abs_path.is_dir() and not abs_path.is_symlink()
-    custody_refusal, size = runtime_review(abs_path)
+    custody_refusal, size = runtime_review(abs_path, lock_watch=lock_watch)
     if custody_refusal:
         raise Violation("runtime-custody", f"{custody_refusal}: {raw}")
+
+    if preimages is not None:
+        preimages[str(abs_path)] = (st.st_dev, st.st_ino, st.st_mode, st.st_ctime_ns)
 
     sha256 = None
     sha_skip = None
@@ -433,9 +437,14 @@ def cmd_external_disposition(args, root: Path, violations: list[tuple[str, str, 
 def cmd_unlink(args, root: Path) -> int:
     items: list[dict] = []
     violations: list[tuple[str, str, str]] = []
+    lock_watch = {}
+    preimages = {}
     for raw in args.paths:
         try:
-            items.append(validate_target(raw, root, args.force_dirty, args.allow_live))
+            watched = set()
+            row = validate_target(raw, root, args.force_dirty, args.allow_live, watched, preimages)
+            lock_watch[row["original_path"]] = watched
+            items.append(row)
         except Violation as v:
             violations.append((raw, v.code, v.message))
 
@@ -522,6 +531,12 @@ def cmd_unlink(args, root: Path) -> int:
             src = Path(i["original_path"])
             dst = payload_dir / i["relative_path"]
             dst.parent.mkdir(parents=True, exist_ok=True)
+            info = src.lstat()
+            if (info.st_dev, info.st_ino, info.st_mode, info.st_ctime_ns) != preimages[i["original_path"]]:
+                raise OSError(errno.EBUSY, "SOURCE_PREIMAGE_CHANGED", str(src))
+            reason = lock_refusal(lock_watch[i["original_path"]])
+            if reason:
+                raise OSError(errno.EBUSY, reason, str(src))
             _rename_no_replace(src, dst)
             moved.append((src, dst))
     except OSError as exc:

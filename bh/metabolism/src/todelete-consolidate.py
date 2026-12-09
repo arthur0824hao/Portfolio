@@ -14,7 +14,7 @@ import sys
 from tempfile import NamedTemporaryFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from runtime_custody import review
+from runtime_custody import lock_refusal, review
 
 DIGEST = re.compile(r"[0-9a-f]{64}")
 AT_FDCWD = -100
@@ -37,7 +37,7 @@ def holding_name(name):
     return name == "_to_delete" or name.startswith("_to_delete-")
 
 
-def classify(source, work, home):
+def classify(source, work, home, lock_watch=None):
     if not source.is_absolute() or ".." in source.parts:
         return None, "EXACT_ABSOLUTE_PATH_REQUIRED"
     herdr = home / ".config" / "herdr"
@@ -47,7 +47,7 @@ def classify(source, work, home):
         return None, "ALREADY_ON_CANONICAL_HOLDING_SURFACE"
     if not holding_name(source.name) or not (source.is_relative_to(work) or source == home / "_to_delete"):
         return None, "UNREGISTERED_HOLDING_PATH"
-    why, size = review(source, home, strict=True)
+    why, size = review(source, home, strict=True, lock_watch=lock_watch)
     if why:
         return None, why
     if not fixed_directory(source):
@@ -57,12 +57,13 @@ def classify(source, work, home):
     return {"source": str(source), "fingerprint": fingerprint(source.lstat()), "bytes": size}, None
 
 
-def plan(work, candidates):
+def plan(work, candidates, lock_watch=None):
     approved, refused = [], []
     unique = sorted(set(candidates))
     for source in unique:
         try:
-            row, issue = classify(source, work, Path.home())
+            watched = None if lock_watch is None else lock_watch.setdefault(source, set())
+            row, issue = classify(source, work, Path.home(), watched)
         except OSError:
             issue, row = "UNKNOWN_CANDIDATE_READ", None
         if issue:
@@ -128,7 +129,8 @@ def apply(work, candidates, expected):
         if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
             raise ValueError("invalid-consolidation-lock")
         fcntl.flock(lock, fcntl.LOCK_EX)
-        latest = plan(work, candidates)
+        lock_watch = {}
+        latest = plan(work, candidates, lock_watch)
         if latest["plan_sha256"] != expected or latest["refused"]:
             return {**latest, "state": "PREVIEW_CHANGED", "moved": 0}
         parent = holding / "consolidated"
@@ -150,6 +152,9 @@ def apply(work, candidates, expected):
                 src, dst = Path(item["source"]), Path(item["target"])
                 if fingerprint(src.lstat()) != item["fingerprint"]:
                     raise ValueError("preimage-changed")
+                reason = lock_refusal(lock_watch[src])
+                if reason:
+                    raise ValueError(reason)
                 rename(src, dst)
                 moved.append(item)
                 if not checked_target(item):
@@ -164,7 +169,7 @@ def apply(work, candidates, expected):
                 except (OSError, ValueError):
                     pending.append(row)
             record.update(state="RECONCILIATION_REQUIRED" if pending else "ROLLED_BACK",
-                          moved=len(pending), failure=type(exc).__name__, pending=pending)
+                          moved=len(pending), failure=type(exc).__name__, failure_reason=str(exc), pending=pending)
         else:
             record.update(state="MOVED", moved=len(moved))
         save(manifest, record)
