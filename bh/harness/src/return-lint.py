@@ -156,8 +156,9 @@ def hot_watch_gate(text, seat):
         pre = "Obsidian.Main:human/hot/"
         if not item.startswith(pre):
             bad.append(item[:60])
-        elif "/" in item[len(pre):]:
-            bad.append("hot 底下直接放檔，不分子資料夾｜" + item[:60])
+        elif item[len(pre):].count("/") != 1 or item[len(pre):].split("/", 1)[0] not in ("卷", "card", "slides"):
+            # p1209 Arthur 12-09 16:01「現在要分卷卡slide了」：hot 分 卷／card／slides，根目錄不放卡
+            bad.append("要寫 hot/<卷|card|slides>/<檔名>｜" + item[:60])
         elif not (hot / item[len(pre):]).is_file():
             bad.append("不存在｜" + item[:60])
         elif not re.search(r"^(?:seat|writer):\s*\"?" + re.escape(seat) + r"\"?\s*$", (hot / item[len(pre):]).read_text(encoding="utf-8"), re.MULTILINE):  # hot 改成卡後寫的席位在 writer（Study-Heron r829）

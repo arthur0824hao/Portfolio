@@ -790,11 +790,24 @@ def lint_card(path):
         add('CARD_SELF_CONTAINED', '每段自帶原題與作答；不寫「同第 N 段」「上次那題」叫讀者回頭找', _sc.group(0))
     # CARD_DUP_INCIDENT（PO-Heron 12-08 08:48；Arthur 12-08 08:47「同樣的incident應該要stack進已有的(所以新的在上面)」，bh.mem 1000008294）：
     # hot 裡任兩張卡的工作包去掉括號裡的時間後相同 → 應該疊成一張（感測器走 .bh/scripts/po/hot_incident.py）
-    if p.parent.name == 'hot' and p.parent.parent.name == 'human':
+    _hotroot = p.parent if (p.parent.name == 'hot' and p.parent.parent.name == 'human') else (
+        p.parent.parent if (p.parent.parent.name == 'hot' and p.parent.parent.parent.name == 'human') else None)
+    if _hotroot is not None:
+        # CARD_HOT_PLACE（PO-Heron p1209；Arthur 12-09 16:01「阿你東西先歸進該去的地方 現在要分卷卡slide了」）：
+        # hot 分 卷／card／slides，根目錄不放卡；判斷規則在 .bh/scripts/po/hot_place.py
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from hot_place import place as _hot_place
+            _want = _hot_place(p)
+            _at = '根目錄' if p.parent == _hotroot else p.parent.name
+            if _at != _want:
+                add('CARD_HOT_PLACE', 'hot 分三個子資料夾：卷放 hot/卷/、單張卡放 hot/card/、投影片（role: slides）放 hot/slides/，根目錄不放卡', f'在 {_at}，應在 {_want}/')
+        except ImportError:
+            pass
         _me = _dup_key(fm.get('工作包') or p.stem)
         if _me:
             _twins = []
-            for q in sorted(p.parent.glob('*.md')):
+            for q in sorted(q for d in [_hotroot] + [x for x in _hotroot.iterdir() if x.is_dir() and not x.name.startswith('.')] for q in d.glob('*.md')):
                 if q == p or '.sync-conflict' in q.name:
                     continue
                 try:

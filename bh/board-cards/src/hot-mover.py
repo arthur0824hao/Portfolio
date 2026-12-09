@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from temp_relocation import rename_noreplace
 import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
+from hot_place import place, hot_dirs, SUBDIRS  # noqa: E402  p1209 hot 分 卷／card／slides
 
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 HUMAN = Path(os.environ.get("OBSIDIAN_MAIN_VAULT") or WORK / "Obsidian/Main") / "human"
@@ -117,14 +118,14 @@ def conflicts(dry):
     副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 <Work>/_to_delete/Obsidian/Main/_to_delete/sync-conflict-auto/<日>/（不刪）；
     否則留在原地、記 review，交寫卡席位看。"""
     rows = []
-    for d in (HOT, PROC):
+    for d in (*hot_dirs(HOT), PROC):
         if not d.is_dir():
             continue
         for p in sorted(d.glob("*.md")):
             if not CONFLICT.search(p.name):
                 continue
             stem = CONFLICT.sub("", p.name)
-            orig = next((q for q in (HOT / stem, PROC / stem) if q.is_file()), None)
+            orig = next((q for q in (*(h / stem for h in hot_dirs(HOT)), PROC / stem) if q.is_file()), None)
             row = {"conflict": p.name, "from": d.name}
             try:
                 ct = p.read_text(encoding="utf-8")
@@ -180,7 +181,7 @@ def mirror_scrumban(dry):
             if _fm_field(t, "類") == "Human" and _fm_field(t, "欄") in BACK_LANES:
                 want["↗ " + c.name] = c
     for name, c in want.items():
-        dst = HOT / name
+        dst = HOT / "card" / name
         body = _stub_content(c.name)
         if os.path.lexists(dst):
             try:
@@ -192,16 +193,16 @@ def mirror_scrumban(dry):
             continue
         if not dry:
             try:
-                HOT.mkdir(parents=True, exist_ok=True)
+                dst.parent.mkdir(parents=True, exist_ok=True)
                 with dst.open("x", encoding="utf-8") as stream:
                     stream.write(body)
             except FileExistsError:
                 rows.append({"stub_review": name, "reason": "已有同名內容，保留原件"})
                 continue
         rows.append({"stub": name, "for": "scrumban/cards/" + c.name})
-    for d in (HOT, PROC):
+    for d in (*hot_dirs(HOT), PROC):
         for p in sorted(d.glob("↗ *.md")) if d.is_dir() else []:
-            if p.name in want and d == HOT:
+            if p.name in want and d == HOT / "card":
                 continue
             try:
                 if p.is_symlink():
@@ -233,7 +234,7 @@ def metabolize(dry):
     import hashlib, shutil
     rows = []
     srcs = []
-    for d in (HOT, PROC, ACC_DIR):
+    for d in (*hot_dirs(HOT), PROC, ACC_DIR):
         srcs += [p for p in sorted(d.glob("*.md")) if d.is_dir()]
     if SCRUMBAN.is_dir():
         srcs += sorted(SCRUMBAN.glob("*.md"))
@@ -295,7 +296,7 @@ def cold_guard(dry):
             continue
         ln = lane(p) if p.is_file() and p.suffix == ".md" else None
         if ln in BACK_LANES:
-            r = move(p, HOT, dry)
+            r = move(p, HOT / place(p), dry)
         elif ln in OUT_LANES or ln in ACC_LANES:
             r = move(p, PROC, dry)
         else:
@@ -319,7 +320,8 @@ def ensure_answer_block(dry):
     except Exception:
         return []
     rows = []
-    for d in (HOT, PROC):
+    # p1209：slides/ 是投影片，不加回答區（核心 Slides 顯示不出 meta-bind，School-Heron 12-09）
+    for d in (*(h for h in hot_dirs(HOT) if h.name != "slides"), PROC):
         for p in sorted(d.glob("*.md")) if d.is_dir() else []:
             if p.name.startswith(".") or CONFLICT.search(p.name):
                 continue
@@ -593,7 +595,15 @@ def main():
     rows += ensure_answer_block(dry)
     rows += auto_accept(dry)
     rows += metabolize(dry)
-    for d, want, to in ((HOT, OUT_LANES, PROC), (PROC, BACK_LANES, HOT)):
+    # p1209：hot 根目錄的卡先歸位到 卷／card／slides（Arthur 12-09 16:01「現在要分卷卡slide了」）
+    for p in sorted(HOT.glob("*.md")) if HOT.is_dir() else []:
+        if p.name.startswith(".") or CONFLICT.search(p.name) or not p.is_file():
+            continue
+        try:
+            r = move(p, HOT / place(p), dry); r["place"] = True; rows.append(r)
+        except OSError as exc:
+            rows.append({"move_retry": p.name, "from": "hot", "reason": str(exc), "errno": exc.errno})
+    for d, want, to in ([(h, OUT_LANES, PROC) for h in hot_dirs(HOT)] + [(PROC, BACK_LANES, None)]):
         if not d.is_dir():
             continue
         for p in sorted(d.glob("*.md")):
@@ -604,7 +614,7 @@ def main():
                     continue
                 ln = lane(p)
                 if ln in want:
-                    r = move(p, to, dry); r["lane"] = ln; rows.append(r)
+                    r = move(p, to or HOT / place(p), dry); r["lane"] = ln; rows.append(r)
             except OSError as exc:
                 rows.append({"move_retry": p.name, "from": d.name,
                              "reason": str(exc), "errno": exc.errno})
