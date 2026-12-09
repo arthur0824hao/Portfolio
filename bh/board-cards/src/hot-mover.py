@@ -11,6 +11,7 @@ Accepted 照 R131L127 由寫的席位代謝，不在這裡搬。worktime 兩個�
 import time, json, os, re, socket, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from temp_relocation import rename_noreplace
 import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
@@ -90,6 +91,27 @@ def _arthur_fields(t):
     return out
 
 
+def _stage_hot_file(src, dst, dry):
+    if src.is_symlink():
+        return "來源是符號連結，留原處"
+    if os.path.lexists(dst):
+        return "隔離區已存在同名項目，兩份均保留"
+    if dry:
+        return None
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        # Work/Obsidian can pass through a known top-level symlink. Pass
+        # physical parent paths to the existing pinned no-replace primitive.
+        source = src.parent.resolve(strict=True) / src.name
+        destination = dst.parent.resolve(strict=True) / dst.name
+        rename_noreplace(source, destination)
+    except FileExistsError:
+        return "隔離區已存在同名項目，兩份均保留"
+    except (OSError, ValueError, AttributeError) as exc:
+        return f"移入隔離區未完成，待核對：{type(exc).__name__}"
+    return None
+
+
 def conflicts(dry):
     """Syncthing 衝突副本（R131L131 維運自動化；School-Heron／Study-Heron 11-22 回報）：
     副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 <Work>/_to_delete/Obsidian/Main/_to_delete/sync-conflict-auto/<日>/（不刪）；
@@ -119,9 +141,10 @@ def conflicts(dry):
             missing += [k for k, v in _cf.items() if _of.get(k) != v and k != "其他"]  # r1656d：選擇與輸入框欄位也比
             if older and not missing:
                 dst = TRASH / __import__("time").strftime("%Y%m%d") / d.name
-                if not dry:
-                    dst.mkdir(parents=True, exist_ok=True)
-                    os.rename(p, dst / p.name)
+                reason = _stage_hot_file(p, dst / p.name, dry)
+                if reason:
+                    rows.append(dict(row, review=reason))
+                    continue
                 rows.append(dict(row, moved_to=str(dst)))
             else:
                 rows.append(dict(row, review=("副本比正本新" if not older else "副本有正本沒有的 Arthur 留言"), missing=missing[:3]))
@@ -139,6 +162,10 @@ def _fm_field(t, key):
     return m.group(1).strip() if m else ""
 
 
+def _stub_content(name):
+    return f"%% {STUB_MARK}: scrumban/cards/{name} %%\n![[scrumban/cards/{Path(name).stem}]]\n"
+
+
 def mirror_scrumban(dry):
     """Arthur 2026-11-23 15:11 WB「human/hot下要有active跟ready啊」（PO-Heron r1474）：
     Humanban 的卡（scrumban/cards，跟 Notion 同步，不能搬）只要 類＝Human、欄＝Ready／Active，
@@ -154,26 +181,43 @@ def mirror_scrumban(dry):
                 want["↗ " + c.name] = c
     for name, c in want.items():
         dst = HOT / name
-        body = f"%% {STUB_MARK}: scrumban/cards/{c.name} %%\n![[scrumban/cards/{c.stem}]]\n"
-        if dst.exists() and dst.read_text(encoding="utf-8") == body:
+        body = _stub_content(c.name)
+        if os.path.lexists(dst):
+            try:
+                if not dst.is_symlink() and dst.read_text(encoding="utf-8") == body:
+                    continue
+            except (OSError, UnicodeError):
+                pass
+            rows.append({"stub_review": name, "reason": "已有同名內容，保留原件"})
             continue
         if not dry:
-            HOT.mkdir(parents=True, exist_ok=True)
-            dst.write_text(body, encoding="utf-8")
+            try:
+                HOT.mkdir(parents=True, exist_ok=True)
+                with dst.open("x", encoding="utf-8") as stream:
+                    stream.write(body)
+            except FileExistsError:
+                rows.append({"stub_review": name, "reason": "已有同名內容，保留原件"})
+                continue
         rows.append({"stub": name, "for": "scrumban/cards/" + c.name})
     for d in (HOT, PROC):
         for p in sorted(d.glob("↗ *.md")) if d.is_dir() else []:
             if p.name in want and d == HOT:
                 continue
             try:
-                if STUB_MARK not in p.read_text(encoding="utf-8")[:300]:
+                if p.is_symlink():
                     continue
+                body = p.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 continue
+            if body != _stub_content(p.name.removeprefix("↗ ")):
+                if STUB_MARK in body[:300]:
+                    rows.append({"stub_review": p.name, "reason": "舊標記或已編修入口，保留原件"})
+                continue
             to = STUB_TRASH / time.strftime("%Y%m%d")
-            if not dry:
-                to.mkdir(parents=True, exist_ok=True)
-                os.replace(p, to / p.name)
+            reason = _stage_hot_file(p, to / p.name, dry)
+            if reason:
+                rows.append({"stub_review": p.name, "reason": reason})
+                continue
             rows.append({"stub_retired": p.name, "to": str(to)})
     return rows
 
@@ -339,6 +383,53 @@ def _arthur_marks(t):
     return ann + hl
 
 
+def _append_review_stamp(frontmatter, stamp):
+    """Append one review while preserving all previous YAML values and text."""
+    try:
+        import yaml
+        from yaml.nodes import MappingNode, ScalarNode, SequenceNode
+
+        document = yaml.compose(frontmatter)
+        before = yaml.safe_load(frontmatter)
+        if not isinstance(document, MappingNode) or not isinstance(before, dict):
+            return None
+        matches = [v for k, v in document.value if isinstance(k, ScalarNode) and k.value == "已審核"]
+        if len(matches) > 1:
+            return None
+        history = before.get("已審核")
+        encoded = json.dumps(stamp, ensure_ascii=False)
+        if not matches:
+            updated = frontmatter + "\n已審核:\n  - " + encoded
+        elif history is None:
+            header = re.search(r"(?m)^已審核:[ \t]*(?:#[^\n]*)?$", frontmatter)
+            if not header:
+                return None
+            at = header.end()
+            updated = frontmatter[:at] + "\n  - " + encoded + frontmatter[at:]
+        elif isinstance(matches[0], SequenceNode) and isinstance(history, list):
+            node = matches[0]
+            if node.flow_style:
+                at = node.end_mark.index - 1
+                if frontmatter[at] != "]":
+                    return None
+                prefix = ", " if history and not frontmatter[:at].rstrip().endswith(",") else " "
+                updated = frontmatter[:at] + prefix + encoded + frontmatter[at:]
+            else:
+                at = node.end_mark.index
+                start = frontmatter[:at]
+                if not start.endswith("\n"):
+                    start += "\n"
+                updated = start + " " * node.start_mark.column + "- " + encoded + "\n" + frontmatter[at:]
+        else:
+            return None
+        expected = {**before, "已審核": [*(history or []), stamp]}
+        return updated if yaml.safe_load(updated) == expected else None
+    except (ImportError, ValueError, TypeError, IndexError):
+        return None
+    except yaml.YAMLError:
+        return None
+
+
 def auto_accept(dry):
     """GLOBAL L146／L203／L231(c)：Arthur 按 Processed、其他與所有框都空白或只選 LGTM＝認可。
     寫卡席與管理 PO 都沒收時，超過 AUTO_ACCEPT_H 由機器代收成 Accepted（已審核記 hot-mover）；
@@ -364,20 +455,14 @@ def auto_accept(dry):
                 "age_h": round(age_h, 1), "arthur_wrote": not blank, "resident": resident}
         if blank and not resident and age_h >= AUTO_ACCEPT_H:
             stamp = "hot-mover " + time.strftime("%m-%d %H:%M") + " 代收（Processed 沒寫字超過 %d 小時；P&R-PO-Heron-436）" % AUTO_ACCEPT_H
+            end = t.find("\n---", 4)
+            fm = re.sub(r'^欄:.*$', "欄: Accepted", t[4:end], count=1, flags=re.M)
+            updated = _append_review_stamp(fm, stamp)
+            if updated is None:
+                rows.append({"auto_accept_review": p.name, "reason": "已審核欄位無法安全追加，保留原卡"})
+                continue
             if not dry:
-                end = t.find("\n---", 4)
-                fm = re.sub(r'^欄:.*$', "欄: Accepted", t[4:end], count=1, flags=re.M)
-                lines, out, i, done = fm.split("\n"), [], 0, False
-                while i < len(lines):
-                    if lines[i].startswith("已審核:") and not done:
-                        out += ["已審核:", '  - "' + stamp + '"']; done = True; i += 1
-                        while i < len(lines) and lines[i].startswith((" ", "-")):
-                            i += 1
-                        continue
-                    out.append(lines[i]); i += 1
-                if not done:
-                    out += ["已審核:", '  - "' + stamp + '"']
-                p.write_text("---\n" + "\n".join(out) + t[end:], encoding="utf-8")
+                p.write_text("---\n" + updated + t[end:], encoding="utf-8")
             rows.append({"auto_accept": p.name, "writer": item["writer"], "age_h": item["age_h"]})
         else:
             backlog.append(item)

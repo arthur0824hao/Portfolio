@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02).
-plan  -> print TSV: class<TAB>name<TAB>mtime<TAB>reason   (read-only)
-apply <planfile> -> move every 'move' row into <WORK>/_to_delete/<node>-HOME/_to_delete/home-<date>/ (no delete; R131L194)
+plan  -> print TSV: class<TAB>name<TAB>mtime<TAB>reason<TAB>identity   (read-only)
+apply <planfile> -> move every 'move' row into <WORK>/_to_delete/<node>-HOME/_to_delete/home-<date>-<run>/items/ (no delete; R131L194)
 """
 import os, re, sys, time, glob, subprocess, json, errno
 from pathlib import Path
@@ -67,40 +67,86 @@ def deep_refs():
                     names.update(pat.findall(open(fp, errors="ignore").read()))
                 except Exception: pass
     return names, True
-def plan():
+import stat, tempfile, argparse
+def identity(p):
+    st = os.lstat(p)
+    return ":".join(map(str, (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns, st.st_ctime_ns)))
+def candidates():
     txt = refs_text(); procs = proc_paths(); rows = []; deep, complete = deep_refs()
     if not complete: print('WARN deep_refs time budget hit', file=sys.stderr)
+    identities = {}
     for n in sorted(os.listdir(H)):
         p = os.path.join(H, n)
-        try: mt = os.lstat(p).st_mtime
+        try: identities[n] = identity(p); mt = os.lstat(p).st_mtime
         except Exception: continue
         age = (NOW - mt) / 86400; ds = time.strftime("%Y-%m-%d", time.localtime(mt))
         used = any(x == p or x.startswith(p + "/") for x in procs)
         inref = (n in deep) or (("~/" + n) in txt) or (p in txt) or (("$HOME/" + n) in txt)
-        if odd(n): rows.append(("move", n, ds, "壞掉的檔名")); continue
-        if used: rows.append(("keep", n, ds, "執行中程式在用")); continue
-        if any(g.search(n) for g in GARBAGE): rows.append(("move", n, ds, "備份／暫存檔")); continue
-        if re.match(r"^\.zsh_history_", n) and HOST.split(".")[0] not in n and n not in (".zsh_history_plusle", ".zsh_history_celebi", ".zsh_history_minun", ".zsh_history_nv960"):
-            rows.append(("move", n, ds, "已退役主機的歷史")); continue
-        if n in KEEP_NAMES: rows.append(("keep", n, ds, "常用")); continue
-        if DB_LIKE.search(n): rows.append(("ask", n, ds, "資料庫資料，沒在跑" )); continue
-        if inref: rows.append(("keep", n, ds, "設定檔有引用")); continue
+        if odd(n): rows.append(("ask", n, ds, "特殊檔名，需人工核對")); continue
+        if used or inref or n in KEEP_NAMES:
+            rows.append(("keep", n, ds, "受保護、執行中或有引用")); continue
+        if not complete or DB_LIKE.search(n) or not stat.S_ISREG(os.lstat(p).st_mode):
+            rows.append(("ask", n, ds, "盤點未完成或需另驗的類型")); continue
         if age < 14: rows.append(("ask", n, ds, "兩週內有動")); continue
         rows.append(("move", n, ds, f"沒引用、{int(age)} 天沒動"))
-    for r in rows: print("\t".join(r))
+
+    return [(*r, identities[r[1]]) for r in rows]
+
+def plan():
+    for cls, n, ds, reason, ident in candidates():
+        print("\t".join((cls, ascii(n) if odd(n) else n, ds, reason, ident)))
+
 def apply(pf):
-    dest = str(todelete.stage_of(H) / ("home-" + time.strftime("%Y%m%d"))); os.makedirs(dest, exist_ok=True); log = []
-    for line in open(pf, encoding="utf-8", errors="surrogateescape"):
-        c, n = line.rstrip("\n").split("\t")[:2]
-        if c != "move": continue
-        src = os.path.join(H, n); dst = os.path.join(dest, n if n.isprintable() and n not in ("\\",";","~") else "odd-" + n.encode("utf-8","surrogateescape").hex()[:16])
-        if not os.path.lexists(src) or os.path.lexists(dst): log.append(("skip", n)); continue
-        try: os.rename(src, dst)
-        except OSError as e:
-            if e.errno != errno.EXDEV: raise
-            log.append(("skip-cross-device", n)); continue
-        log.append(("moved", n))
-    json.dump(log, open(os.path.join(dest, "MOVED.json"), "w"), ensure_ascii=True, indent=0)
-    print(sum(1 for a, _ in log if a == "moved"), "moved ->", dest)
+    requested = {}
+    with open(pf, encoding="utf-8", errors="surrogateescape") as fp:
+        for line in fp:
+            cols = line.rstrip("\n").split("\t")
+            if cols[0] != "move": continue
+            if len(cols) != 5: raise ValueError("refresh the plan before moving")
+            _, n, _, _, ident = cols
+            if not n or n in (".","..") or odd(n) or "/" in n or n in requested:
+                raise ValueError("invalid or repeated HOME child")
+            requested[n] = ident
+    if not requested: return
+    eligible = {n: i for c,n,_,_,i in candidates() if c == "move"}
+    selected = {n:i for n,i in requested.items() if eligible.get(n) == i}
+    if not selected:
+        print("0 moved; no current eligible matches"); return
+    root = todelete.stage_of(H)
+    work = todelete.work_root()
+    if not root.is_relative_to(work / "_to_delete") or root.resolve() != root:
+        raise ValueError("unsafe stage")
+    root.mkdir(parents=True, exist_ok=True)
+    dest = Path(tempfile.mkdtemp(prefix=time.strftime("home-%Y%m%d-"),dir=root))
+    items = dest / "items"
+    items.mkdir()
+    def record(path, data):
+        with path.open("x", encoding="utf8") as f:
+            json.dump(data,f,ensure_ascii=True); f.flush(); os.fsync(f.fileno())
+    record(dest/"INTENT.json",dict(home=H, items=selected))
+    log = []
+    with (dest/"events.jsonl").open("x",encoding="utf8") as events:
+        for n,i in requested.items():
+            src, dst = Path(H)/n, items/n
+            status = "skip-changed-or-protected"
+            if n in selected:
+                try:
+                    if identity(src) == i and not os.path.lexists(dst):
+                        src.rename(dst); status = "moved"
+                except FileNotFoundError: status = "skip-absent"
+                except OSError as e:
+                    if e.errno != errno.EXDEV: raise
+                    status = "skip-cross-device"
+            log.append((status,n))
+            events.write(json.dumps(log[-1])+"\n"); events.flush(); os.fsync(events.fileno())
+    record(dest/"MOVED.json",log)
+    print(sum(1 for a, _ in log if a == "moved"), "moved ->", items)
+
 if __name__ == "__main__":
-    plan() if sys.argv[1] == "plan" else apply(sys.argv[2])
+    parser=argparse.ArgumentParser()
+    cmd=parser.add_subparsers(dest="cmd",required=True)
+    cmd.add_parser("plan")
+    cmd.add_parser("apply").add_argument("planfile")
+    args=parser.parse_args()
+    if args.cmd=="plan": plan()
+    else: apply(args.planfile)
