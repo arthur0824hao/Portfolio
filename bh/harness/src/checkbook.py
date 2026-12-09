@@ -33,10 +33,11 @@ def dump(p, d, head=""):
 
 def header(p):
     lines = []
-    for ln in p.read_text(encoding="utf-8").splitlines(True):
-        if not ln.startswith("#"):
-            break
-        lines.append(ln)
+    with p.open(encoding="utf-8") as stream:
+        for ln in stream:
+            if not ln.startswith("#"):
+                break
+            lines.append(ln)
     return "".join(lines)
 
 
@@ -65,10 +66,19 @@ def observe(c):
 def sync_cases(results, at):
     data = load(CASES)
     nodes = data.setdefault("nodes", [])
-    byid = {n["id"]: n for n in nodes}
+    byid, open_by_check = {}, {}
+    for node in nodes:
+        byid[node["id"]] = node
+        if node.get("state") == "open":
+            try:
+                # Keep the first open match, even if a legacy file has duplicates.
+                open_by_check.setdefault(node.get("check"), node)
+            except TypeError:
+                # A non-hashable historical field cannot identify a check in results.
+                continue
     opened, healed = [], []
     for cid, r in results.items():
-        open_case = next((n for n in nodes if n.get("check") == cid and n.get("state") == "open"), None)
+        open_case = open_by_check.get(cid)
         if not r["ok"] and open_case is None:
             nid = "C-%s-%s" % (cid, at[:16].replace(":", "").replace("-", "").replace("T", ""))
             n = {"id": nid, "label": "檢查書偏離：%s＝%s（預期 %s）" % (cid, r["value"], r["expect"]),
