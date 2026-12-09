@@ -242,6 +242,9 @@ def lint_card(path):
     def add(clause, expected, actual):
         bad.append({'clause': clause, 'card': name, 'expected': expected, 'actual': actual})
 
+    # 投影片（role: slides）不是卡也不是卷，卡種／版面條文不適用；deck nerve 也只對卷跑 card-lint（PO-Heron 12-10 02:1x）
+    if str(fm.get('role', '')).strip() == 'slides':
+        return bad
     if re.search(r'```meta-bind-embed\s*\n\s*\[\[System/卡片模組/', body):
         add('CARD_EMBED_MODULE', '不嵌 System/卡片模組；狀態區塊交給 scrumban_mirror', 'meta-bind-embed 卡片模組')
     outside = _strip_fences(body)
