@@ -432,6 +432,21 @@ def _append_review_stamp(frontmatter, stamp):
         return None
 
 
+def _writer_disabled(writer):
+    """SCRUMBAN.json L41（PO-Goose 12-08～12-10 與 Arthur 定）：Processed 由寫卡席處理，管理 PO 只代作停用或失能的寫卡席。
+    機器代收只收寫卡席已退役或不在現役名單的卡；讀不到名冊一律不收（PO-Heron 12-10 06:2x）。"""
+    try:
+        reg = json.loads((WORK / "Obsidian/BH/Harness/REGISTRY/CURRENT-SEATS.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    w = str(writer or "").strip()
+    w = (reg.get("aliases") or {}).get(w, w)
+    if not w or w in (reg.get("retired_seats") or {}):
+        return bool(w)
+    active = {s for k in ("Heron", "Goose", "Agent", "Wren") for s in (reg.get(k) or []) if isinstance(s, str)}
+    return w not in active
+
+
 def auto_accept(dry):
     """GLOBAL L146／L203／L231(c)：Arthur 按 Processed、其他與所有框都空白或只選 LGTM＝認可。
     寫卡席與管理 PO 都沒收時，超過 AUTO_ACCEPT_H 由機器代收成 Accepted（已審核記 hot-mover）；
@@ -455,7 +470,7 @@ def auto_accept(dry):
         blank = isinstance(f, dict) and all(k == "選擇" for k in f) and (sel in (None, []) or lgtm_only) and not _arthur_marks(t)
         item = {"card": p.name, "writer": _fm_field(t, "writer"), "管理 PO": _fm_field(t, "管理 PO"),
                 "age_h": round(age_h, 1), "arthur_wrote": not blank, "resident": resident}
-        if blank and not resident and age_h >= AUTO_ACCEPT_H:
+        if blank and not resident and age_h >= AUTO_ACCEPT_H and _writer_disabled(item["writer"]):
             stamp = "hot-mover " + time.strftime("%m-%d %H:%M") + " 代收（Processed 沒寫字超過 %d 小時；P&R-PO-Heron-436）" % AUTO_ACCEPT_H
             end = t.find("\n---", 4)
             fm = re.sub(r'^欄:.*$', "欄: Accepted", t[4:end], count=1, flags=re.M)
