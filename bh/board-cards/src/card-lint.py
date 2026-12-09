@@ -546,7 +546,7 @@ def lint_card(path):
     # PO-Finch 12-07（Arthur 2026-12-07 16:07「你應該還記得handoff有哪些種類吧?  那就是卡的種類   卡跟卷都可以進hot  都有各自的種類」，bh.mem 1000008287）：
     # 卡的「分類」＝GLOSSARY handoff.<category> 六類；卷（檔名「…卷｜」）的 kind＝卷種
     _HANDOFF = ('notice', 'request', 'action', 'decision', 'result', 'incident')
-    _VOL_KINDS = ('plan', 'discuss', 'report', 'approve', 'teach', 'residual')
+    _VOL_KINDS = ('plan', 'discuss', 'report', 'approve', 'teach', 'residual', 'action')  # action：Arthur 12-09 20:05
     if re.match(r'^[^｜/]*卷｜', p.name):
         if str(fm.get('kind', '')).strip() not in _VOL_KINDS:
             add('CARD_KIND', '卷的 frontmatter「kind」寫卷種：' + '／'.join(_VOL_KINDS) + '（Arthur 12-07 16:07，bh.mem 1000008287）', str(fm.get('kind', '沒有這欄'))[:20])
