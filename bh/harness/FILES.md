@@ -8,7 +8,7 @@
 | src | [harness-guard.py](./src/harness-guard.py) | 100 | Harness 三台一致的自動守門（Arthur 2026-11-21 23:31「同步啊那些的 該自動化就自動化 別浪費token」）。 |
 | src | [harness-aligned.py](./src/harness-aligned.py) | 16 | 檢查書 harness-aligned：本機 Harness current.json revision 是否等於主節點的（相同 0、不同 1、讀不到主節點就不印→檢查書記 unparsable）。PO-Heron r1690""" |
 | src | [primary-lease.py](./src/primary-lease.py) | 142 | 主節點租約（PO-Heron r1690；Arthur 12-06 05:06「那他開不了就不應該是主節點啊 BH節點網要自動處理啊」）。 |
-| src | [claim-lint.py](./src/claim-lint.py) | 55 | claim-lint（PO-Heron r1692）：GLOBAL 裡宣告系統會自己做的事，檢查書要有 claim 指到它的 R131L 編號。 |
+| src | [claim-lint.py](./src/claim-lint.py) | 66 | claim-lint（PO-Heron r1692）：GLOBAL 裡宣告系統會自己做的事，檢查書要有 claim 指到它的 R131L 編號。 |
 | src | [checkbook.py](./src/checkbook.py) | 181 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
 | src | [return-lint.py](./src/return-lint.py) | 1026 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
 | src | [registry-coverage.py](./src/registry-coverage.py) | 57 | registry-coverage — 物件註冊表覆蓋檢查（PO-Heron r1561）。 |

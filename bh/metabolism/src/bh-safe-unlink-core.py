@@ -14,8 +14,8 @@ relayed by Shrike/doctor: "把東西都移到trash 然後再用rm... 把垃圾�
     validate_target() below. Each has an explicit override flag; every
     override is recorded in the manifest.
   * --recover (whole batch or single --path item), fail-closed on collision.
-  * --purge <batch-id> / --purge-older-than <N>d, both require --yes and both
-    print the item count + total size before doing anything irreversible.
+  * --purge <batch-id> / --purge-older-than <N>d, operate only on historic .bh/trash batches and require --yes.
+    Work/_to_delete batches remain recoverable.
   * cross-device fail-closed (Work lives on ext4 node-x; trash is created
     under the same WORK_ROOT tree specifically so os.replace() stays an
     atomic same-filesystem rename — see _same_device()).
@@ -35,6 +35,7 @@ entry (`command_routes: [rm, unlink, shred]`) all keep working unmodified.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -47,6 +48,9 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from runtime_custody import overlaps as runtime_overlaps, review as runtime_review
 
 SHA256_MAX_BYTES = 50 * 1024 * 1024
 LIVE_ROOTS = (".bh/inbox", ".bh/sentinel-state", "note/ICD", "note/GPD")
@@ -67,14 +71,15 @@ usage:
 
 Also registered as `bh rm` / `bh trash` (same script, deliberate PATH-shadow —
 see bh-router.sh _allow_registry_shadow). Moves target(s) into a single batch
-dir under $WORK_ROOT/.bh/trash/<UTC-ts>-<slug>-<rand>/ instead of destroying
-them; --dry-run is always safe to try first.
+dir under the owning Work/_to_delete/safe-unlink root. The old .bh/trash
+remains readable and recoverable. Purge applies only to historic batches.
+--dry-run has no side effects.
 
 Exit statuses:
   3  fail-closed policy refusal (including the default outside-WORK_ROOT refusal)
   5  fail-closed cross-device refusal
   6  explicit external-path classification; no external path was changed and
-     a durable receipt was appended to $WORK_ROOT/.bh/trash/ledger.jsonl
+     a durable receipt was appended to the safe-unlink ledger printed in the result
 """
 
 
@@ -115,7 +120,40 @@ def work_root() -> Path:
 
 
 def trash_root(root: Path) -> Path:
+    # Keep linked checkout authorisation and recovery scoped to that checkout
+    # while storing every new payload under its owner's one holding root.
+    for ancestor in root.parents:
+        if ancestor.name == "worktrees" and ancestor.parent.name == ".bh":
+            owner = ancestor.parent.parent
+            scope = hashlib.sha256(os.fsencode(root.relative_to(owner))).hexdigest()
+            return owner / "_to_delete" / "safe-unlink-worktrees" / scope
+    return root / "_to_delete" / "safe-unlink"
+
+
+def legacy_trash_root(root: Path) -> Path:
     return root / ".bh" / "trash"
+
+
+def _fixed_directory(path: Path) -> bool:
+    return path.resolve() == path and path.is_dir()
+
+
+def _safe_holding_path(path: Path) -> bool:
+    return all(
+        not item.is_symlink() and (not item.exists() or item.is_dir())
+        for item in (path, *path.parents)
+    )
+
+
+def _batch_dirs(root: Path, *, legacy_only: bool = False) -> list[Path]:
+    roots = [legacy_trash_root(root)]
+    if not legacy_only:
+        roots.append(trash_root(root))
+    return sorted(
+        entry for holding in roots if _fixed_directory(holding)
+        for entry in holding.iterdir()
+        if not entry.is_symlink() and entry.is_dir()
+    )
 
 
 def ledger_path(root: Path) -> Path:
@@ -124,8 +162,13 @@ def ledger_path(root: Path) -> Path:
 
 def _append_ledger(root: Path, entry: dict) -> None:
     lp = ledger_path(root)
+    if not _safe_holding_path(lp.parent):
+        raise OSError(f"unsafe safe-unlink holding path: {lp.parent}")
     lp.parent.mkdir(parents=True, exist_ok=True)
-    with lp.open("a", encoding="utf-8") as fh:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(lp, flags, 0o600), "a", encoding="utf-8") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise OSError(f"safe-unlink ledger is not a regular file: {lp}")
         fh.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
         fh.flush()
         os.fsync(fh.fileno())
@@ -263,21 +306,27 @@ def _same_device(a: Path, b: Path) -> bool:
     try:
         return os.stat(a).st_dev == os.stat(b).st_dev
     except OSError:
-        return True  # can't tell -> do not manufacture a false refusal
+        return False  # unknown device must not enter the move
 
 
 def _resolve_batch_dir(root: Path, batch_id: str) -> Path | None:
-    """Confine --recover/--purge batch-id arguments to a direct child of the
-    trash root. A batch_id containing "/" or ".." (e.g. "../ledger.jsonl" or
-    "../../etc") must never let --purge/--recover escape $WORK_ROOT/.bh/trash/
-    — returns None (caller treats as not-found) instead of resolving through."""
+    """Resolve historical and current batch IDs and refuse ambiguous IDs."""
     if not batch_id or "/" in batch_id or "\\" in batch_id or batch_id in (".", ".."):
         return None
-    tr = trash_root(root).resolve(strict=False)
-    candidate = (tr / batch_id).resolve(strict=False)
-    if candidate.parent != tr:
-        return None
-    return tr / batch_id
+    matches = [
+        holding / batch_id for holding in (trash_root(root), legacy_trash_root(root))
+        if _fixed_directory(holding) and _fixed_directory(holding / batch_id)
+    ]
+    if len(matches) > 1:
+        print(f"safe-unlink: ambiguous batch id across holding roots: {batch_id}", file=sys.stderr)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _rename_no_replace(source: Path, target: Path) -> None:
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(source), -100, os.fsencode(target), 1):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(target))
 
 
 class Violation(Exception):
@@ -292,8 +341,14 @@ def validate_target(raw: str, root: Path, force_dirty: bool, allow_live: bool) -
     if not abs_path.exists() and not abs_path.is_symlink():
         raise Violation("not-found", f"not found: {raw}")
 
+    if runtime_overlaps(abs_path, Path.home() / ".config" / "herdr"):
+        raise Violation("runtime-custody", f"HERDR_RUNTIME_CUSTODY: {raw}")
     if not _inside(abs_path, root):
         raise Violation("outside-work-root", f"outside WORK_ROOT: {raw} -> {abs_path}")
+
+    holding_roots = (trash_root(root), legacy_trash_root(root), root / "_to_delete")
+    if any(runtime_overlaps(abs_path, holding) for holding in holding_roots):
+        raise Violation("holding-custody", f"managed holding custody: {raw}")
 
     if _is_git_metadata(abs_path.parts):
         raise Violation("git-metadata", f".git / worktree metadata is never trashable: {raw}")
@@ -312,17 +367,9 @@ def validate_target(raw: str, root: Path, force_dirty: bool, allow_live: bool) -
 
     st = abs_path.lstat()
     is_dir = abs_path.is_dir() and not abs_path.is_symlink()
-    size = 0
-    if is_dir:
-        for dirpath, _dirnames, filenames in os.walk(abs_path):
-            for fn in filenames:
-                fp = Path(dirpath) / fn
-                try:
-                    size += fp.lstat().st_size
-                except OSError:
-                    pass
-    else:
-        size = st.st_size
+    custody_refusal, size = runtime_review(abs_path)
+    if custody_refusal:
+        raise Violation("runtime-custody", f"{custody_refusal}: {raw}")
 
     sha256 = None
     sha_skip = None
@@ -346,6 +393,7 @@ def validate_target(raw: str, root: Path, force_dirty: bool, allow_live: bool) -
         "relative_path": rel.as_posix(),
         "basename": abs_path.name,
         "is_dir": is_dir,
+        "mode": oct(stat.S_IMODE(st.st_mode)),
         "size_bytes": size,
         "mtime": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_tracked": tracked,
@@ -414,6 +462,16 @@ def cmd_unlink(args, root: Path) -> int:
     batch_dir = tr / batch_id
     payload_dir = batch_dir / "payload"
 
+    paths = {Path(item["original_path"]) for item in items}
+    if len(paths) != len(items) or any(parent in paths for path in paths for parent in path.parents):
+        print("safe-unlink: duplicate or overlapping targets — 0 moved", file=sys.stderr)
+        return 3
+    ledger = ledger_path(root)
+    if (not _safe_holding_path(tr) or ledger.is_symlink()
+            or (ledger.exists() and not ledger.is_file())):
+        print(f"safe-unlink: unsafe holding path or ledger: {tr} — 0 moved", file=sys.stderr)
+        return 3
+
     if args.dry_run:
         total = sum(i["size_bytes"] for i in items)
         print(f"DRY-RUN: would create batch {batch_id} ({len(items)} item(s), {total} bytes) — zero side effects")
@@ -422,8 +480,10 @@ def cmd_unlink(args, root: Path) -> int:
             print(f"  ACCEPT [{tag}] {i['original_path']} ({i['size_bytes']}B tracked={i['git_tracked']} dirty={i['git_dirty']})")
         return 0
 
-    device_probe = tr if tr.exists() else (root / ".bh")
-    if not _same_device(root, device_probe):
+    device_probe = next(path for path in (tr, *tr.parents) if path.exists())
+    if not _same_device(root, device_probe) or not all(
+        _same_device(Path(item["original_path"]).parent, device_probe) for item in items
+    ):
         print(
             "safe-unlink: FAIL-CLOSED — trash root would be on a different device than the "
             "target(s); a rename would not be atomic across that boundary. Refusing (no partial "
@@ -432,7 +492,6 @@ def cmd_unlink(args, root: Path) -> int:
         )
         return 5
 
-    payload_dir.mkdir(parents=True, exist_ok=True)
     caller = os.environ.get("BH_AGENT") or os.environ.get("BH_SEAT") or os.environ.get("USER") or "unknown"
     manifest = {
         "batch_id": batch_id,
@@ -442,31 +501,39 @@ def cmd_unlink(args, root: Path) -> int:
         "reason": args.reason or "",
         "work_root": str(root),
         "flags": {"force_dirty": bool(args.force_dirty), "allow_live": bool(args.allow_live)},
-        "items": [],
+        "items": [dict(item, trash_relative_path=item["relative_path"]) for item in items],
     }
 
     moved: list[tuple[Path, Path]] = []
     try:
+        payload_dir.mkdir(parents=True, exist_ok=False)
+        # Journal the entire intended mapping first. If execution stops after
+        # a rename, recovery can still identify any payload that is present.
+        with (batch_dir / "manifest.json").open("x", encoding="utf-8") as receipt:
+            json.dump(manifest, receipt, ensure_ascii=False, indent=2, sort_keys=True)
+            receipt.flush()
+            os.fsync(receipt.fileno())
+        dir_fd = os.open(batch_dir, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
         for i in items:
             src = Path(i["original_path"])
             dst = payload_dir / i["relative_path"]
             dst.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(src, dst)  # same-filesystem atomic rename (device checked above)
-            entry = dict(i)
-            entry["trash_relative_path"] = i["relative_path"]
-            entry["moved_at"] = _now_iso()
-            manifest["items"].append(entry)
+            _rename_no_replace(src, dst)
             moved.append((src, dst))
     except OSError as exc:
+        pending = []
         for src, dst in reversed(moved):
             try:
-                os.replace(dst, src)
+                _rename_no_replace(dst, src)
             except OSError:
-                pass
-        print(f"safe-unlink: FAILED mid-batch move ({exc}) — rolled back {len(moved)} already-moved item(s)", file=sys.stderr)
+                pending.append(str(src))
+        print(f"safe-unlink: FAILED mid-batch move ({exc}); recovery pending={pending}", file=sys.stderr)
         return 4
 
-    (batch_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
     _append_ledger(root, {"op": "unlink", "batch_id": batch_id, "count": len(items),
                            "size_bytes": sum(i["size_bytes"] for i in items), "caller_seat": caller, "ts": _now_iso()})
 
@@ -477,11 +544,7 @@ def cmd_unlink(args, root: Path) -> int:
 
 
 def cmd_list(root: Path) -> int:
-    tr = trash_root(root)
-    if not tr.is_dir():
-        print("(trash empty)")
-        return 0
-    batches = sorted(p for p in tr.iterdir() if p.is_dir())
+    batches = _batch_dirs(root)
     if not batches:
         print("(trash empty)")
         return 0
@@ -513,7 +576,7 @@ def cmd_recover(args, root: Path) -> int:
         print(f"safe-unlink: no such batch id: {args.batch_id}", file=sys.stderr)
         return 1
     mf = batch_dir / "manifest.json"
-    if not batch_dir.is_dir() or not mf.is_file():
+    if not batch_dir.is_dir() or mf.is_symlink() or not mf.is_file():
         print(f"safe-unlink: no such batch id: {args.batch_id}", file=sys.stderr)
         return 1
     try:
@@ -523,18 +586,32 @@ def cmd_recover(args, root: Path) -> int:
         return 1
 
     payload_dir = batch_dir / "payload"
-    items = data.get("items", [])
-    if args.path:
-        items = [it for it in items if it.get("original_path") == args.path]
-        if not items:
-            print(f"safe-unlink: no item with original_path={args.path} in batch {args.batch_id}", file=sys.stderr)
+    mappings: list[tuple[Path, Path]] = []
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        print(f"safe-unlink: RECOVER REFUSED — invalid receipt in {args.batch_id}", file=sys.stderr)
+        return 1
+    for item in items:
+        if not isinstance(item, dict):
+            print(f"safe-unlink: RECOVER REFUSED — invalid mapping in {args.batch_id}", file=sys.stderr)
             return 1
+        relative = _manifest_relative_path(item.get("trash_relative_path"))
+        destination = item.get("original_path")
+        if relative is None or not isinstance(destination, str) or Path(destination) != root / relative:
+            print(f"safe-unlink: RECOVER REFUSED — invalid mapping in {args.batch_id}", file=sys.stderr)
+            return 1
+        mappings.append((payload_dir / relative, root / relative))
+    selected = [row for row in mappings if not args.path or str(row[1]) == args.path]
+    if args.path and not selected:
+        print(f"safe-unlink: no item with original_path={args.path} in batch {args.batch_id}", file=sys.stderr)
+        return 1
 
     conflicts: list[str] = []
     plan: list[tuple[Path, Path]] = []
-    for it in items:
-        src = payload_dir / it["trash_relative_path"]
-        dst = Path(it["original_path"])
+    for src, dst in selected:
+        if not _safe_holding_path(src.parent) or not _safe_holding_path(dst.parent):
+            print(f"safe-unlink: RECOVER REFUSED — unresolved path in {args.batch_id}", file=sys.stderr)
+            return 1
         if not src.exists() and not src.is_symlink():
             continue  # already recovered earlier
         if dst.exists() or dst.is_symlink():
@@ -551,20 +628,35 @@ def cmd_recover(args, root: Path) -> int:
         print(f"safe-unlink: nothing to recover for batch {args.batch_id}" + (f" path={args.path}" if args.path else ""))
         return 0
 
-    for src, dst in plan:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(src, dst)
-        print(f"safe-unlink: restored {dst}")
+    try:
+        for src, dst in plan:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            _rename_no_replace(src, dst)
+            print(f"safe-unlink: restored {dst}")
+    except OSError as exc:
+        print(f"safe-unlink: recovery interrupted; retry this batch: {exc}", file=sys.stderr)
+        return 4
 
     _append_ledger(root, {"op": "recover", "batch_id": args.batch_id, "path": args.path,
                            "restored": [str(d) for _, d in plan], "ts": _now_iso()})
 
-    remaining_any = any(
-        (payload_dir / it["trash_relative_path"]).exists() or (payload_dir / it["trash_relative_path"]).is_symlink()
-        for it in data.get("items", [])
-    )
+    remaining_any = any(src.exists() or src.is_symlink() for src, _ in mappings)
     if not remaining_any:
-        shutil.rmtree(batch_dir, ignore_errors=True)
+        # Remove only known empty ancestor containers and the spent receipt.
+        # Unknown or unlisted entries keep their bytes and the receipt.
+        known = {
+            parent for src, _ in mappings for parent in src.parents
+            if parent.is_relative_to(payload_dir) and parent != payload_dir
+        }
+        try:
+            for directory in sorted(known, key=lambda path: len(path.parts), reverse=True):
+                if directory.is_dir():
+                    directory.rmdir()
+            payload_dir.rmdir()
+            mf.unlink()
+            batch_dir.rmdir()
+        except OSError:
+            print(f"safe-unlink: recovered; receipts or additional entries kept at {batch_dir}", file=sys.stderr)
     return 0
 
 
@@ -701,6 +793,9 @@ def cmd_purge(args, root: Path) -> int:
     if not args.yes:
         print("safe-unlink: refusing — pass --yes to confirm permanent deletion", file=sys.stderr)
         return 3
+    if batch_dir.parent != legacy_trash_root(root):
+        print("safe-unlink: canonical holding permits recovery only", file=sys.stderr)
+        return 3
     shutil.rmtree(batch_dir)
     _append_ledger(root, {"op": "purge", "batch_id": args.batch_id, "item_count": count, "size_bytes": size, "ts": _now_iso()})
     print(f"safe-unlink: purged batch {args.batch_id} ({count} item(s), {size}B)")
@@ -708,9 +803,9 @@ def cmd_purge(args, root: Path) -> int:
 
 
 def cmd_purge_older_than(args, root: Path) -> int:
-    tr = trash_root(root)
-    if not tr.is_dir():
-        print("(trash empty)")
+    batches = _batch_dirs(root, legacy_only=True)
+    if not batches:
+        print("(legacy trash empty)")
         return 0
     m = re.fullmatch(r"(\d+)d", args.older_than)
     if not m:
@@ -719,9 +814,7 @@ def cmd_purge_older_than(args, root: Path) -> int:
     days = int(m.group(1))
     cutoff = time.time() - days * 86400
     targets = []
-    for b in sorted(tr.iterdir()):
-        if not b.is_dir():
-            continue
+    for b in batches:
         try:
             mtime = b.stat().st_mtime
         except OSError:
@@ -758,14 +851,13 @@ def cmd_purge_older_than(args, root: Path) -> int:
 
 def cmd_status(root: Path) -> int:
     tr = trash_root(root)
-    tr.mkdir(parents=True, exist_ok=True)
-    batches = [p for p in tr.iterdir() if p.is_dir()]
+    batches = _batch_dirs(root)
     total_size = 0
     for b in batches:
         s = _batch_summary(b)
         if s:
             total_size += s[1]
-    print(f"safe-unlink trash: root={tr} batches={len(batches)} size={total_size}B")
+    print(f"safe-unlink trash: root={tr} batches={len(batches)} size={total_size}B legacy={legacy_trash_root(root)}")
     return 0
 
 

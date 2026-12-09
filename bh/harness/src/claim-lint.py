@@ -11,12 +11,23 @@ import yaml
 W = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 KEY = re.compile(r"會自動|自動(喚醒|接任|移|同步|轉移|產生)|照常|不斷線|每\s*\d+\s*(秒|分)|常駐|自起|哨兵|不綁定任何機器|不能讓任何 BH 功能停")
 RID = re.compile(r"R131L\d+")
+MODULE_INDEX = re.compile(r"全文在 `(?:L1/)?GLOBAL/modules/[^/`]+\.md`")
+
+
+# A prohibition describes work we must avoid, not a claim that a daemon exists.
+SCAN_PROHIBITION = re.compile(r"不為[^，；。\n]{1,12}另起常駐掃描")
+
+
+def is_runtime_claim(line):
+    return KEY.search(SCAN_PROHIBITION.sub("", line)) is not None
 
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--harness", default=str(W / "Obsidian/BH/Harness")); ap.add_argument("--init-exempt", action="store_true")
     a = ap.parse_args()
-    g = [l for l in (Path(a.harness) / "GLOBAL/GLOBAL.md").read_text(encoding="utf-8").splitlines() if "全文在 `L1/GLOBAL/modules/" not in l]
+    global_path = Path(a.harness) / "GLOBAL/GLOBAL.md"
+    g = [line for line in global_path.read_text(encoding="utf-8").splitlines()
+         if not MODULE_INDEX.search(line)]
     # r1685（Arthur 12-07 04:08 第一性原理代謝）：條文搬到 GLOBAL/modules/ 後一樣要配探針；索引行不是條文，條文在模組裡照查。
     for mf in sorted((Path(a.harness) / "GLOBAL/modules").glob("*.md")):
         g += mf.read_text(encoding="utf-8").splitlines()
@@ -27,7 +38,7 @@ def main():
     ex = (yaml.safe_load(ef.read_text(encoding="utf-8")) or {}).get("exempt", {}) if ef.exists() else {}
     miss = []
     for n, l in enumerate(g, 1):
-        if not l.lstrip().startswith("- ") or not KEY.search(l):
+        if not l.lstrip().startswith("- ") or not is_runtime_claim(l):
             continue
         ids = RID.findall(l[:200])
         key = ids[0] if ids else "L%d:%s" % (n, l.strip()[2:24])

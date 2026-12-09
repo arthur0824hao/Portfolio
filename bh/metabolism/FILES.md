@@ -12,5 +12,5 @@
 | src | [disk-md.py](./src/disk-md.py) | 24 | W = os.path.join(os.path.expanduser('~'), 'Work'); D = os.path.join(W, '.bh', 'TEMP', 'PO-Heron', 'disk') |
 | src | [bh-metab-apply.py](./src/bh-metab-apply.py) | 1454 | Librarian v1 requests: reversible, intent-first MOVE; never permanent DELETE. |
 | src | [metabolism-run.py](./src/metabolism-run.py) | 169 | metabolism-run — the Q5 book-traversal metabolism orchestrator (P-Aster-378 Q5=A). |
-| src | [bh-safe-unlink-core.py](./src/bh-safe-unlink-core.py) | 836 | bh-safe-unlink-core.py — batch trash/recover/purge implementation. |
+| src | [bh-safe-unlink-core.py](./src/bh-safe-unlink-core.py) | 928 | bh-safe-unlink-core.py — batch trash/recover/purge implementation. |
 | docs | [METABOLISM-MARKING-SPEC.md](./docs/METABOLISM-MARKING-SPEC.md) | 28 | BH 全量代謝規格 v3 |
