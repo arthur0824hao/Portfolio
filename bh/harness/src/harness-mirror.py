@@ -128,12 +128,38 @@ def new_revision(parent, changed, removed, label):
 PEER_ROOTS = {"node-a": "~/Work", "node-c": "<WORK_ROOT>", "node-b": "<WORK_ROOT>"}
 
 
+NAS_BACKGROUND_PAUSE = Path.home() / ".local/state/bh/node-b-contact.PAUSED"
+NAS_BACKGROUND_SKIP = "SKIPPED_NAS_BACKGROUND_PAUSED"
+
+
+def background_contact_paused(host, destination):
+    # The existing operator pause covers NV960 and configured NAS roots.
+    is_nas = host == "node-b" or re.match(r"^/share/nas[^/]+(?:/|$)", str(destination))
+    if not is_nas:
+        return False
+    try:
+        NAS_BACKGROUND_PAUSE.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True  # Unknown policy cannot authorize a background write.
+    return True
+
+
+def background_contact_state():
+    return {"held_targets": [host for host, root in sorted(PEER_ROOTS.items())
+                             if background_contact_paused(host, root)]}
+
+
 def push_peers(addr):
     import subprocess
     me = socket.gethostname().split(".")[0]
     out = {}
     for h, w in PEER_ROOTS.items():
         if h == me:
+            continue
+        if background_contact_paused(h, w):
+            out[h] = NAS_BACKGROUND_SKIP
             continue
         rd = f"{w}/Obsidian/BH/Harness/revisions"
         try:
@@ -166,6 +192,9 @@ def rescan_peers(addr, hosts):
         w = str(WORK) if h == me else PEER_ROOTS.get(h)
         if not w:
             continue
+        if background_contact_paused(h, w):
+            out[h] = NAS_BACKGROUND_SKIP
+            continue
         cmd = f"python3 {w}/.bh/scripts/po/syncthing-rescan.py --path-suffix Obsidian/BH/Harness --sub {sub}"
         try:
             r = subprocess.run(cmd if h == me else f"timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=8 {h} '{cmd}'",
@@ -188,6 +217,9 @@ def push_pointers(addr, hosts):
     for h in hosts:
         w = PEER_ROOTS.get(h)
         if not w:
+            continue
+        if background_contact_paused(h, w):
+            out[h] = NAS_BACKGROUND_SKIP
             continue
         hd = f"{w}/Obsidian/BH/Harness"
         files = [p for p in ("current.json", "ACTIVE.json", "PROMPT/MANIFEST.yaml") if (H / p).exists()]
@@ -370,7 +402,8 @@ def main():
         last.mkdir(parents=True, exist_ok=True)
         with open(last / "run-log.jsonl", "a", encoding="utf-8") as _f:
             _cs = (H / "current.json").stat()
-            _f.write(json.dumps({"at": now().isoformat(timespec="seconds"), "cur": cur[:12], "request_id": curdoc.get("request_id"), "mtime": _cs.st_mtime, "ctime": _cs.st_ctime, "ino": _cs.st_ino, "state": (st.get("revision") or "")[:12], "regressed": regressed}, ensure_ascii=False) + "\n")
+            _f.write(json.dumps({"at": now().isoformat(timespec="seconds"), "cur": cur[:12], "request_id": curdoc.get("request_id"), "mtime": _cs.st_mtime, "ctime": _cs.st_ctime, "ino": _cs.st_ino, "state": (st.get("revision") or "")[:12], "regressed": regressed,
+                                 "nas_background": background_contact_state()}, ensure_ascii=False) + "\n")
     except Exception:
         pass
     tops = sorted({p.split("/")[0] for p in known}) if known else []
