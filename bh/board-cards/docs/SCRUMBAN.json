@@ -30,7 +30,7 @@
     "seat": [
       "new→Ready（要 Arthur 回答或做事的統一入口，含 grill 卡）",
       "Issue&&Agenda→Ready（處理完）",
-      "Processed→Accepted（處理完自己移；需 Arthur 再看就另開新卡進 Ready，舊卡寫「接續見 [[新卡]]」）"
+      "Processed 由寫卡席處理：需 Arthur 再看或決定，改原卡後移回 Ready；已處理則留言「已處理」後移 Accepted。與原卡無關的新事另開新卡進 Ready。"
     ],
     "Arthur": [
       "Ready→Active",
@@ -38,7 +38,7 @@
       "Active→Issue&&Agenda（他對卡有問題）"
     ],
     "managing_PO": [
-      "Processed→Accepted：只代作停用或失能的寫卡席；寫卡席自己處理完自己移（Arthur 2026-12-02 21:14 WB「我再次重申  移到Processed=你處理後移到accepted(可以代謝收掉)  移到I&A代表本卷我不希望收掉  你處理後要放回ready」；12-02 改，原為「owner 已處理＋核讀」）",
+      "Processed：管理 PO 只代作停用或失能的寫卡席，並沿同一動線處理。要 Arthur 再決定，改原卡後移回 Ready；已處理則留言後移 Accepted。",
       "Accepted→hot-mover 收進 .bh/Metabolism/cold（R131L127，可還原）"
     ]
   }
