@@ -557,7 +557,7 @@ def lint_card(path):
     # 卡的「分類」＝GLOSSARY handoff.<category> 六類；卷（檔名「…卷｜」）的 kind＝卷種
     _HANDOFF = ('notice', 'request', 'action', 'decision', 'result', 'incident')
     _VOL_KINDS = ('plan', 'discuss', 'report', 'approve', 'teach', 'residual', 'action')  # action：Arthur 12-09 20:05
-    if re.match(r'^[^｜/]*卷｜', p.name):
+    if re.match(r'^[^｜/]*卷｜', p.name) or str(fm.get('role', '')).strip() == 'volume':  # role: volume＝卷（PO-Heron 12-10，hot_place 同步）
         if str(fm.get('kind', '')).strip() not in _VOL_KINDS:
             add('CARD_KIND', '卷的 frontmatter「kind」寫卷種：' + '／'.join(_VOL_KINDS) + '（Arthur 12-07 16:07，bh.mem 1000008287）', str(fm.get('kind', '沒有這欄'))[:20])
     # 只管看板卡（human／scrumban 底下）；知識頁、實驗說明頁不是卡（Study-Heron 1084cdcf978f，PO-Heron r1645）
