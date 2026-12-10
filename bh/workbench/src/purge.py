@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 AGENT = Path(__file__).resolve().parent.parent / "bh_purge_to_delete.py"
 SCAN_TIMEOUT_S = 1000
 PURGE_TIMEOUT_S = 3 * 3600
-PREVIEW_TTL_S = 300  # 三台全掃要好幾分鐘：預覽回上次結果，過期或按重新盤點才在背景重掃
+PREVIEW_TTL_S = 6 * 3600  # PO-Heron 12-10：原 300 秒，每次開首頁就重掃三台 _to_delete，壓垮 node-c 磁碟；改 6 小時，要新的按「重新盤點」
 RUN_ID_RE = re.compile(r"^purge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 
