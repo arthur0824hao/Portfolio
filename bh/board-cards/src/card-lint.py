@@ -40,6 +40,7 @@ import json, os, re, sys, time
 from pathlib import Path
 
 WORK = Path(os.environ.get('WORK_ROOT') or os.path.expanduser('~/Work'))
+ANSWER_QUOTE = re.compile(r'「([^」]*)」|“([^”]*)”|"([^"\n]*)"')
 PRR_COLS = ['這層怎麼讓錯誤一定會出現', '更新方法', '這方法怎麼避免錯誤再次出現', 'current related']
 PRR_FIVE_HEADER = ['層', *PRR_COLS]
 PRR_HEADER = ['Problem', *PRR_COLS, '未來與隱患']
@@ -233,6 +234,9 @@ def _strip_fences(body):
     return '\n'.join(out)
 
 
+ARTHUR_GATE = re.compile(r'gate[：:]\s*(不可逆|付費|(?:他持有的)?新憑證|對外入口|主觀驗收|要他親手)')
+
+
 def lint_card(path):
     p = Path(path)
     text = p.read_text(encoding='utf-8')
@@ -253,7 +257,7 @@ def lint_card(path):
         add('CARD_INLINE_MULTI', 'multiSelect 寫在 ```meta-bind 區塊', '行內 `INPUT[multiSelect…]`')
     if re.search(r'(?m)^\s*INPUT\[', outside):  # Study-Heron 12-07 03:18；Arthur 12-07 03:12「drift:metabind 語法錯誤」
         add('CARD_INPUT_BARE', '回答框寫在 ```meta-bind 圍欄裡；圍欄外裸寫的 INPUT[…] 在 Obsidian 會顯示語法錯誤', '圍欄外有裸寫的 INPUT[…]')
-    n_status = len(re.findall(r'^## (回答|狀態)\s*$', body, flags=re.M))
+    n_status = len(re.findall(r'^## (回答|狀態)[ \t]*$', outside, flags=re.M))
     if n_status > 1:
         add('CARD_STATUS_COUNT', '「## 回答」一段', f'{n_status} 段')
     sel = fm.get('選擇') or []
@@ -280,7 +284,7 @@ def lint_card(path):
     if asks and not re.search(r'作答\.', body):
         if '已查：' not in latest:
             add('CARD_ASK_PRECHECK', '要 Arthur 選或決定的卡，「最新」寫「已查：」Harness 檔與行號、bh.mem 查詢詞（GLOBAL 86）', latest[:40].replace('\n', ' '))
-        if not re.search(r'gate[：:]\s*(不可逆|付費|新憑證|對外入口|主觀驗收|要他親手)', latest):
+        if not ARTHUR_GATE.search(latest):
             add('CARD_ASK_GATE', '要 Arthur 選或決定的卡，「最新」寫「gate：」五類之一（不可逆／付費／他持有的新憑證或對外入口／主觀驗收／要他親手）；五類都不是就別問，先斬後奏（Arthur 12-06 05:04）', latest[:40].replace('\n', ' '))
         mo_owner = re.search(r'Harness 有沒有寫誰做[：:]\s*(\S+)', latest)
         if not mo_owner:
@@ -298,7 +302,7 @@ def lint_card(path):
         blocks = items[1:] if len(items) > 1 else ([inline + '\n' + rest] if inline or rest.strip() else [])
         for blk in blocks:
             head = (re.search(r'(?m)^\d+\.\s.*$', blk) or re.search(r'.+', blk)).group(0)[:40]
-            gm = re.search(r'gate[：:]\s*(不可逆|付費|他持有的新憑證|新憑證|對外入口|主觀驗收|要他親手)', blk)
+            gm = ARTHUR_GATE.search(blk)
             if not gm:
                 add('CARD_ITEM_GATE', '〈要你做什麼〉每一條寫自己的「gate：」五類之一；五類都不是就自己做（GLOBAL L43/L88；P&R-PO-Finch-5）', head)
             if '已查原話' not in blk:
@@ -316,21 +320,23 @@ def lint_card(path):
     for _ln in latest.splitlines():
         if re.search(r'gate[：:]\s*要他親手', _ln) and '被擋 loom' not in _ln and not re.search(r'「[^」]*gate[：:]\s*要他親手', _ln):
             add('CARD_GATE_HANDS', '「要他親手」只用在被擋 loom 也做不了的最終 fallback；可以打包的寫「被擋 loom」（GLOBAL R131L72；bh.mem 1000008270）', _ln.strip()[:40])
-    pos = {}
-    # PO-Heron 12-07（Arthur 2026-12-07 19:20「以後machine的部分抽出來  放到last回答區下面 也就是last回答區 machine  history」）：可選第五段 ## machine，在回答與歷史之間
-    for key, pat in (('最新', r'^## 最新'), ('目前', r'^## 目前'), ('回答', r'^## (回答|狀態)\s*$'), ('machine', r'^## machine\s*$'), ('歷史', r'^## (歷史|先前)')):
-        m = re.search(pat, body, flags=re.M)
-        if m:
-            pos[key] = m.start()
-    seq = [k for k in ('最新', '目前', '回答', 'machine', '歷史') if k in pos]
-    if [k for k in sorted(pos, key=pos.get)] != seq:
-        add('CARD_ORDER', '最新 → 目前 → 回答 →（machine）→ 歷史（r1655 四段；machine 可選，Arthur 12-07 19:20）', ' → '.join(sorted(pos, key=pos.get)))
-    # r1656（PO-Goose 1f20ee6e93e2：舊 lint 放過「缺目前及回答」「最新前有插段＋重複最新」「歷史照貼到最新」）：
+    # Machine evidence may appear between the answer and history outside code fences.
+    h2 = re.findall(r'^## (.+?)[ 	]*$', outside, flags=re.M)
+    names = [
+        '最新' if h.startswith('最新') else
+        '目前' if h.startswith('目前') else
+        '回答' if h in ('回答', '狀態') else
+        '歷史' if h.startswith(('歷史', '先前')) else
+        'machine' if h.lower() == 'machine' else h
+        for h in h2
+    ]
+    expected_order = ('最新', '目前', '回答', 'machine', '歷史')
+    actual_order = list(dict.fromkeys(name for name in names if name in expected_order))
+    if actual_order != [name for name in expected_order if name in actual_order]:
+        add('CARD_ORDER', '最新 → 目前 → 回答 →（machine）→ 歷史（r1655 四段；machine 可選，Arthur 12-07 19:20）', ' → '.join(actual_order))
     # 看板卡（有 meta-bind 按鈕）H2 一律四段各一次；最新之前除卡名 H1 不得有 H2；最新裡不得有舊版段
-    _board = 'meta-bind-button' in body or ('欄' in fm and any(x in str(p) for x in ('/human/hot/', '/human/processing/')))  # r1656c（PO-Goose d52e8dbab0d6）：控制被弄丟的卡也要報
+    _board = 'meta-bind-button' in body or ('欄' in fm and any(x in p.as_posix() for x in ('/human/hot/', '/human/processing/')))
     if _board:
-        h2 = re.findall(r'^## (.+?)\s*$', body, flags=re.M)
-        names = [('最新' if h.startswith('最新') else '目前' if h.startswith('目前') else '回答' if h in ('回答', '狀態') else '歷史' if h.startswith(('歷史', '先前')) else 'machine' if h.strip().lower() == 'machine' else h) for h in h2]
         if names.count('machine') > 1: add('CARD_LAYOUT_SECTIONS', '## machine 至多一次（回答下面、歷史上面）', 'machine 出現 ' + str(names.count('machine')) + ' 次')
         for k in ('最新', '目前', '回答', '歷史'):
             n = names.count(k)
@@ -346,7 +352,7 @@ def lint_card(path):
         if ml and re.search(r'(?m)^#{3,4} .*(早一版|舊版|先前版|上一版|\d{2}-\d{2} \d{2}[:：]\d{2}.{0,6}版)', ml.group(0)):
             add('CARD_LATEST_HAS_HISTORY', '最新只放新進來的；舊版段搬到「## 歷史」，還有更動要看的搬「## 目前」', re.search(r'(?m)^#{3,4} .*(早一版|舊版|先前版|上一版|\d{2}-\d{2} \d{2}[:：]\d{2}.{0,6}版).*$', ml.group(0)).group(0)[:40])
     # r1655：舊版面的「## 狀態」「## 目前（你的回答與狀態）」改成「## 回答」；H2 只留 最新／目前／回答／歷史（認可卷的實驗段除外）
-    if re.search(r'^## 狀態\s*$', body, flags=re.M) or re.search(r'^## 目前（你的回答與狀態）', body, flags=re.M):
+    if re.search(r'^## 狀態[ \t]*$', outside, flags=re.M) or re.search(r'^## 目前（你的回答與狀態）', outside, flags=re.M):
         add('CARD_LAYOUT_V2', '四段版面：## 最新／## 目前（有更動要你看的）／## 回答（按鈕、選擇、其他、回答框）／## 歷史', '還用舊的「## 狀態」或「## 目前（你的回答與狀態）」')
     # PO-Heron r1596（Arthur 11-30 Speech B 討論卷 d9「drift: 沒有清掉輸入框  你可以呈現我已選了什麼  但是如果輸入框沒清空我就會以為你輪空了」；格式 Study-Heron 221b6ae28490）
     mh = re.search(r'^## (歷史|先前).*', body, flags=re.M | re.S)
@@ -359,7 +365,7 @@ def lint_card(path):
         if isinstance(fm, dict) and fm.get('其他'): vals.append(('其他', fm.get('其他')))
         # r1661（PO-Goose 54ed92618238）：跟 CARD_ANSWER_UNPROCESSED 共用當前值身分——歷史要有「」“”"" 整句等於當前值的引文才算寫進歷史，
         # 不再比前 30 字子字串；同一值被判未處理時不要求清空（見 return 前）
-        _qs = [re.sub(r'\s+', '', _x) for _t in re.findall(r'「([^」]*)」|“([^”]*)”|"([^"\n]*)"', htxt) for _x in _t if _x]
+        _qs = [re.sub(r'\s+', '', _x) for _t in ANSWER_QUOTE.findall(htxt) for _x in _t if _x]
         for key, v in vals:
             s = re.sub(r'\s+', '', str(v or ''))
             if s and s in _qs:
@@ -630,10 +636,10 @@ def lint_card(path):
                       for _m in re.finditer(r'處置\[' + re.escape(_k) + r'@' + _sig + r'\][:：]((?:[^\n]|\n(?!\s*\n))*)', _body_wo))
             _full = re.sub(r'\s+', '', _v)
             # 引用要是完整引文：引號內去空白後整句等於當前值，不是較長舊句的子字串
-            _quoted = lambda _pp: any(re.sub(r'\s+', '', _x) == _full for _t in re.findall(r'「([^」]*)」|“([^”]*)”|"([^"\n]*)"', _pp) for _x in _t if _x)
+            _quoted = lambda _pp: any(re.sub(r'\s+', '', _x) == _full for _t in ANSWER_QUOTE.findall(_pp) for _x in _t if _x)
             if not _ok:
                 for _pp in re.split(r'\n\s*\n', _body_wo):
-                    _pp_nq = re.sub(r'「[^」]*」|“[^”]*”', '', _pp)  # r1692：引文裡的「未完成」是 Arthur 的話，不算待辦
+                    _pp_nq = ANSWER_QUOTE.sub(' ', _pp)  # r1692：引文裡的「未完成」是 Arthur 的話，不算待辦
                     if _full and _quoted(_pp) and re.search(_DONE, _pp_nq) and not re.search(_NOT, _pp_nq):
                         _ok = True; break
             if _head and not _ok:
