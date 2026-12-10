@@ -19,6 +19,7 @@
   CARD_ASK_OWNER      要 Arthur 選或決定時「最新」寫「Harness 有沒有寫誰做：」，寫「有」就擋（PO-Heron r1692）
   CARD_ORDER          段落順序：最新 → 目前 → 回答 → 歷史（r1655：Arthur 2026-12-03 02:49／02:53 Study-Heron chat「最新(新進來的)／目前(之前的 有更動要我看的=residual)／回答(就是回答區與狀態)／歷史(之前的 沒有新的我不需要看)」（Study-Heron 6af813d8231d 轉；PO-Heron r1655））
   CARD_BP_METHOD_COORD drift BP 層表「更新方法」要有 BH 座標與行號（r1554）
+  CARD_DRIFT_TWO_PO   drift BP 卡進 hot Ready 前兩位 PO 都要在「已審核」留章（Arthur 12-08 前；PO-Heron 12-10）
   CARD_OTHER_RESIDUE  清空的「其他」不得掛縮排殘行（r1554）
   CARD_DISCUSS_MERGE  討論卷不另開「本輪」「你問的」小段（r1560）
   CARD_TRAIN_REPORT   有「### 訓練過程」的卡：表、五列、疊圖、判讀、下一步（r1566）
@@ -458,6 +459,12 @@ def lint_card(path):
         # Arthur 2026-11-30 15:17 WB「打不開?」：庫根就是 Main，連結寫 [[Main/…]] 點不開；卡會搬家，寫卡名就好
         add('CARD_WIKILINK_VAULT_ROOT', '連結只寫卡名或從庫根（Main 之下）寫起', '有 [[Main/…')
     if p.name.startswith("回報：drift BP"):
+        # Arthur（drift BP 12-07 14-31 其他欄，12-08 01:25 前）「以後所有Drift卡都要雙方POreview過」：進 hot Ready 前兩位 PO 都要在「已審核」留章（GLOBAL R131L152 下一條；PO-Heron 12-10）
+        if '/human/hot/' in str(p.resolve()) and str(fm.get('欄', '')).strip() == 'Ready' and str(fm.get('更新', '')) >= '2026-12-10':
+            _rv = ' '.join(str(x) for x in (fm.get('已審核') or []))
+            _miss = [po for po, al in (('PO-Heron', ('PO-Heron', 'PO-Finch')), ('PO-Goose', ('PO-Goose',))) if not any(x in _rv for x in al)]
+            if _miss:
+                add('CARD_DRIFT_TWO_PO', 'drift BP 卡進 hot Ready 前，PO-Heron 與 PO-Goose 都要在「已審核」留「<PO> MM-DD HH:MM」（Arthur「以後所有Drift卡都要雙方POreview過」）', '缺 ' + '、'.join(_miss))
         # Arthur 2026-11-25 01:23「你drift report 卡的格式固定好 我說要加的要加」：照 模板/drift BP 回報卡.md（R131L152）
         m = re.search(r"^## 最新.*?(?=^## (?:回答|狀態|歷史))", body, flags=re.M | re.S)  # r1656c：BP 本體在最新或目前都算（新回覆進來後 BP 本體會降到目前）
         latest = m.group(0) if m else ""
