@@ -63,6 +63,10 @@ def observe(c):
     return {"value": v, "ok": ok, "why": why, "seconds": sec, "raw": out[:200]}
 
 
+def log_name(at):
+    return "%s-%s.jsonl" % (at[:10], os.uname().nodename.split(".")[0].lower())
+
+
 def sync_cases(results, at):
     data = load(CASES)
     nodes = data.setdefault("nodes", [])
@@ -83,7 +87,7 @@ def sync_cases(results, at):
             nid = "C-%s-%s" % (cid, at[:16].replace(":", "").replace("-", "").replace("T", ""))
             n = {"id": nid, "label": "檢查書偏離：%s＝%s（預期 %s）" % (cid, r["value"], r["expect"]),
                  "layer": "L0", "state": "open", "check": cid, "observed": at, "verified": True,
-                 "evidence": "Obsidian.BH:books/檢查書/log/%s.jsonl" % at[:10], "because": []}
+                 "evidence": "Obsidian.BH:books/檢查書/log/" + log_name(at), "because": []}
             if n["id"] not in byid:
                 nodes.append(n); opened.append(nid)
         elif r["ok"] and open_case is not None:
@@ -137,7 +141,7 @@ def run(landing=False):
           "cases_opened": opened, "cases_healed": healed}
     (STATE / "status.json").write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
     (BOOK / "log").mkdir(exist_ok=True)
-    with open(BOOK / "log" / ("%s-%s.jsonl" % (at[:10], me)), "a", encoding="utf-8") as f:
+    with open(BOOK / "log" / log_name(at), "a", encoding="utf-8") as f:
         f.write(json.dumps({"at": at, "results": results, "opened": opened, "healed": healed}, ensure_ascii=False) + "\n")
     for cid, r in results.items():
         print("CHECK", cid, "OK" if r["ok"] else "DEVIATION", r["value"], r["expect"], r["why"])

@@ -951,6 +951,23 @@ def _peek_result(seat, state, current_snapshot=None):
         "new_letters": new_letters, "new_cards": new_cards,
         "arthur_new_items": arthur_new, "local_changes": local_changes,
     }
+def matching_release(seat, head, receipt):
+    """A tail receipt applies only to its own seat and observed head iteration."""
+    if not (head and receipt and head.get("seat") == receipt.get("seat") == seat
+            and head.get("head_at") and head["head_at"] == receipt.get("head_at")
+            and type(head.get("loop")) is int and head["loop"] == receipt.get("loops")
+            and isinstance(receipt.get("release_id"), str) and receipt["release_id"]):
+        return False
+    if "head_epoch" in receipt and receipt["head_epoch"] != head.get("head_epoch"):
+        return False
+    try:
+        opened = datetime.fromisoformat(head["head_at"])
+        closed = datetime.fromisoformat(receipt["at"])
+        return opened.tzinfo is not None and closed.tzinfo is not None and closed >= opened
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
 def read_only_surface(seat):
     """Read the actual compiled panel, persisted head and CLI peek verdict without writes."""
     global READ_ONLY
@@ -978,7 +995,8 @@ def read_only_surface(seat):
                 peek = _peek_result(seat, state, current_snapshot=current)
                 pre = state["pre"]
                 head = {
-                    "state": "STALE_HEAD" if peek["state"] == "STALE_HEAD" else "OK",
+                    "state": ("RELEASED" if matching_release(seat, state, release) else
+                              "STALE_HEAD" if peek["state"] == "STALE_HEAD" else "OK"),
                     "head_at": state["head_at"],
                     "loop": state["loop"],
                     "last_release": release.get("release_id") if release else None,
@@ -1039,7 +1057,7 @@ def peek_summary(seat):
 def release(seat, st, carried):
     body = json.dumps({"seat": seat, "head_at": st["head_at"], "loop": st["loop"], "carried": carried}, sort_keys=True)
     rid = hashlib.sha256((body + _now()).encode()).hexdigest()[:12]
-    rec = {"release_id": rid, "seat": seat, "at": _now(), "head_at": st["head_at"], "loops": st["loop"],
+    rec = {"release_id": rid, "seat": seat, "at": _now(), "head_at": st["head_at"], "head_epoch": st["head_epoch"], "loops": st["loop"],
            "harness": st.get("harness"), "carried_to_next_round": carried}
     (STATE / f"{seat}.release.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     _board(seat)
@@ -1059,8 +1077,13 @@ def tail(seat):
     if not sp.exists():
         print("PANEL BLOCKED NO_HEAD：本輪沒有 head 讀數，先跑 panel.py head"); return 1
     st = json.loads(sp.read_text(encoding="utf-8"))
+    def refused(code, reason):
+        import panel_attempt
+        panel_attempt.record(STATE, seat, (st["head_at"], st["head_epoch"]), "panel-tail", [reason])
+        return code
+
     if time.time() - st["head_epoch"] > 6 * 3600:
-        print("PANEL BLOCKED STALE_HEAD：head 讀數超過 6 小時（多半是對話壓縮後沒重跑），先跑 panel.py head"); return 1
+        print("PANEL BLOCKED STALE_HEAD：head 讀數超過 6 小時（多半是對話壓縮後沒重跑），先跑 panel.py head"); return refused(1, "STALE_HEAD")
     open_items, unverified, new_letters, new_cards, arthur_new, local_changes = evaluate(seat, st)
     n_new = len(new_letters) + len(new_cards) + sum(change["event"] != "new_card" for change in local_changes)
     print(json.dumps({"pre_open": len(open_items), "new": n_new, "arthur_new": len(arthur_new),
@@ -1069,9 +1092,9 @@ def tail(seat):
         print("OPEN", k, v)
     _report_local_changes(local_changes)
     if any(item.startswith("inbox") for item in unverified):
-        print("PANEL UNVERIFIED：", ",".join(unverified), "讀不到，不放行；超過 30 分鐘就開卡給 Arthur"); return 3
+        print("PANEL UNVERIFIED：", ",".join(unverified), "讀不到，不放行；超過 30 分鐘就開卡給 Arthur"); return refused(3, "SOURCE_UNVERIFIED")
     if open_items:
-        print("PANEL BLOCKED：本輪事務尚未完成 disposition"); return 1
+        print("PANEL BLOCKED：本輪事務尚未完成 disposition"); return refused(1, "OPEN_DISPOSITIONS")
     if (n_new >= NEW_THRESHOLD or arthur_new or local_changes) and st["loop"] < MAX_LOOPS:
         head(seat, loop=st["loop"] + 1, carried=st.get("carried"))
         for n in new_letters:
@@ -1079,7 +1102,7 @@ def tail(seat):
         nxt = st["loop"] + 1
         print(f"PANEL LOOP_TO_HEAD：worktime 中新增 {n_new} 項（Arthur {len(arthur_new)}），已重跑 head，第 {nxt} 圈"); return 2
     if unverified:
-        print("PANEL UNVERIFIED：", ",".join(unverified), "讀不到，不放行；超過 30 分鐘就開卡給 Arthur"); return 3
+        print("PANEL UNVERIFIED：", ",".join(unverified), "讀不到，不放行；超過 30 分鐘就開卡給 Arthur"); return refused(3, "SOURCE_UNVERIFIED")
     carried = new_letters + [c["title"][:60] for c in new_cards]
     carried.extend(f'{change["event"]}: {change["card"].get("id")}' for change in local_changes)
     # 根問題帳逾期棘輪（PO-Heron r1692；Arthur 2026-12-07 09:59「還有持續追蹤 還有你的panel在說謊」：worktime tail 的
@@ -1094,13 +1117,13 @@ def tail(seat):
             print("ROOT_STALE", _r[0], _r[2], _r[1])
         print("ROOT_STALE_COUNT", len(_rs), "上次放行", _prev)
         if _prev is not None and len(_rs) > 0 and len(_rs) >= _prev:
-            print(f"PANEL BLOCKED ROOT_STALE：根問題帳逾期 {len(_rs)} 條，沒有比上次放行（{_prev}）少；本輪至少關掉或重排一條（附讀回），不能只改日期"); return 1
+            print(f"PANEL BLOCKED ROOT_STALE：根問題帳逾期 {len(_rs)} 條，沒有比上次放行（{_prev}）少；本輪至少關掉或重排一條（附讀回），不能只改日期"); return refused(1, "ROOT_STALE")
     except Exception as _e:
         _rs, _rp = None, None
         print("ROOT_STALE_CHECK_ERROR", type(_e).__name__, str(_e)[:120])
     root_verdict = check_root_return(seat)
     if root_verdict.status != "UNSCOPED" and root_return_gate.output(root_verdict, "checkpoint"):
-        return 4
+        return refused(4, "ROOT_RETURN")
     rid = release(seat, st, carried)
     if _rs is not None and _rp is not None:
         _rp.write_text(json.dumps({"count": len(_rs), "release": rid, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, ensure_ascii=False), encoding="utf-8")

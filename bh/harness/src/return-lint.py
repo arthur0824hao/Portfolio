@@ -26,7 +26,7 @@ import root_return_gate
 import worktime as wt
 
 
-def panel_gate(text):
+def panel_gate(text, raw=None):
     first = text.lstrip().splitlines()[0] if text.strip() else ""
     seat = first.split("｜")[0].strip().lstrip("#").strip()
     try:
@@ -51,6 +51,13 @@ def panel_gate(text):
     for line in out.splitlines():
         print("PANEL|", line)
     if r.returncode == 0:
+        release = re.search(r"^PANEL RELEASE ([0-9a-f]{12})", out, re.MULTILINE)
+        if own and raw and release and seat.endswith("-Goose"):
+            import round_handoff
+            try:
+                print("HOT_HANDOFF", round_handoff.from_release(WORK, seat, text, raw, release[1]))
+            except (OSError, ValueError, KeyError) as exc:
+                print("HOT_HANDOFF UNKNOWN", str(exc))
         return []
     if not own:
         print("PANEL_GATE_ADVISORY", seat, "不是本席（BH_SEAT 未設成", seat + "），只讀 peek，不改它的 panel")
@@ -962,6 +969,9 @@ def main():
         tail3 = contract["endstate_fields"][7:]
         if not any(re.search(r"^\s*(?:[-*]\s+)?(?:\*\*)?" + re.escape(f) + r"(?:\*\*)?[：:]", body, re.MULTILINE) for f in tail3):
             contract = dict(contract, endstate_fields=contract["endstate_fields"][:7])
+    import panel_attempt
+    panel_state = Path.home() / ".local/state/bh/panel"
+    own_head = panel_attempt.head_key(panel_state, seat) if os.environ.get("BH_SEAT") == seat else None
     diffs = pre + _layout_diffs(text, contract)
     if contract.get("card_mode"):
         # v11：結論、p&r、Grill 在卡上；權限字眼與 P&R sensor 改查卡。
@@ -1011,8 +1021,12 @@ def main():
         if blocked_kind(ctx) == "a2" or re.search(r"最終 ?fallback", ctx):
             continue
         diffs.append({'clause': 'BLOCKED_HANDOFF_PHRASE', 'expected': '需要審核被擋時先打 blocked loom，Arthur 親做是最終 fallback（GLOBAL〈六〉(a1)）', 'actual': m.group(0)})
+    if diffs:
+        panel_attempt.record(panel_state, seat, own_head, "return-lint", [d["clause"] for d in diffs])
     if not diffs:
-        diffs = panel_gate(text)
+        diffs = panel_gate(text, raw_text)
+        if any(d.get("clause") == "ROOT_RETURN" for d in diffs):
+            panel_attempt.record(panel_state, seat, own_head, "return-lint", ["ROOT_RETURN"])
     for d in diffs:
         print(json.dumps(d, ensure_ascii=False))
     if not diffs:

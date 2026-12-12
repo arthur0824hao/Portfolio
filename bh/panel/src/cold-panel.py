@@ -113,18 +113,26 @@ def seat_pages():
             r = pb._j(pb.STATE / f"{seat}.release.json")
             local_at = (h or {}).get("head_at") or ""
             published_at = row.get("head_at") or ""
+            latest_is_published = False
+            if published_at and row["status"] in ("已放行", "head 之後還沒放行"):
+                try:
+                    published_time = datetime.fromisoformat(published_at)
+                    latest_is_published = published_time.tzinfo is not None and (
+                        not local_at or published_time > datetime.fromisoformat(local_at))
+                except (TypeError, ValueError):
+                    pass
             if seat in _disabled:
                 row["status"] = "停用"
             else:
-                if published_at and published_at > local_at and row["status"] in ("已放行", "head 之後還沒放行"):
+                if latest_is_published:
                     pass  # The published foreign head can be newer than this node's cache.
                 elif not h:
                     row["status"] = "本機沒有開工讀數"
-                elif r and r.get("head_at") == h.get("head_at"):
+                elif pb.panel.matching_release(seat, h, r):
                     row["status"] = "已放行"
                 else:
                     row["status"] = "head 之後還沒放行"
-            row["head_at"] = max(local_at, published_at) or None
+            row["head_at"] = (published_at if latest_is_published else local_at) or None
         except Exception:
             pass
         root = WORK / ".bh/Thread" / kind / seat

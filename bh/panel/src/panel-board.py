@@ -86,7 +86,7 @@ def render(selected_seat):
         cry = STATE / f"{seat}.cry.md"
         heads = [x for x in p["items"] if x["phase"] == "head"]; tails = [x for x in p["items"] if x["phase"] == "tail"]
         status = "disable" if seat in disabled else ("從沒跑過 panel" if not h else
-                 ("已放行" if r and r.get("head_at") == h.get("head_at") else "head 之後還沒放行"))
+                 ("已放行" if panel.matching_release(seat, h, r) else "head 之後還沒放行"))
         pre = (h or {}).get("pre") or {}
         tt = pre.get("target_tree") or {}
         cnt = tt.get("counts") or {}

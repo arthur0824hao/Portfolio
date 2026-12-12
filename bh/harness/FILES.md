@@ -9,8 +9,8 @@
 | src | [harness-aligned.py](./src/harness-aligned.py) | 16 | 檢查書 harness-aligned：本機 Harness current.json revision 是否等於主節點的（相同 0、不同 1、讀不到主節點就不印→檢查書記 unparsable）。PO-Heron r1690""" |
 | src | [primary-lease.py](./src/primary-lease.py) | 142 | 主節點租約（PO-Heron r1690；Arthur 12-06 05:06「那他開不了就不應該是主節點啊 BH節點網要自動處理啊」）。 |
 | src | [claim-lint.py](./src/claim-lint.py) | 66 | claim-lint（PO-Heron r1692）：GLOBAL 裡宣告系統會自己做的事，檢查書要有 claim 指到它的 R131L 編號。 |
-| src | [checkbook.py](./src/checkbook.py) | 181 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
-| src | [return-lint.py](./src/return-lint.py) | 1026 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
+| src | [checkbook.py](./src/checkbook.py) | 185 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
+| src | [return-lint.py](./src/return-lint.py) | 1040 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
 | src | [registry-coverage.py](./src/registry-coverage.py) | 57 | registry-coverage — 物件註冊表覆蓋檢查（PO-Heron r1561）。 |
 | src | [harness-project.py](./src/harness-project.py) | 460 | harness-project.py -- bh harness-project: render .bh/config/harness-book.yaml into per-platform |
 | src | [test_harness_mirror_regress.py](./src/test_harness_mirror_regress.py) | 37 | 指標倒退防護測例（PO-Heron r1672，PR-PO-Heron-432）：看過的舊指標檔回流要蓋回；新 request_id 的回滾照做。""" |
@@ -29,7 +29,7 @@
 | docs | [module-ownership.md](./docs/module-ownership.md) | 17 | IR｜模組責任與前後端解耦 |
 | docs | [naming-and-commit.md](./docs/naming-and-commit.md) | 13 | IR｜命名與 commit |
 | docs | [one-worktree-per-id.md](./docs/one-worktree-per-id.md) | 4 | IR｜一個 ID 一個 worktree |
-| docs | [rule-conflict-propose.md](./docs/rule-conflict-propose.md) | 4 | IR｜規則牴觸時主動提出修法 |
+| docs | [rule-conflict-propose.md](./docs/rule-conflict-propose.md) | 6 | IR｜規則牴觸時主動提出修法 |
 | docs | [scheduler-approval.md](./docs/scheduler-approval.md) | 6 | IR｜排程批准（含 return_nonempty） |
 | docs | [shared-host-home-only.md](./docs/shared-host-home-only.md) | 4 | IR｜共用實驗機只在自己的 home 讀寫 |
 | docs | [shell-zsh.md](./docs/shell-zsh.md) | 11 | IR｜shell script 一律 zsh |
