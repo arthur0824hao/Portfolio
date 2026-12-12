@@ -48,6 +48,8 @@ def _nodes(work_root: Path) -> list[dict[str, Any]]:
     for n in nodes if isinstance(nodes, list) else []:
         if (isinstance(n, dict) and NAME_RE.match(str(n.get("name", ""))) and n.get("transport") in ("local", "ssh")
                 and isinstance(n.get("roots"), list) and n["roots"]):
+            if n["name"].lower() == "node-b" or any("/nas" in r.lower() for r in n["roots"]):
+                continue  # retired for routine work, including fallback jobs
             ok.append(n)
     if not ok:
         raise HTTPException(status_code=503, detail="節點清單是空的")
@@ -211,21 +213,30 @@ def _card(hot: Path, run_id: str, packs: list[tuple[str, dict[str, Any], str, di
     local = datetime.now(tz).astimezone()
     title = f"被擋 loom｜{WRITER} {len(packs)} 件（{local:%m-%d %H}）"
     lines = []
+    diagnostics = []
     for i, (zname, node, why, planned) in enumerate(packs, 1):
         size = (planned or {}).get("bytes")
         human = f"{size / 1e9:.1f} GB" if isinstance(size, int) else "大小未知"
         items = (planned or {}).get("items", "?")
-        lines.append(f"{i}. `Work@{os.uname().nodename.split('.')[0]}:.bh/Loom&Weave/blocked-looms/{zname}`：刪 {node['name']} 上全部 _to_delete（{items} 件，{human}）。")
-        lines.append("")
-        lines.append(f"   這台按清除時沒刪成：{why[:90]}。撤回＝包留在 blocked-looms 不動。")
-        lines.append("")
+        lines.append(f"{i}. {node['name']} 的待刪資料夾清除失敗（預覽 {items} 件，{human}）。")
+        technical = " ".join(why.split())[:90]
+        diagnostics.append(
+            f"- {node['name']}：{technical}。備用執行包 `Work@{os.uname().nodename.split('.')[0]}:.bh/Loom&Weave/blocked-looms/{zname}`。"
+        )
     body = "\n".join([
         "---", '編號: ""', f"工作包: {title}", "欄: Ready", "類: Human", "Domain: BH", "分類: action", "常駐: false",
         "選擇: []", '其他: ""', "Owner: Arthur", "管理 PO: PO-Heron", f"writer: {WRITER}", "executor: Weaver", "已審核: []",
         f'來源: "WB 清除 {run_id}；Arthur 12-06 16:50 刪除流程"', 'WPT: ""', "上層: []", "子項: []", "依賴: []", "被依賴: []", f"建立時間: {local:%Y-%m-%d %H:%M}", f"更新: {local:%Y-%m-%d %H:%M}", 'notion: ""', "---", "",
         f"# {title}", "", "## 最新", "", *lines, "",
-        "已查：按鈕預覽與刪除的回執在 WB `/api/purge/run/" + run_id + "`。", "",
-        "## 目前", "", "放行＝把包移到 `Loom&Weave/` 根目錄；不放就在「其他」寫「不放」。", "", "## 歷史", "", f"- {local:%m-%d %H:%M} WB 清除 {run_id} 開卡。", ""])
+        "已查：工作台已記錄這次的預覽和清除結果。", "",
+        "## 目前", "", "沒有。", "",
+        "## 回答", "",
+        "狀態：備用執行包等待放行。",
+        "放行方式：把備用執行包移到 `Loom&Weave/` 根目錄。執行後無法還原。",
+        "若決定保留資料，在「其他」寫「不放」，執行包留在原處。", "",
+        "其他：", "```meta-bind", "INPUT[textArea:其他]", "```", "",
+        "## machine", "", f"- 結果回條：`/api/purge/run/{run_id}`。", *diagnostics, "",
+        "## 歷史", "", f"- {local:%m-%d %H:%M} 工作台記錄清除失敗。", ""])
     p = hot / f"{title}.md"
     p.write_text(body, encoding="utf-8")
     return p
@@ -265,7 +276,10 @@ def _manifest_path() -> Path:
 
 def _sensor_path() -> Path:
     raw = os.environ.get("BH_PURGE_SENSOR_STATUS", "").strip()
-    return Path(raw) if raw else Path.home() / ".local/state/bh/purge-manifest/status.json"
+    state = Path.home()/".local/state/bh/purge-manifest"
+    if os.uname().nodename.lower().split(".")[0]=="node-c":
+        state /= "node-c"
+    return Path(raw) if raw else state/"status.json"
 
 
 def _sha256(path: Path) -> str | None:
@@ -294,10 +308,20 @@ def _guard() -> dict[str, Any]:
         age = time.time() - float(s.get("checked_epoch", 0))
         sensor = {"checked_at": s.get("checked_at"), "stale": age > SENSOR_STALE_S,
                   "mismatches": s.get("mismatches", []), "unreachable": s.get("unreachable", [])}
-        if age <= SENSOR_STALE_S:
+        import hashlib
+        pinned=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()
+        if (not 0 <= age <= SENSOR_STALE_S or s.get("host") != os.uname().nodename.lower().split(".")[0]
+                or s.get("manifest_sha256")!=pinned):
+            bad.append("檢查已逾時或來源不符")
+        else:
+            rows={(x["node"],x["path"]):x.get("got") for x in s["files"]}
+            for node in ("node-c","node-a"):
+                for rel,spec in files.items():
+                    if not spec.get("sha256") or rows.get((node,rel))!=spec["sha256"]:
+                        bad.append(node+":"+rel)
             bad += [f"{m.get('node')}:{m.get('path')}" for m in s.get("mismatches", [])]
-    except (OSError, ValueError, TypeError, AttributeError):
-        pass
+    except (OSError, ValueError, TypeError, AttributeError,KeyError):
+        bad.append("無有效檢查紀錄")
     why = "" if not bad else "程式跟部署清單不符：" + "、".join(bad[:6]) + "；清除先停用，等部署修好"
     return {"ok": not bad, "bad": bad, "why": why, "sensor": sensor}
 
@@ -329,12 +353,13 @@ def create_purge_router(work_root: Path, require_login: Callable, require_admin:
     def preview(fresh: bool) -> dict[str, Any]:
         with lock:
             stale = not cache.get("at") or time.monotonic() - cache["mono"] >= PREVIEW_TTL_S
-            start = (fresh or stale) and not cache.get("scanning") and not running.get("run")
+            start = fresh and not cache.get("scanning") and not running.get("run")
             if start:
                 cache["scanning"] = True
                 cache["scan_started"] = _now()
             value = dict(cache.get("value") or {"at": None, "nodes": [], "total": {"items": 0, "bytes": 0, "unreachable": []}})
             value["scanning"] = bool(cache.get("scanning"))
+            value["stale"] = stale
             value["guard"] = _guard()  # p1207-purgeguard
             value["scan_started"] = cache.get("scan_started")
         if start:
@@ -362,7 +387,7 @@ def create_purge_router(work_root: Path, require_login: Callable, require_admin:
                 r = _call(n, ["purge", "--expect", expect[n["name"]], "--run-id", run_id], PURGE_TIMEOUT_S)
                 if r.get("changed"):
                     st.update(state="changed", error="預覽之後內容變了，這台沒刪；請重新整理再按一次",
-                              rescan=_summary(n["name"], r["scan"]))
+                              rescan=_summary(n["name"], r["scan"]) if r.get("scan") else None)
                 elif "deleted" in r:
                     st.update(state="done" if r["ok"] else "partial", deleted=r["deleted"],
                               freed_bytes=r["freed_bytes"], failed=r["failed"][:50], skipped=r["skipped"])
@@ -387,6 +412,7 @@ def create_purge_router(work_root: Path, require_login: Callable, require_admin:
         save(run_id, job)
         with lock:
             running.pop("run", None)
+            cache.pop("value", None)
             cache.pop("mono", None)
             cache.pop("at", None)
 
@@ -416,6 +442,11 @@ def create_purge_router(work_root: Path, require_login: Callable, require_admin:
         pv = cache.get("value") or {"nodes": []}
         planned = {n["name"]: n for n in pv["nodes"] if n.get("ok")}
         with lock:
+            if (not expect or cache.get("scanning") or pv is not cache.get("value") or not cache.get("at")
+                    or time.monotonic()-cache["mono"] >= PREVIEW_TTL_S
+                    or expect != {name:r["digest"] for name,r in planned.items()}
+                    or {n["name"] for n in nodes} != {n["name"] for n in pv["nodes"]}):
+                raise HTTPException(status_code=409,detail="盤點已變動或不完整，請重新盤點")
             if running.get("run"):
                 raise HTTPException(status_code=409, detail="已經有一次清除在跑：" + running["run"])
             run_id = "purge-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]

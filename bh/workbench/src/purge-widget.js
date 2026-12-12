@@ -39,8 +39,8 @@
     var dirs = (pv ? pv.nodes : []).filter(function (n) { return n.ok && n.dirs.length; }).map(function (n) {
       return '<b>' + esc(n.name) + '</b><br>' + n.dirs.map(function (d) { return esc(d.path) + '｜' + d.items + ' 件｜' + size(d.bytes) + (d.skipped.length ? '｜跳過 ' + d.skipped.map(function (s) { return esc(s.path.split('/').pop()) + '（' + esc(s.reason) + '）'; }).join('、') : ''); }).join('<br>');
     }).join('<br>');
-    var can = pv && pv.at && total.items > 0 && !polling && !pv.scanning && !(pv.guard && !pv.guard.ok); // p1207-purgeguard
-    root.innerHTML = '<h2>清除 _to_delete <small>' + (pv && pv.at ? '各節點盤點於 ' + new Date(pv.at).toLocaleTimeString('zh-TW', {hour12: false}) : '還沒有盤點結果') + (pv && pv.scanning ? '｜重新盤點中（三台全掃要幾分鐘）' : '') + '</small></h2>' +
+    var can = pv && pv.at && !pv.stale && total.items > 0 && !polling && !pv.scanning && !(pv.guard && !pv.guard.ok); // p1207-purgeguard
+    root.innerHTML = '<h2>清除 _to_delete <small>' + (pv && pv.at ? '各節點盤點於 ' + new Date(pv.at).toLocaleTimeString('zh-TW', {hour12: false}) : '還沒有盤點結果') + (pv && pv.scanning ? '｜重新盤點中（只讀 Goose 與 Minun 的回收庫）' : '') + '</small></h2>' +
       '<div class="wrap"><table><tr><th>節點</th><th>件數</th><th>大小</th><th>跳過</th><th>狀態</th></tr>' + rows + '</table></div>' +
       (dirs ? '<details><summary>每個 _to_delete 的位置</summary>' + dirs + '</details>' : '') +
       '<div class="row"><button class="go' + (arm ? ' arm' : '') + '" id="bhp-go"' + (can ? '' : ' disabled') + '>' +
@@ -54,7 +54,7 @@
       var r = await fetch('/api/purge/preview' + (fresh ? '?fresh=1' : ''), {credentials: 'same-origin', cache: 'no-store'});
       if (r.status === 401 || r.status === 403) { root.remove(); return; }
       var j = await r.json(); if (!r.ok) throw new Error(j.detail || r.status); pv = j;
-      draw(j.guard && !j.guard.ok ? '清除已停用：' + j.guard.why : j.scanning ? '' : j.total.unreachable.length ? j.total.unreachable.join('、') + ' 連不上，按下去只會刪連得上的；連不上的會自動寫刪除卡' : '');
+      draw(j.guard && !j.guard.ok ? '清除已停用：' + j.guard.why : j.scanning ? '' : !j.at || j.stale ? '請按重新盤點。只查 Goose 與 Minun 的回收庫。' : j.total.unreachable.length ? j.total.unreachable.join('、') + ' 連不上，按下去只會刪連得上的；連不上的會自動寫刪除卡' : '');
       clearTimeout(scanWait); if (j.scanning) scanWait = setTimeout(function () { load(false); }, 5000);
     } catch (e) { draw('盤點失敗：' + e.message); }
   }
@@ -69,7 +69,7 @@
     polling = setInterval(async function () {
       try { var r = await fetch('/api/purge/run/' + id, {credentials: 'same-origin', cache: 'no-store'}); var job = await r.json();
         if (job.state === 'finished') { clearInterval(polling); polling = null;
-          draw('完成：實際刪了 ' + job.deleted + ' 件，回收 ' + size(job.freed_bytes) + '。', job); setTimeout(function () { load(true); }, 4000); }
+          draw('完成：實際刪了 ' + job.deleted + ' 件，回收 ' + size(job.freed_bytes) + '。', job); setTimeout(function () { load(false); }, 4000); }
         else draw('刪除中…', job);
       } catch (e) { draw('讀不到進度，稍後重試'); }
     }, 2000);
