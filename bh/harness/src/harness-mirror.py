@@ -19,6 +19,38 @@ SYNC_JUNK = (".syncthing*", "*.tmp", "*sync-conflict*", "~syncthing~*")
 SYNC_FRESH = 3600  # 秒；比這舊的暫存檔視為殘留（照樣排除，不擋發版），Syncthing 自己 24 小時後清
 
 
+def write_metadata(path, text, *, ignore_timestamp=False):
+    """Keep replica-local metadata stable when only the observation time changed."""
+    import tempfile
+    if path.is_symlink():
+        raise ValueError("mirror metadata cannot be a link")
+    if path.exists():
+        old = path.read_text(encoding="utf-8")
+        if old == text:
+            return False
+        if ignore_timestamp:
+            try:
+                a, b = json.loads(old), json.loads(text)
+                if isinstance(a,dict) and a.get("at") and isinstance(b,dict) and b.get("at"):
+                    a.pop("at")
+                    b.pop("at")
+                    if a == b:
+                        return False
+            except ValueError:
+                pass
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".metadata-", suffix=".tmp", delete=False) as f:
+        temp = Path(f.name)
+        f.write(text.encode("utf-8"))
+        if path.exists():
+            os.fchmod(f.fileno(), path.stat().st_mode & 0o777)
+    try:
+        os.replace(temp,path)
+    finally:
+        if temp.exists():
+            temp.unlink()
+    return True
+
+
 def junk(name):
     return any(fnmatch.fnmatch(name, p) for p in SYNC_JUNK)
 
@@ -223,10 +255,14 @@ def push_pointers(addr, hosts):
             continue
         hd = f"{w}/Obsidian/BH/Harness"
         files = [p for p in ("current.json", "ACTIVE.json", "PROMPT/MANIFEST.yaml") if (H / p).exists()]
+        # The Windows vault is read through both the selected revision and L1.
+        # A projection may only consume the selected parent, never mint a revision.
+        projection = (f" && python3 -B {w}/.bh/scripts/po/harness_receive.py {addr} --apply"
+                      if h == "node-a" and re.fullmatch(r"[0-9a-f]{64}", addr) else "")
         try:
             r = subprocess.run(f"tar cf - -C '{H}' {' '.join(files)} | timeout 35 ssh -o BatchMode=yes -o ConnectTimeout=8 {h} "
                                f"'test -f {hd}/revisions/{addr}/REVISION.json && tar xf - -C {hd} && "
-                               f"if [ -L {hd}/current ]; then ln -sfn revisions/{addr} {hd}/current; fi'",
+                               f"if [ -L {hd}/current ]; then ln -sfn revisions/{addr} {hd}/current; fi{projection}'",
                                shell=True, capture_output=True, text=True, timeout=45)
             out[h] = r.returncode
         except Exception as exc:
@@ -286,10 +322,25 @@ def is_primary():
 
 
 
+def _harness_quotes(text):
+    """Return closed outer quote spans, preserving quoted names inside instructions."""
+    pairs = {"「": "」", "『": "』"}
+    opened = []
+    spans = []
+    for mark in re.finditer(r"[「」『』]", text):
+        value = mark.group()
+        if value in pairs:
+            opened.append((mark.start(), pairs[value]))
+        elif opened and opened[-1][1] == value:
+            start, _ = opened.pop()
+            if not opened:
+                spans.append((start, mark.end()))
+    return spans
+
+
 def residue(root=None, cfg_path=None):
     """PR-PO-Heron-373（PO-Heron r1665）：退場句殘留。引號「」裡的是歷史引用，不算。"""
-    import re as _re
-    root = Path(root or H)
+    root = Path(root or H).resolve()
     cfg_path = Path(cfg_path or WORK / ".bh/config/harness-retired-phrases.json")
     if not cfg_path.exists():
         return []
@@ -301,21 +352,33 @@ def residue(root=None, cfg_path=None):
         dns[:] = [d for d in dns if not d.startswith((".", "_")) and not (Path(dp) == root and d == "revisions")]
         files += [Path(dp) / n for n in fns]
     for f in sorted(files):
-        if f.suffix not in (".md", ".json", ".yaml", ".yml"):
+        if f.suffix not in (".md", ".json", ".yaml", ".yml") or junk(f.name):
             continue
-        rel = _re.sub(r"^L[0-3]/", "", f.relative_to(root).as_posix())  # r1717：L0–L3 分層後照舊路徑比對 exclude／allow_in
+        if f.parent == root and f.is_symlink():
+            try:
+                target = f.resolve(strict=True)
+            except (OSError, RuntimeError):
+                continue
+            if any(target == root / layer / f.name for layer in ("L0", "L1", "L2", "L3")):
+                continue
+        rel = re.sub(r"^L[0-3]/", "", f.relative_to(root).as_posix())  # r1717：L0–L3 分層後沿用原座標
         if any(rel.startswith(e) or rel == e for e in ex) or rel.startswith((".", "_")) or "/." in rel:  # r1672：_mirror-residue.json 等自己的輸出不算殘留
             continue
         try:
             txt = f.read_text(encoding="utf-8")
         except Exception:
             continue
-        bare = _re.sub(r"「[^」]*」", "", txt)
+        quotes = _harness_quotes(txt)
         for it in cfg.get("phrases", []):
             ph = it["phrase"]
-            if ph in bare and not any(rel.startswith(a) for a in it.get("allow_in", [])):
-                ln = next((i + 1 for i, l in enumerate(txt.split("\n")) if ph in _re.sub(r"「[^」]*」", "", l)), 0)
-                hits.append({"file": rel, "line": ln, "phrase": ph, "replacement": it.get("replacement", "")})
+            if any(rel.startswith(allowed) for allowed in it.get("allow_in", [])):
+                continue
+            for match in re.finditer(re.escape(ph), txt):
+                if any(start <= match.start() and match.end() <= end for start, end in quotes):
+                    continue
+                line = txt.count("\n", 0, match.start()) + 1
+                hits.append({"file": rel, "line": line, "phrase": ph, "replacement": it.get("replacement", "")})
+                break
     return hits
 
 
@@ -495,14 +558,14 @@ def main():
         dst.parent.mkdir(parents=True, exist_ok=True)
         tmp = dst.with_name(dst.name + ".mirror-tmp")
         shutil.copy2(R / rel, tmp); os.replace(tmp, dst); wrote += 1
-    STATE.write_text(json.dumps({"schema": "bh/harness-mirror/v1", "revision": cur, "at": now().isoformat(), "files": want}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    write_metadata(STATE, json.dumps({"schema": "bh/harness-mirror/v1", "revision": cur, "at": now().isoformat(), "files": want}, ensure_ascii=False, indent=1) + "\n", ignore_timestamp=True)
     report.update(action="MIRRORED", revision=cur[:12], wrote=wrote, files=len(want))
     try:
         last.mkdir(parents=True, exist_ok=True)
         for ptr in ("current.json", "ACTIVE.json"):
             if (H / ptr).exists():
-                (last / ptr).write_text((H / ptr).read_text(encoding="utf-8"), encoding="utf-8")
-        (last / "mirror.json").write_text(STATE.read_text(encoding="utf-8"), encoding="utf-8")
+                write_metadata((last / ptr), (H / ptr).read_text(encoding="utf-8"))
+        write_metadata((last / "mirror.json"), STATE.read_text(encoding="utf-8"))
         _rid = json.loads((H / "current.json").read_text(encoding="utf-8")).get("request_id")
         _seen = {json.loads(l).get("request_id") for l in hist.read_text(encoding="utf-8").splitlines() if l.strip()} if hist.exists() else set()
         if _rid and _rid not in _seen:
@@ -511,7 +574,7 @@ def main():
     except Exception:
         pass
     try:
-        (H / "_mirror-residue.json").write_text(json.dumps({"schema": "bh/harness-residue/v1", "at": now().isoformat(), "revision": cur, "hits": report["residue"]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        write_metadata((H / "_mirror-residue.json"), json.dumps({"schema": "bh/harness-residue/v1", "at": now().isoformat(), "revision": cur, "hits": report["residue"]}, ensure_ascii=False, indent=1) + "\n", ignore_timestamp=True)
     except Exception:
         pass
     print(json.dumps(report, ensure_ascii=False)); return 0

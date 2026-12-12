@@ -115,7 +115,7 @@ def _stage_hot_file(src, dst, dry):
 
 def conflicts(dry):
     """Syncthing 衝突副本（R131L131 維運自動化；School-Heron／Study-Heron 11-22 回報）：
-    副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 <Work>/_to_delete/Obsidian/Main/_to_delete/sync-conflict-auto/<日>/（不刪）；
+    副本比正本舊、而且副本的 Arthur 留言全都已在正本裡 → 移到 Main 對應的 Work/_to_delete 來源分組/sync-conflict-auto/<日>/（不刪）；
     否則留在原地、記 review，交寫卡席位看。"""
     rows = []
     for d in (*hot_dirs(HOT), PROC):
@@ -170,7 +170,7 @@ def _stub_content(name):
 def mirror_scrumban(dry):
     """Arthur 2026-11-23 15:11 WB「human/hot下要有active跟ready啊」（PO-Heron r1474）：
     Humanban 的卡（scrumban/cards，跟 Notion 同步，不能搬）只要 類＝Human、欄＝Ready／Active，
-    就在 hot 放一張「↗ 卡名」入口，內容嵌入原卡；原卡離開 Ready／Active，入口移到 <Work>/_to_delete/Obsidian/Main/_to_delete/hot-stubs/。"""
+    就在 hot 放一張「↗ 卡名」入口，內容嵌入原卡；原卡離開 Ready／Active，入口移到 Main 對應的 Work/_to_delete 來源分組/hot-stubs/。"""
     rows, want = [], {}
     if SCRUMBAN.is_dir():
         for c in sorted(SCRUMBAN.glob("*.md")):
@@ -284,7 +284,7 @@ def metabolize(dry):
 # 白名單外又沒有欄的檔不自動搬，記 cold_alert 給 panel 與寫卡席。
 COLD_H = HUMAN / "cold"
 COLD_ALLOW = {"cold.md", "EP.md", "Humanban.md", "Panel.md", "WorktimeFlow.md", "學習計畫.md",
-              "panels", "tracker", ".space", "二推備審-116臺大"}
+              "panels", "席位工作台", "tracker", ".space", "二推備審-116臺大"}
 
 
 def cold_guard(dry):
@@ -445,6 +445,63 @@ def _writer_disabled(writer):
         return bool(w)
     active = {s for k in ("Heron", "Goose", "Agent", "Wren") for s in (reg.get(k) or []) if isinstance(s, str)}
     return w not in active
+
+
+def _is_resident(t):
+    return str(_fm_field(t, "常駐") or "").strip().strip('"\'').lower() in ("true", "是", "yes")
+
+
+def resident_keep(dry):
+    """p1212-resident-keep（School-Heron 經協調者 12-12 22:14；PO-Heron 12-07 11:13 代收 plan卷｜School 的 PRR）：
+    常駐卷（常駐: true）永遠不收。Arthur 只按 Processed、選擇空白或只選 LGTM、沒寫字＝已讀並認可內容 →
+    欄改 Active（Arthur 12-06 00:43「只要還在ready代表我還沒讀」，所以不留 Ready）、選擇清空、已審核記一筆，卷留在 hot。
+    欄＝Accepted 的常駐卷（席位或管理 PO 誤收）一律改回 Active，下一段照 BACK_LANES 移回 hot。
+    Arthur 有寫字的 Processed 照舊移到 processing 給寫卷席，席位回完自己改回 Ready／Active。"""
+    rows = []
+    for d in [*hot_dirs(HOT), PROC]:
+        if not d.is_dir():
+            continue
+        for p in sorted(d.glob("*.md")):
+            if p.name.startswith(".") or CONFLICT.search(p.name) or not p.is_file():
+                continue
+            try:
+                t = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                continue
+            if not t.startswith("---\n") or not _is_resident(t):
+                continue
+            ln = lane(p)
+            if ln not in ("Processed", "Accepted"):
+                continue
+            f = _arthur_fields(t)
+            sel = f.get("選擇") if isinstance(f, dict) else None
+            lgtm_only = isinstance(sel, list) and all(str(x).strip().upper() == "LGTM" for x in sel)
+            blank = isinstance(f, dict) and all(k == "選擇" for k in f) and (sel in (None, []) or lgtm_only) and not _arthur_marks(t)
+            if ln == "Processed" and not blank:
+                continue
+            end = t.find("\n---", 4)
+            fm = re.sub(r'^欄:.*$', "欄: Active", t[4:end], count=1, flags=re.M)
+            if ln == "Processed":
+                fm = re.sub(r'^選擇:[^\n]*(?:\n[ \t]+-[^\n]*)*', "選擇: []", fm, count=1, flags=re.M)
+            why = "Arthur 選 LGTM／已讀" if ln == "Processed" else "常駐卷不收，Accepted 改回"
+            stamp = "hot-mover " + time.strftime("%m-%d %H:%M") + " 常駐卷留 hot（" + why + "；欄改 Active）"
+            updated = _append_review_stamp(fm, stamp)
+            if updated is None:
+                rows.append({"resident_keep_review": p.name, "reason": "已審核欄位無法安全追加，保留原卡"})
+                continue
+            try:
+                import yaml
+                after = yaml.safe_load(updated)
+                if not isinstance(after, dict) or after.get("欄") != "Active":
+                    rows.append({"resident_keep_review": p.name, "reason": "改寫後讀回不符，保留原卡"}); continue
+                if ln == "Processed" and after.get("選擇") not in (None, []):
+                    rows.append({"resident_keep_review": p.name, "reason": "選擇未清空，保留原卡"}); continue
+            except Exception:
+                rows.append({"resident_keep_review": p.name, "reason": "改寫後無法解析，保留原卡"}); continue
+            if not dry:
+                p.write_text("---\n" + updated + t[end:], encoding="utf-8")
+            rows.append({"resident_keep": p.name, "from_lane": ln, "dir": d.name, "rule": "p1212-resident-keep"})
+    return rows
 
 
 def auto_accept(dry):
@@ -608,6 +665,7 @@ def main():
     rows += cold_guard(dry)
     rows += mirror_scrumban(dry)
     rows += ensure_answer_block(dry)
+    rows += resident_keep(dry)  # p1212-resident-keep：常駐卷不收，先於代收
     rows += auto_accept(dry)
     rows += metabolize(dry)
     # p1209：hot 根目錄的卡先歸位到 卷／card／slides（Arthur 12-09 16:01「現在要分卷卡slide了」）
