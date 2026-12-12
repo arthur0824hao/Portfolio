@@ -273,6 +273,14 @@ def lint_card(path):
     # r1655（Study-Heron 07ea63c65df4 誤判回報）：「」引號裡引用的舊句不算本卡在問 Arthur
     latest_q = re.sub(r'「[^」]*」', '', latest)
     asks = (re.search(r'(^|[\s（(、])A\s*[＝=：:]', latest_q) and re.search(r'(^|[\s（(、])B\s*[＝=：:]', latest_q)) or re.search(r'請你?(選|決定|裁示|拍板)|要你(選|決定)', latest_q)
+    # School-Heron 12-13（drift BP｜第一反應是問 Arthur（12-13 02-40）；Arthur 12-13 02:29「為什麼你的第一反應總是向我索取 不是自主尋找?」）：
+    # 問事實（日期、星期、範圍）不帶 A＝／B＝ 也不寫「請你選」，而且常寫在「## 目前」，舊偵測只看最新的選項句、兩處都抓不到。
+    # 最新＋目前裡出現「…？寫在『其他』」、引號外的「告訴我」，或條列裡對 Arthur 的「星期幾／哪天／是不是／要不要／你…還是…？」、「12/14 還是 12/21？」（研究問句「A 還是 B？」不算），也算在問 Arthur；已查、gate 在最新或目前寫都算。
+    _mc = re.search(r'^## 目前.*?(?=^## (?!#)|\Z)', body, flags=re.M | re.S)
+    ask_text = latest + ('\n' + _mc.group(0) if _mc else '')
+    ask_text_q = re.sub(r'(?m)^\s*>.*$', '', re.sub(r'「[^」]*」', '', ask_text))  # 引號與 > 引文裡的舊句不算
+    fact_ask = re.search(r'[？?]\**\s*[^\n]{0,4}(?:寫在|填在|回在)「其他」', ask_text) or re.search(r'告訴我(?!們)', ask_text_q) or re.search(r'(?m)^\s*(?:\d+\.|[-*])\s+[^\n]{0,80}(?:星期幾|幾號|哪一天|哪天|是不是|要不要|你[^\n]{0,40}還是|還是[^\n]{0,40}你|\d{1,2}/\d{1,2}[^\n]{0,20}還是|還是另有)[^\n]{0,40}[？?]', ask_text_q)
+    asks = asks or fact_ask
     # 討論卷／plan卷：「## 還開著的題」每一題（### 開頭、有討論框）都要「已查：」——Study-Heron plan卷第 11 題回歸用例
     # r1655：四段版面裡「還開著的題」可以是 ## 或 ###（放在目前／回答底下），題目再降一級
     mo = re.search(r'^(#{2,3}) 還開著的題.*?(?=^#{1,%d} (?!#)|\Z)' % 3, body, flags=re.M | re.S)
@@ -282,11 +290,11 @@ def lint_card(path):
             if re.search(r'INPUT\[[^\]]*:討論\.', blk) and '已查：' not in blk:
                 add('CARD_ASK_PRECHECK', '還開著的每一題寫「已查：」Harness 檔與行號、bh.mem 查詢詞；查到 Arthur 已定案就不成題（GLOBAL 86）', blk.splitlines()[0][:40])
     if asks and not re.search(r'作答\.', body):
-        if '已查：' not in latest:
+        if '已查：' not in ask_text:
             add('CARD_ASK_PRECHECK', '要 Arthur 選或決定的卡，「最新」寫「已查：」Harness 檔與行號、bh.mem 查詢詞（GLOBAL 86）', latest[:40].replace('\n', ' '))
-        if not ARTHUR_GATE.search(latest):
+        if not ARTHUR_GATE.search(ask_text):
             add('CARD_ASK_GATE', '要 Arthur 選或決定的卡，「最新」寫「gate：」五類之一（不可逆／付費／他持有的新憑證或對外入口／主觀驗收／要他親手）；五類都不是就別問，先斬後奏（Arthur 12-06 05:04）', latest[:40].replace('\n', ' '))
-        mo_owner = re.search(r'Harness 有沒有寫誰做[：:]\s*(\S+)', latest)
+        mo_owner = re.search(r'Harness 有沒有寫誰做[：:]\s*(\S+)', ask_text)
         if not mo_owner:
             add('CARD_ASK_OWNER', '要 Arthur 選或決定的卡，「最新」寫一行「Harness 有沒有寫誰做：有／沒有（檔與行號）」（TRPG-Heron 6b1b6aa45244）', latest[:40].replace('\n', ' '))
         elif mo_owner.group(1).startswith('有'):
@@ -833,7 +841,7 @@ def lint_card(path):
                 if _dup_key(_qfm.get('工作包') or q.stem) == _me:
                     _twins.append(q.stem)
             if _twins:
-                add('CARD_DUP_INCIDENT', '同一件事 hot 只留一張卡：新的疊進已有那張的「最新」，舊的最新移到「歷史」最上面，多的卡移 _to_delete（hot_incident.py）', '同名：' + '、'.join(t[:40] for t in _twins[:3]))
+                add('CARD_DUP_INCIDENT', '同一件事 hot 只留一張卡：新的疊進已有那張的「最新」，舊的最新移到「歷史」最上面，重複卡撤至該卡所屬 Work 根目錄的 _to_delete/（R131L194）', '同名：' + '、'.join(t[:40] for t in _twins[:3]))
     _unproc = {b['actual'].split('@')[0] for b in bad if b['clause'] == 'CARD_ANSWER_UNPROCESSED'}
     bad = [b for b in bad if not (b['clause'] == 'CARD_INPUT_NOT_CLEARED' and b['actual'] in _unproc)]
     return bad

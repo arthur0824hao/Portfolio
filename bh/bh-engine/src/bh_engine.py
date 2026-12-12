@@ -45,7 +45,7 @@ VERBS = ("ping", "host-facts", "inbox-write", "send-to-pane", "script.execute", 
 # reachable through today, ahead of the v2 confirm-gated /api/v2/actions milestone landing.
 BLAST_RADIUS_VERBS = frozenset({"send-to-pane", "handoff.run", "script.execute", "pane.send"})
 ONLINE_SECONDS = 45
-SCHEMA_SQL = Path(__file__).resolve().parents[4] / "scripts/bh-engine/bh-engine-schema.sql"
+SCHEMA_SQL = Path(__file__).resolve().parents[4] / "scripts/bh-engine/bh-engine-wb-check.sql"
 _JOURNAL_PY = Path(__file__).resolve().parents[4] / "scripts/bh-engine/bh_engine_journal.py"
 WORK_ROOT = Path(__file__).resolve().parents[5]
 REGISTRY_REL = ".bh/config/bh-action-issue-capabilities.json"
