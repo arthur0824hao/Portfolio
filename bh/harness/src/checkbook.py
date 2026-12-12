@@ -41,6 +41,99 @@ def header(p):
     return "".join(lines)
 
 
+def unknown(reason):
+    return {"value": None, "ok": None, "why": reason, "seconds": 0, "raw": "", "state": "NOT_MEASURED"}
+
+
+def local_purge_status(me, ttl):
+    folder = Path.home() / ".local/state/bh/purge-manifest"
+    path = (folder / "node-c" if me == "node-c" else folder) / "status.json"
+    try:
+        if path.resolve() != path or not path.is_file() or path.stat().st_size > 512000:
+            return unknown("PURGE_STATUS_UNAVAILABLE")
+        data = json.loads(path.read_bytes())
+        age = time.time() - data["checked_epoch"]
+        if (data.get("schema") != "bh/purge-manifest-sensor/v1" or data.get("host") != me
+                or not -30 <= age <= min(ttl * 60, 300)):
+            return unknown("PURGE_STATUS_STALE_OR_WRONG_NODE")
+        problems = data["mismatches"]
+        if not isinstance(problems, list) or not all(isinstance(m, dict) and m.get("path") for m in problems):
+            return unknown("PURGE_STATUS_BAD_RESULT")
+        if not problems:
+            expected = {(node, ".bh/Workbench/website/" + rel) for node in ("node-a", "node-c")
+                        for rel in ("backend/bh_purge_to_delete.py", "backend/routes/purge.py", "static/purge-widget.js")}
+            rows = data["files"]
+            if (data["unreachable"] or len(rows) != len(expected)
+                    or {(row["node"], row["path"]) for row in rows} != expected
+                    or any(row["ok"] is not True or not row["expect"] or row["got"] != row["expect"] for row in rows)):
+                return unknown("PURGE_STATUS_INCOMPLETE")
+        return {"value": len(problems), "ok": not problems, "why": "mismatch" if problems else "",
+                "seconds": 0, "raw": str(data["checked_at"]), "source": str(path)}
+    except (KeyError, OSError, TypeError, ValueError):
+        return unknown("PURGE_STATUS_UNREADABLE")
+
+
+def goose_result(c, at):
+    """The primary consumes the named observer's evidence, without polling that host."""
+    key = c["id"]
+    if key != "node-a-wireguard-autostart" or c["expect"].get("min") != 1:
+        return unknown("REMOTE_RULE_UNSUPPORTED")
+    ttl = min(30, c["ttl_minutes"])
+    for day in (at.date(), at.date() - datetime.timedelta(days=1)):
+        src = BOOK / "log" / (day.isoformat() + "-node-a.jsonl")
+        try:
+            if src.is_symlink() or src.resolve() != src:
+                return unknown("REMOTE_LOG_LINKED")
+            with src.open("rb") as stream:
+                size = stream.seek(0, 2)
+                stream.seek(max(0, size - 65536))
+                line = stream.read(65536).splitlines()[-1]
+            entry = json.loads(line)
+            r = entry["results"][key]
+            observed = datetime.datetime.fromisoformat(entry["at"])
+            if (r.get("host") != "node-a" or r.get("at") != entry["at"]
+                    or observed.tzinfo is None or observed.astimezone(TZ).date() != day
+                    or not 0 <= (at - observed).total_seconds() <= ttl * 60):
+                return unknown("REMOTE_WRONG_OR_STALE")
+            value = r.get("value")
+            if (type(value) not in (int, float) or value not in (0, 1)
+                    or r.get("ok") is not (value == 1) or r.get("expect") != "≥1條"):
+                return unknown("REMOTE_INVALID")
+            return dict(value=value, ok=r["ok"], why="" if r["ok"] else "Goose reported service down",
+                        seconds=0, raw=str(value), source_host="node-a", source_at=entry["at"],
+                        source=src.name)
+        except FileNotFoundError:
+            continue
+        except (KeyError, IndexError, TypeError, AttributeError, OSError, ValueError):
+            return unknown("REMOTE_LOG_UNREADABLE")
+    return unknown("REMOTE_LOG_MISSING")
+
+
+def selected_observation(c, me, primary, include_emergency):
+    owner = c.get("only")
+    if owner and owner not in (me, "primary"):
+        return goose_result(c, datetime.datetime.now(TZ)) if me == primary and owner == "node-a" else unknown("OTHER_HOST")
+    cmd = c["observe"]
+    key = c["id"]
+    if ("node-b" in cmd.lower() or "/share/nas" in cmd.lower()
+            or key == "harness-aligned" and primary not in {"node-c", "node-a"}):
+        if not include_emergency or (Path.home() / ".local/state/bh/node-b-contact.PAUSED").exists():
+            return unknown("EMERGENCY_ONLY")
+    if key == "purge-deploy-manifest" and cmd.endswith("/purge-manifest-sensor.py count"):
+        return local_purge_status(me, c["ttl_minutes"])
+    if key == "wb-page-liveness" and cmd.endswith("/wb-page-liveness-count.py"):
+        import shlex
+        cmd = "python3 -B " + shlex.quote(str(Path(__file__).with_name("wb-page-liveness-count.py")))
+    if key == "weaver-bridge-parity" and include_emergency:
+        cmd += " --include-emergency"
+    if me == "node-c" and key == "node-shell-open@node-a" and not include_emergency:
+        # Minun's normal ssh node-a alias silently falls back to node-b.
+        if not cmd.startswith("ssh "):
+            return unknown("PRIMARY_ROUTE_UNKNOWN")
+        cmd = "ssh -o 'ProxyCommand=/usr/bin/nc -w 30 <IP> 19627' " + cmd[4:]
+    return observe(dict(c, observe=cmd))
+
+
 def observe(c):
     t0 = time.time()
     try:
@@ -50,6 +143,12 @@ def observe(c):
         out, rc = "", "timeout"
     sec = round(time.time() - t0, 2)
     val = sec if c.get("measure") == "seconds" else out.split()[0] if out else None
+    if (rc == 3 and out.startswith("UNKNOWN") and
+            c["id"] in {"weaver-bridge-parity", "cf-connector-parity", "wb-page-liveness",
+                         "ep-db", "wag-wake-age", "units-restart-loop"}):
+        return unknown(out[:200])
+    if rc in {255, "timeout"} and c["id"] == "node-shell-open@node-a" and "ProxyCommand=" in c["observe"]:
+        return unknown("PRIMARY_CHANNEL_UNAVAILABLE")
     if rc != 0:
         return {"value": val, "ok": False, "why": "rc=%s" % rc, "seconds": sec, "raw": out[:200]}
     try:
@@ -68,7 +167,15 @@ def log_name(at):
 
 
 def sync_cases(results, at):
-    data = load(CASES)
+    import runpy
+    single = runpy.run_path(str(Path(__file__).with_name("case_reconcile.py")))
+    with single["writer"](CASES):
+        return _sync_locked(results, at, single["save"])
+
+
+def _sync_locked(results,at,save):
+    before=CASES.read_bytes()
+    data=yaml.safe_load(before) or {}
     nodes = data.setdefault("nodes", [])
     byid, open_by_check = {}, {}
     for node in nodes:
@@ -83,7 +190,7 @@ def sync_cases(results, at):
     opened, healed = [], []
     for cid, r in results.items():
         open_case = open_by_check.get(cid)
-        if not r["ok"] and open_case is None:
+        if r["ok"] is False and open_case is None:
             nid = "C-%s-%s" % (cid, at[:16].replace(":", "").replace("-", "").replace("T", ""))
             n = {"id": nid, "label": "檢查書偏離：%s＝%s（預期 %s）" % (cid, r["value"], r["expect"]),
                  "layer": "L0", "state": "open", "check": cid, "observed": at, "verified": True,
@@ -93,11 +200,16 @@ def sync_cases(results, at):
         elif r["ok"] and open_case is not None:
             open_case["state"] = "healed"; open_case["healed"] = at; healed.append(open_case["id"])
     if opened or healed:
-        dump(CASES, data, header(CASES))
+        save(CASES, header(CASES) + yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=200), before)
     return opened, healed
 
 
-def run(landing=False):
+def run(landing=False, include_emergency=False):
+    me = os.uname().nodename.split(".")[0].lower()
+    # The primary shares its home. Only the two active timer hosts own this evidence.
+    if me not in {"node-a", "node-c"} and not landing and not include_emergency:
+        print("CHECKBOOK NOT_MEASURED OUT_OF_SCOPE")
+        return 0
     book = load(BOOK / "checks.yaml")
     at = now()
     results, alerts = {}, []
@@ -106,10 +218,10 @@ def run(landing=False):
         pj = json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))
     except Exception:
         pj = {"members": {}, "primary": None}
-    me = os.uname().nodename.split(".")[0].lower()
     prim = (pj.get("primary") or "").lower()
     try:
         prev = json.loads((STATE / "status.json").read_text(encoding="utf-8")).get("results", {})
+        prev = {key: row for key, row in prev.items() if row.get("host") == me}
     except Exception:
         prev = {}
     for c in book.get("checks", []):
@@ -126,28 +238,29 @@ def run(landing=False):
         else:
             expanded.append(c)
     for c in expanded:
-        r = observe(c)
+        r = selected_observation(c, me, prim, include_emergency)
         e = c["expect"]
         exp = ("≥%s" % e["min"] if "min" in e else "") + ("≤%s" % e["max"] if "max" in e else "") + e.get("unit", "")
-        last_ok = at if r["ok"] else prev.get(c["id"], {}).get("last_ok")
+        last_ok = r.get("source_at", at) if r["ok"] else prev.get(c["id"], {}).get("last_ok")
         r.update({"at": at, "expect": exp, "ttl_minutes": c["ttl_minutes"], "claim": c.get("claim"), "last_ok": last_ok, "host": me})
         results[c["id"]] = r
-        if not r["ok"]:
+        if r["ok"] is False:
             alerts.append({"source": c["id"], "state": "DEVIATION %s %s" % (r["value"], r["why"]), "pr": None, "head": None})
     # 病例書只由主節點寫（每台都量、各寫自己的 status.json），避免兩台同時改 cases.yaml
     opened, healed = sync_cases(results, at) if me == prim else ([], [])
     STATE.mkdir(parents=True, exist_ok=True)
-    st = {"schema": "bh/checkbook/v1", "observed_at": at, "results": results, "alerts": alerts,
+    missing = [key for key, row in results.items() if row["ok"] is None]
+    st = {"unmeasured": missing, "schema": "bh/checkbook/v1", "observed_at": at, "results": results, "alerts": alerts,
           "cases_opened": opened, "cases_healed": healed}
     (STATE / "status.json").write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
     (BOOK / "log").mkdir(exist_ok=True)
     with open(BOOK / "log" / log_name(at), "a", encoding="utf-8") as f:
         f.write(json.dumps({"at": at, "results": results, "opened": opened, "healed": healed}, ensure_ascii=False) + "\n")
     for cid, r in results.items():
-        print("CHECK", cid, "OK" if r["ok"] else "DEVIATION", r["value"], r["expect"], r["why"])
+        print("CHECK", cid, "NOT_MEASURED" if r["ok"] is None else "OK" if r["ok"] else "DEVIATION", r["value"], r["expect"], r["why"])
     if landing:
-        bad = [k for k, r in results.items() if not r["ok"]]
-        print("LANDING", at, "PASS" if not bad else "FAIL " + ",".join(bad), "opened=%s healed=%s" % (opened, healed))
+        bad = [k for k, r in results.items() if r["ok"] is False]
+        print("LANDING", at, "FAIL " + ",".join(bad) if bad else "PARTIAL" if missing else "PASS", "unmeasured=" + ",".join(missing), "opened=%s healed=%s" % (opened, healed))
     return 0
 
 
@@ -181,4 +294,4 @@ def metabolize(days=30):
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
-    sys.exit({"run": lambda: run(), "landing": lambda: run(True), "metabolize": metabolize}[cmd]())
+    sys.exit({"run": lambda: run(include_emergency="--include-emergency" in sys.argv[2:]), "landing": lambda: run(True, "--include-emergency" in sys.argv[2:]), "metabolize": metabolize}[cmd]())
