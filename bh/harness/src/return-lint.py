@@ -834,8 +834,13 @@ def evidence_claim_gate(text, machine=None):
     if text.lstrip().startswith("---"):  # r1692：卡的 YAML frontmatter（Arthur 回答框原文）不是本席的宣稱
         _parts = text.lstrip().split("\n---", 1)
         text = _parts[1] if len(_parts) > 1 else text
+    _other = False  # PO-Heron 12-14：卡上「他席留言」段是別席寫的（GLOBAL R131L187 H 與 G 分開署名），不是本席的宣稱，跳過到下一個標題
     for line in text.splitlines():
         s = line.strip()
+        if re.match(r"^#{1,6}\s", s):
+            _other = bool(re.match(r"^#{2,6}\s*他席留言", s))
+        if _other:
+            continue
         # PO-Heron r1692：Arthur 原話的多行引文（「…」跨行）不是本席的宣稱，跳過
         was_inq = inq > 0
         inq = max(0, inq + s.count("「") - s.count("」"))
@@ -1035,11 +1040,11 @@ def main():
         if blocked_kind(ctx) == "a2" or re.search(r"最終 ?fallback", ctx):
             continue
         diffs.append({'clause': 'BLOCKED_HANDOFF_PHRASE', 'expected': '需要審核被擋時先打 blocked loom，Arthur 親做是最終 fallback（GLOBAL〈六〉(a1)）', 'actual': m.group(0)})
-    if diffs:
+    if diffs and not CHECK_ONLY:
         panel_attempt.record(panel_state, seat, own_head, "return-lint", [d["clause"] for d in diffs])
     if not diffs:
         diffs = panel_gate(text, raw_text)
-        if any(d.get("clause") == "ROOT_RETURN" for d in diffs):
+        if any(d.get("clause") == "ROOT_RETURN" for d in diffs) and not CHECK_ONLY:
             panel_attempt.record(panel_state, seat, own_head, "return-lint", ["ROOT_RETURN"])
     for d in diffs:
         print(json.dumps(d, ensure_ascii=False))

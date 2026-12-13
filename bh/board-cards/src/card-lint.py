@@ -251,7 +251,9 @@ def lint_card(path):
     # 投影片（role: slides）不是卡也不是卷，卡種／版面條文不適用；deck nerve 也只對卷跑 card-lint（PO-Heron 12-10 02:1x）
     if str(fm.get('role', '')).strip() == 'slides':
         # PO-Heron 12-13（School-Heron drift BP P14，998327e3557e）：轉檔程式配的講稿（差分帶 data-bh-auto="1"）不能進 hot，不管哪一席、用哪支程式寫的
-        _auto = body.count('data-bh-auto="1"')
+        import runpy
+        helper = Path(__file__).resolve().parents[3] / 'plugins/bh-engine.obsidian-slide/beats.py'
+        _auto = runpy.run_path(str(helper))['count_auto'](body)
         if _auto and 'human/hot/' in str(p).replace(os.sep, '/'):
             add('CARD_SLIDES_AUTO', 'hot 裡的投影片講稿要是人寫的；轉檔配的講稿只能放 .bh/TEMP 看排版（投影片製作標準第 7 行）', f'{_auto} 個差分帶 data-bh-auto="1"')
         return bad
