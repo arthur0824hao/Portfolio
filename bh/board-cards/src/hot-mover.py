@@ -11,6 +11,7 @@ Accepted 照 R131L127 由寫的席位代謝，不在這裡搬。worktime 兩個�
 import time, json, os, re, socket, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # hot_place 在本資料夾；被測試以 importlib 載入時也找得到
 from temp_relocation import rename_noreplace
 import todelete_root as todelete  # noqa: E402  R131L194：_to_delete 只在 Work/ 下
 from hot_place import place, hot_dirs, SUBDIRS  # noqa: E402  p1209 hot 分 卷／card／slides

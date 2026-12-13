@@ -130,7 +130,7 @@ def selected_observation(c, me, primary, include_emergency):
         # Minun's normal ssh node-a alias silently falls back to node-b.
         if not cmd.startswith("ssh "):
             return unknown("PRIMARY_ROUTE_UNKNOWN")
-        cmd = "ssh -o 'ProxyCommand=/usr/bin/nc -w 30 <IP> 19627' " + cmd[4:]
+        cmd = "ssh -o ControlPath=none -o 'ProxyCommand=/usr/bin/nc -w 30 <IP> 19627' " + cmd[4:]
     return observe(dict(c, observe=cmd))
 
 
@@ -218,13 +218,25 @@ def run(landing=False, include_emergency=False):
         pj = json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))
     except Exception:
         pj = {"members": {}, "primary": None}
-    prim = (pj.get("primary") or "").lower()
+    if not isinstance(pj, dict):
+        pj = {}
+    prim = pj["primary"].strip().lower() if isinstance(pj.get("primary"), str) else ""
+    members = pj.get("members")
+    if not isinstance(members, dict) or not all(isinstance(m, dict) for m in members.values()):
+        members = {}
+    if prim not in members:
+        prim = ""
+    missing_roster = set()
     try:
         prev = json.loads((STATE / "status.json").read_text(encoding="utf-8")).get("results", {})
         prev = {key: row for key, row in prev.items() if row.get("host") == me}
     except Exception:
         prev = {}
     for c in book.get("checks", []):
+        if not prim and (c.get("only") == "primary" or "{primary}" in c["observe"] or c.get("per_member")):
+            missing_roster.add(c["id"])
+            expanded.append(dict({"expect": {}, "ttl_minutes": None}, **c))
+            continue
         if c.get("only") == "primary" and me != prim:
             continue
         if "{primary}" in c["observe"]:
@@ -232,13 +244,14 @@ def run(landing=False, include_emergency=False):
                 continue
             c = dict(c, observe=c["observe"].replace("{primary}", prim))
         if c.get("per_member"):
-            for h, m in pj.get("members", {}).items():
+            for h, m in members.items():
                 if h != me and m.get("work_root") and not m.get("parent"):
                     expanded.append(dict(c, id="%s@%s" % (c["id"], h), observe=c["observe"].replace("{host}", h)))
         else:
             expanded.append(c)
     for c in expanded:
-        r = selected_observation(c, me, prim, include_emergency)
+        r = (unknown("PRIMARY_ROSTER_UNAVAILABLE") if c["id"] in missing_roster
+             else selected_observation(c, me, prim, include_emergency))
         e = c["expect"]
         exp = ("≥%s" % e["min"] if "min" in e else "") + ("≤%s" % e["max"] if "max" in e else "") + e.get("unit", "")
         last_ok = r.get("source_at", at) if r["ok"] else prev.get(c["id"], {}).get("last_ok")
@@ -261,25 +274,47 @@ def run(landing=False, include_emergency=False):
     if landing:
         bad = [k for k, r in results.items() if r["ok"] is False]
         print("LANDING", at, "FAIL " + ",".join(bad) if bad else "PARTIAL" if missing else "PASS", "unmeasured=" + ",".join(missing), "opened=%s healed=%s" % (opened, healed))
-    return 0
+    return 3 if landing and missing_roster else 0
 
 
 def metabolize(days=30):
     book = load(BOOK / "checks.yaml")
-    cutoff = datetime.datetime.now(TZ) - datetime.timedelta(days=days)
-    devs = {}
+    # Only complete local calendar days qualify. Missing evidence cannot retire a check.
+    if days < 1:
+        raise ValueError("days must be positive")
+    today = datetime.datetime.now(TZ).date()
+    first = today - datetime.timedelta(days=days)
+    passed, failed = {}, set()
     for f in sorted((BOOK / "log").glob("*.jsonl")):
-        for ln in f.read_text(encoding="utf-8").splitlines():
-            d = json.loads(ln)
-            for cid, r in d["results"].items():
-                if not r["ok"]:
-                    devs[cid] = d["at"]
+        if f.is_symlink():
+            raise ValueError("unexpected log link")
+        with f.open(encoding="utf-8") as stream:
+            for ln in stream:
+                d = json.loads(ln)
+                at = datetime.datetime.fromisoformat(d["at"])
+                if at.tzinfo is None:
+                    raise ValueError("timestamp has no timezone")
+                day = at.astimezone(TZ).date()
+                if day < first:
+                    continue
+                for cid, r in d["results"].items():
+                    if r["ok"] is not True:
+                        failed.add(cid)
+                    elif day < today:
+                        passed.setdefault(cid, set()).add(day)
     open_checks = {n.get("check") for n in load(CASES).get("nodes", []) if n.get("state") == "open"}
     keep, move = [], []
     for c in book.get("checks", []):
         added = datetime.datetime.fromisoformat(str(c["added"]))
-        last = datetime.datetime.fromisoformat(devs[c["id"]]) if c["id"] in devs else added
-        (move if last < cutoff and c["id"] not in open_checks else keep).append(c)
+        if added.tzinfo is None:
+            added = added.replace(tzinfo=TZ)
+        cid = c["id"]
+        # A single node's successful samples cannot certify all members. Keep
+        # per-member checks until an authoritative historical membership set exists.
+        eligible = (not c.get("per_member") and added.astimezone(TZ).date() <= first
+                    and len(passed.get(cid, ())) == days and cid not in failed
+                    and cid not in open_checks)
+        (move if eligible else keep).append(c)
     if move:
         rp = BOOK / "retired.yaml"
         ret = load(rp) if rp.exists() else {"retired": []}
