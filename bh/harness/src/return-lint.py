@@ -97,10 +97,15 @@ def auth_deferred_gate(text):
         m = re.search(r"^##\s*" + sec + r"[^\n]*$(.*?)(?=^##\s|\Z)", text, re.MULTILINE | re.DOTALL)
         if not m:
             continue
+        _other = False  # PO-Heron 12-14 r0310：〈他席留言〉是別席寫的，不算本席談權限（School-Heron 801c491974a0）
         for l in m.group(1).splitlines():
+            if re.match(r"^#{2,6}\s", l.strip()):
+                _other = bool(re.match(r"^#{2,6}\s*他席留言", l.strip()))
+            if _other:
+                continue
             if re.match(r"\s*[-*]?\s*(?:\*\*)?gate(?:\*\*)?[：:]", l):  # r1690：gate 標籤「他持有的新憑證」是 R131L72 規定的五類之一，不是權限議題
                 continue
-            if _pat.search(re.sub(r"「[^」]*」", "「」", l)):  # r1692：Arthur 原話引文不算本席談權限
+            if _pat.search(re.sub(r"(?i)\brole\.json\b", "", re.sub(r"「[^」]*」", "「」", l))):  # PO-Heron 12-14 r0310：檔名 ROLE.json 不是權限議題  # r1692：Arthur 原話引文不算本席談權限
                 bad.append(sec + "｜" + l.strip()[:60])
     return [{"clause": "AUTH_DEFERRED", "expected": "結論與 Grill 不談 role／auth／權限（R131L120）", "actual": b} for b in bad]
 
@@ -143,7 +148,8 @@ def report_card_gate(path, card):
         bad.append({"clause": "REPORT_CARD", "expected": "卡上有「## 最新」且在「## 回答」之前", "actual": path.name[:60]})
     elif m_ans and m_ans.start() < m_new.start():
         bad.append({"clause": "REPORT_CARD", "expected": "「## 最新」在「## 回答」之前", "actual": path.name[:60]})
-    if not re.search(r"^#{2,3}\s*(?:p&r|prr)\s*$", card, re.MULTILINE | re.IGNORECASE):
+    # PO-Heron 12-14 r0310：drift BP 卡的六欄 PRR 樹直接放在「## 最新」下（card-lint CARD_PRR_TREE 驗），可以當回報卡（School-Heron 801c491974a0）
+    if not re.search(r"^#{2,3}\s*(?:p&r|prr)\s*$", card, re.MULTILINE | re.IGNORECASE) and not (path.name.startswith("回報：drift BP｜") and "這層怎麼讓錯誤一定會出現" in card):
         bad.append({"clause": "REPORT_CARD", "expected": "卡上有 p&r 表（## p&r 或歷史裡的 ### p&r）", "actual": path.name[:60]})
     if not m_ans or "meta-bind-button" not in card:
         bad.append({"clause": "REPORT_CARD", "expected": "卡有範本下半段（## 回答、按鈕）", "actual": path.name[:60]})
