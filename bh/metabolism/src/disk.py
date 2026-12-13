@@ -11,7 +11,17 @@ def local(path, mounts):
     if not path.is_absolute() or '..' in path.parts: return False
     for p in reversed([path,*path.parents]):
         if p in entries and entries[p] not in ('ext4','xfs','btrfs'):return False
-    return Path('/') in entries and not any(p.is_symlink() for p in [path,*path.parents])
+    if Path('/') not in entries:return False
+    # Never issue an lstat on a child before rejecting a symlink or nonlocal mount above it.
+    import stat
+    for p in reversed([path,*path.parents]):
+        try:
+            if not stat.S_ISDIR(p.lstat().st_mode):return False
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+    return True
 
 def volume(s):
     size = s.f_frsize

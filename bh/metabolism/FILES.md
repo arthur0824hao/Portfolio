@@ -8,7 +8,7 @@
 | src | [thread-history-metabolize.py](./src/thread-history-metabolize.py) | 109 | Thread History 四步代謝工具（PO-Heron 2026-11-16，R131L74/L75）。 |
 | src | [todelete-consolidate.py](./src/todelete-consolidate.py) | 201 | Consolidate explicit old holding directories into the single Work/_to_delete.""" |
 | src | [home-metabolism.py](./src/home-metabolism.py) | 153 | PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02). |
-| src | [disk.py](./src/disk.py) | 65 | Bounded volume sensors. No walks or network lookups. Personal counts come from named receipts.""" |
+| src | [disk.py](./src/disk.py) | 75 | Bounded volume sensors. No walks or network lookups. Personal counts come from named receipts.""" |
 | src | [disk-md.py](./src/disk-md.py) | 11 | Local volume status. No old remote results relabelled with a new timestamp.""" |
 | src | [bh-metab-apply.py](./src/bh-metab-apply.py) | 1454 | Librarian v1 requests: reversible, intent-first MOVE; never permanent DELETE. |
 | src | [metabolism-run.py](./src/metabolism-run.py) | 169 | metabolism-run — the Q5 book-traversal metabolism orchestrator (P-Aster-378 Q5=A). |
