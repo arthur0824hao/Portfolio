@@ -19,6 +19,7 @@
   CARD_ASK_OWNER      要 Arthur 選或決定時「最新」寫「Harness 有沒有寫誰做：」，寫「有」就擋（PO-Heron r1692）
   CARD_ORDER          段落順序：最新 → 目前 → 回答 → 歷史（r1655：Arthur 2026-12-03 02:49／02:53 Study-Heron chat「最新(新進來的)／目前(之前的 有更動要我看的=residual)／回答(就是回答區與狀態)／歷史(之前的 沒有新的我不需要看)」（Study-Heron 6af813d8231d 轉；PO-Heron r1655））
   CARD_BP_METHOD_COORD drift BP 層表「更新方法」要有 BH 座標與行號（r1554）
+  CARD_SLIDES_AUTO    hot 裡的投影片（role: slides）本文不能有 data-bh-auto="1"（轉檔配的講稿；School-Heron P14，PO-Heron 12-13）
   CARD_DRIFT_TWO_PO   drift BP 卡進 hot Ready 前兩位 PO 都要在「已審核」留章（Arthur 12-08 前；PO-Heron 12-10）
   CARD_OTHER_RESIDUE  清空的「其他」不得掛縮排殘行（r1554）
   CARD_DISCUSS_MERGE  討論卷不另開「本輪」「你問的」小段（r1560）
@@ -249,6 +250,10 @@ def lint_card(path):
 
     # 投影片（role: slides）不是卡也不是卷，卡種／版面條文不適用；deck nerve 也只對卷跑 card-lint（PO-Heron 12-10 02:1x）
     if str(fm.get('role', '')).strip() == 'slides':
+        # PO-Heron 12-13（School-Heron drift BP P14，998327e3557e）：轉檔程式配的講稿（差分帶 data-bh-auto="1"）不能進 hot，不管哪一席、用哪支程式寫的
+        _auto = body.count('data-bh-auto="1"')
+        if _auto and 'human/hot/' in str(p).replace(os.sep, '/'):
+            add('CARD_SLIDES_AUTO', 'hot 裡的投影片講稿要是人寫的；轉檔配的講稿只能放 .bh/TEMP 看排版（投影片製作標準第 7 行）', f'{_auto} 個差分帶 data-bh-auto="1"')
         return bad
     if re.search(r'```meta-bind-embed\s*\n\s*\[\[System/卡片模組/', body):
         add('CARD_EMBED_MODULE', '不嵌 System/卡片模組；狀態區塊交給 scrumban_mirror', 'meta-bind-embed 卡片模組')

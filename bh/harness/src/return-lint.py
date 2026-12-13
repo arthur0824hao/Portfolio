@@ -571,7 +571,7 @@ def queue_dfs_gate(text):
             depth += 1
         elif ch in "）)":
             depth = max(0, depth - 1)
-        if ch == "、" and depth == 0:
+        if ch in "、；" and depth == 0:  # PO-Heron 12-13：分項也認「；」（School-Heron 17063c4d57c4）
             items.append(cur.strip()); cur = ""
         else:
             cur += ch
@@ -649,7 +649,7 @@ def queue_stall_gate(raw_text, seat):
             depth += 1
         elif ch in "）)":
             depth = max(0, depth - 1)
-        if ch == "、" and depth == 0:
+        if ch in "、；" and depth == 0:  # PO-Heron 12-13：分項也認「；」（School-Heron 17063c4d57c4）
             items.append(cur.strip()); cur = ""
         else:
             cur += ch
@@ -666,8 +666,18 @@ def queue_stall_gate(raw_text, seat):
         if _re.search(r"接手|一條龍", par):
             continue
         future = False
-        for hh, mm in _re.findall(r"(\d{1,2}):(\d{2})", par):
-            if (int(hh), int(mm)) > (now.hour, now.minute):
+        # PO-Heron 12-13（School-Heron 17063c4d57c4）：寫了 MM-DD HH:MM 就連日期一起比；只寫 HH:MM 才只比時分。
+        for mo, dd, hh, mm in _re.findall(r"(?:(\d{1,2})-(\d{1,2})\s+)?(\d{1,2}):(\d{2})", par):
+            if mo:
+                try:
+                    dl = _dt.datetime(now.year, int(mo), int(dd), int(hh), int(mm))
+                except ValueError:
+                    continue
+                if dl < now - _dt.timedelta(days=180):
+                    dl = dl.replace(year=now.year + 1)
+                if dl > now:
+                    future = True
+            elif (int(hh), int(mm)) > (now.hour, now.minute):
                 future = True
         if future:
             continue
