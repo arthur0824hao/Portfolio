@@ -3,7 +3,7 @@
 
 PO-Heron 2026-11-17：Arthur 指出 Sc.G 回件「return不符格式」。每席 tail 前把要回的內容寫成檔案，跑
     python3 <WORK_ROOT>/.bh/scripts/po/return-lint.py <reply.md>
-PASS 才送；FAIL 印出每條差異（clause／expected／actual），修完重跑。共用 lib/circuit_lint.py 的版型解析。
+PASS 才送；FAIL 印出每條差異（clause／expected／actual），修完重跑。測試或代看別席回覆時加 BH_RETURN_LINT_CHECK=1：只檢查、不寫任何狀態。共用 lib/circuit_lint.py 的版型解析。
 
 PO-Heron 2026-11-18 r1270（Arthur 08:34 seat panel method、10:04 GO）：版型之外，再檢查回覆席位的
 panel 是否允許 return（panel.py tail）。席位名取回覆第一行「｜」之前。是否強制由
@@ -16,6 +16,9 @@ Harness/WORKTIME/PANEL-ENFORCE.json 決定（"enforce": ["PO-Heron", ...] 或 "a
 import re, json, os, subprocess, sys, time
 from pathlib import Path
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
+# 只檢查模式（PO-Heron 2026-12-14，PRR-PO-Heron-487）：BH_RETURN_LINT_CHECK=1 時不跑 panel tail（改 peek）、
+# 不寫 queue-wait.json、不改 ledger 的 reported；給測試與代看別席回覆用，結果不能當放行。
+CHECK_ONLY = os.environ.get("BH_RETURN_LINT_CHECK", "").strip() == "1"
 sys.path.insert(0, str(WORK / ".bh/scripts/lib"))
 from circuit_lint import _read_return_structure, _layout_diffs  # noqa: E402
 
@@ -36,7 +39,7 @@ def panel_gate(text, raw=None):
     enforce = cfg.get("enforce") == "all" or seat in (cfg.get("enforce") or [])
     # Only the seat itself advances its panel (tail re-heads / writes a release). Anyone else linting
     # this report gets a read-only peek, advisory only (PO-Goose cry 2957cb067218, 2026-11-18).
-    own = os.environ.get("BH_SEAT", "").strip() == seat
+    own = os.environ.get("BH_SEAT", "").strip() == seat and not CHECK_ONLY
     if own:
         plan = WORK / ".bh" / "Thread" / wt.kind_of(seat) / seat / "Plan"
         verdict = root_return_gate.for_seat(plan, seat)
@@ -60,7 +63,7 @@ def panel_gate(text, raw=None):
                 print("HOT_HANDOFF UNKNOWN", str(exc))
         return []
     if not own:
-        print("PANEL_GATE_ADVISORY", seat, "不是本席（BH_SEAT 未設成", seat + "），只讀 peek，不改它的 panel")
+        print("PANEL_GATE_ADVISORY", seat, "只檢查模式（BH_RETURN_LINT_CHECK=1），只讀 peek，這次結果不算放行" if CHECK_ONLY else "不是本席（BH_SEAT 未設成 " + seat + "），只讀 peek，不改它的 panel")
         return []
     if not enforce:
         print("PANEL_GATE_ADVISORY", seat, "未列入 PANEL-ENFORCE，本次只提示")
@@ -699,7 +702,8 @@ def queue_stall_gate(raw_text, seat):
         if len(rounds) >= 2:
             bad.append(it)
     try:
-        sp.write_text(_json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        if not CHECK_ONLY:
+            sp.write_text(_json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     except Exception:
         pass
     if bad:
@@ -1040,7 +1044,8 @@ def main():
     for d in diffs:
         print(json.dumps(d, ensure_ascii=False))
     if not diffs:
-        mark_ledger_reported()
+        if not CHECK_ONLY:
+            mark_ledger_reported()
     print("RETURN_LINT", "PASS" if not diffs else f"FAIL {len(diffs)}", contract["version"])
     return 0 if not diffs else 1
 
