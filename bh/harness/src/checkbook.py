@@ -76,7 +76,7 @@ def local_purge_status(me, ttl):
 def goose_result(c, at):
     """The primary consumes the named observer's evidence, without polling that host."""
     key = c["id"]
-    if key != "node-a-wireguard-autostart" or c["expect"].get("min") != 1:
+    if key not in ("node-a-wireguard-autostart", "ep-forward-node-x") or c["expect"].get("min") != 1:
         return unknown("REMOTE_RULE_UNSUPPORTED")
     ttl = min(30, c["ttl_minutes"])
     for day in (at.date(), at.date() - datetime.timedelta(days=1)):
