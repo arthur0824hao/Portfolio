@@ -4,11 +4,11 @@
     "order": [
       "Machine",
       "Arthur 閱讀區四段",
-      "Endstate 七欄（thread.llm 為 Cortex 席 waiting-reply 與 wake-now 的聯集；husk 由 WAG 叫醒）"
+      "Endstate 六欄（thread.llm 為 Cortex 席 waiting-reply 與 wake-now 的聯集；husk 由 WAG 叫醒）"
     ],
     "queue_topics": {
       "heron": "PO-Heron 的 Circuit Tracker＝TEMP/PO-Heron/CIRCUIT-TRACKER.md 的「待巡議程」一節",
-      "rule": "Endstate 的 queue_topics 逐項取自本席 Circuit Tracker 的待巡議程並保持順序；等待回件與本輪希望 Arthur 喚醒的席位全部寫在 thread.llm，穩定去重",
+      "rule": "Endstate 的 queue_topics 欄已於 2026-12-14 廢除（Arthur 18:40 PO-Heron chat，bh.mem 1000008419）；待巡議程留在本席 Circuit Tracker 並保持順序；等待回件與本輪希望 Arthur 喚醒的席位全部寫在 thread.llm，穩定去重",
       "source": "Arthur 2026-10-08 於 PO-Goose chat（經 PO-Goose 94084fb31a83）"
     },
     "sources": [

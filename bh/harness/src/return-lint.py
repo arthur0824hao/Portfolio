@@ -563,48 +563,17 @@ def hot_link_only_gate(seat):
     return bad
 
 
-def queue_dfs_gate(text):
-    """PO-Heron r1539（Arthur 11-25 08:11「drift:worktime應DFS推進所有queue topics:你為什麼只推一個就return了? 一個推到不能推了就下一個 直到DFS」；GLOBAL R131L155）：
-    Endstate queue_topics 每一項後面要用全形括號寫「推到哪裡停、為什麼不能再推」（等誰、Arthur gate、外部條件、排在哪件之後）。
-    沒寫停點的項目＝這輪沒有推到底。"""
+def queue_topics_retired_gate(text):
+    """PO-Heron 12-14（Arthur 2026-12-14 18:40「endstate已廢除 queue_topic 這一項」，bh.mem 1000008419；RETURN-STRUCTURE v12.4）：
+    Endstate 不再有 queue_topics 欄，回覆的 Endstate 再出現這一欄就 FAIL。
+    原 queue_dfs_gate（QUEUE_DFS、QUEUE_SELF）與 queue_stall_gate（QUEUE_STALL_OTHER）隨欄位退場；改前原檔在 git 歷史與本席 TEMP r1835/pre。"""
     import re as _re
-    m = _re.search(r"^\s*[-*]?\s*(?:\*\*)?queue_topics(?:\*\*)?[：:]\s*(.+)$", text, _re.M)  # r1690：容許「**queue_topics**：」粗體，之前粗體寫法整條檢查沒跑
-    if not m:
-        return []
-    val = m.group(1).strip()
-    if val in ("無", "[]", "無。"):
-        return []
-    items, depth, cur = [], 0, ""
-    for ch in val:
-        if ch in "（(":
-            depth += 1
-        elif ch in "）)":
-            depth = max(0, depth - 1)
-        if ch in "、；" and depth == 0:  # PO-Heron 12-13：分項也認「；」（School-Heron 17063c4d57c4）
-            items.append(cur.strip()); cur = ""
-        else:
-            cur += ch
-    if cur.strip():
-        items.append(cur.strip())
-    stop = _re.compile(r"[（(][^）)]*(等|Arthur|gate|卡在|卡住|外部|排在|依賴|回件|不能|無法|手動|勾)[^）)]*[）)]")
-    bad = [it for it in items if not stop.search(it)]
-    # PO-Heron r1680（Study-Heron drift BP 12-05 20:03 提案二；Arthur 12-05 19:15「其他人沒醒 對應的domain llm該怎麼做?」；GLOBAL R131L166 一條龍、R131L102）：
-    # 停點寫「等／卡在別席」時，同一括號要寫本席自己做了什麼（本席、自己、已做、一條龍）；只寫等別人＝把本席的活留成殘項。
-    other = _re.compile(r"[（(][^）)]*(等|卡在|卡住|依賴|回件)[^）)]*([A-Za-z]+-(?:Heron|Goose)|對位席|別席)[^）)]*[）)]")
-    # PO-Heron r1690 採 PO-Goose r1679 v2（ea14efb1f6e6）QUEUE_SELF 這一段；r1680 反審（e37892915f5b）：「本席沒做」「本席以後再做」不算已做
-    mine = _re.compile(
-        r"[(（，、；。]\s*(?:(?:本輪|當輪)\s*)?"
-        r"(?:(?:本席|自己|我)\s*(?:(?:本輪|當輪)\s*)?(?:已(?:經)?|剛(?:剛)?)?|已(?:經)?|剛(?:剛)?)"
-        r"(?:做|完成|實作|實查|寫|回|讀|核|驗|對帳|查|測|跑|交|送|寄|採|更新|比對|整理|備妥|打包|開卡|審|修|併)"
-        r"(?!不了|不到|不成|不動|不起)|一條龍|接手"
-    )
-    waits = [it for it in items if it not in bad and other.search(it) and not mine.search(other.search(it).group(0))]
-    out = []
-    if waits:
-        out.append({"clause": "QUEUE_SELF", "expected": "停點寫等別席時，同一括號寫本席自己做了什麼；對位席滿一輪沒動靜就一條龍自己做（R131L166）", "actual": "、".join(waits)[:160]})
-    if bad:
-        return out + [{"clause": "QUEUE_DFS", "expected": "queue_topics 每項括號寫停點：推到哪、為什麼不能再推（R131L155）", "actual": "、".join(bad)[:160]}]
-    return out
+    _hs = _re.split(r"^#{1,3}\s*Endstate\s*$", text, flags=_re.M)
+    body = _hs[-1] if len(_hs) > 1 else text.split("Endstate")[-1]
+    m = _re.search(r"^\s*[-*]?\s*(?:\*\*)?queue_topics?(?:\*\*)?[：:]", body, _re.M)
+    if m:
+        return [{"clause": "QUEUE_TOPICS_RETIRED", "expected": "Endstate 沒有 queue_topics 欄（RETURN-STRUCTURE v12.4；Arthur 2026-12-14 18:40）", "actual": m.group(0).strip()[:80]}]
+    return []
 
 
 def disable_field_gate(raw_text, seat):
@@ -639,81 +608,6 @@ def harness_receipt_gate(seat):
     r = _sp.run(["python3", str(tool), "check", "--seat", seat], capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
         return [{"clause": "HARNESS_RECEIPT", "expected": "Plan/harness-read.json revision＝current.json", "actual": (r.stdout or r.stderr).strip()[:200]}]
-    return []
-
-
-def queue_stall_gate(raw_text, seat):
-    """PO-Heron r1689（GLOBAL R131L64「派給 Goose 的事超過一輪沒動，Heron 就自己接手做完」、R131L166 一條龍、R131L183 還差要有截止）：
-    queue_topics 同一項連兩輪（兩份不同的 Machine 紀錄）都停在等同一個別席，括號裡又沒有還沒到的截止（HH:MM）或「接手／一條龍」，就 FAIL。
-    輪次以回覆裡「Machine 紀錄：」的檔名區分；狀態存本席 Plan/queue-wait.json。"""
-    import re as _re, json as _json, datetime as _dt
-    mrec = _re.search(r"^Machine 紀錄：Work@[\w.-]+:(\S+)[ \t]*$", raw_text, _re.M)
-    m = _re.search(r"^\s*[-*]?\s*(?:\*\*)?queue_topics(?:\*\*)?[：:]\s*(.+)$", raw_text, _re.M)
-    if not mrec or not m or not seat:
-        return []
-    rid = Path(mrec.group(1)).name
-    items, depth, cur = [], 0, ""
-    for ch in m.group(1).strip():
-        if ch in "（(":
-            depth += 1
-        elif ch in "）)":
-            depth = max(0, depth - 1)
-        if ch in "、；" and depth == 0:  # PO-Heron 12-13：分項也認「；」（School-Heron 17063c4d57c4）
-            items.append(cur.strip()); cur = ""
-        else:
-            cur += ch
-    if cur.strip():
-        items.append(cur.strip())
-    seat_re = _re.compile(r"[（(][^）)]*(?:等|卡在|依賴|回件)[^）)]*?([A-Za-z]+-(?:Heron|Goose|Finch))[^）)]*[）)]")
-    now = _dt.datetime.now()
-    waiting = {}
-    for it in items:
-        sm = seat_re.search(it)
-        if not sm or sm.group(1) == seat:
-            continue
-        par = sm.group(0)
-        if _re.search(r"接手|一條龍", par):
-            continue
-        future = False
-        # PO-Heron 12-13（School-Heron 17063c4d57c4）：寫了 MM-DD HH:MM 就連日期一起比；只寫 HH:MM 才只比時分。
-        for mo, dd, hh, mm in _re.findall(r"(?:(\d{1,2})-(\d{1,2})\s+)?(\d{1,2}):(\d{2})", par):
-            if mo:
-                try:
-                    dl = _dt.datetime(now.year, int(mo), int(dd), int(hh), int(mm))
-                except ValueError:
-                    continue
-                if dl < now - _dt.timedelta(days=180):
-                    dl = dl.replace(year=now.year + 1)
-                if dl > now:
-                    future = True
-            elif (int(hh), int(mm)) > (now.hour, now.minute):
-                future = True
-        if future:
-            continue
-        key = _re.split(r"[（(]", it, 1)[0].strip()[:40] + "→" + sm.group(1)
-        waiting[key] = it
-    dirs = list((WORK / ".bh/Thread").glob(f"*/{seat}/Plan"))
-    if not dirs:
-        return []
-    sp = dirs[0] / "queue-wait.json"
-    try:
-        st = _json.loads(sp.read_text(encoding="utf-8"))
-    except Exception:
-        st = {}
-    new = {}
-    bad = []
-    for k, it in waiting.items():
-        rounds = [r for r in st.get(k, []) if r != rid][-4:] + [rid]
-        new[k] = rounds
-        if len(rounds) >= 2:
-            bad.append(it)
-    try:
-        if not CHECK_ONLY:
-            sp.write_text(_json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    except Exception:
-        pass
-    if bad:
-        return [{"clause": "QUEUE_STALL_OTHER", "expected": "同一項連兩輪等同一別席又沒有還沒到的截止：本輪接手自己做，括號寫「接手」或新的截止（R131L64、R131L166、R131L183）", "actual": "、".join(bad)[:200]}]
     return []
 
 
@@ -991,9 +885,12 @@ def main():
     if not seat.startswith("PO-"):
         contract = dict(contract, non_po=True)
         body = text.split("Endstate")[-1]
-        tail3 = contract["endstate_fields"][7:]
+        # PO-Heron 12-14：欄數不寫死；非 PO 席＝到「通知/action」為止（v12.4 起六欄），之後是 PO 專用欄
+        _fs = contract["endstate_fields"]
+        _k = (_fs.index("通知/action") + 1) if "通知/action" in _fs else 7
+        tail3 = _fs[_k:]
         if not any(re.search(r"^\s*(?:[-*]\s+)?(?:\*\*)?" + re.escape(f) + r"(?:\*\*)?[：:]", body, re.MULTILINE) for f in tail3):
-            contract = dict(contract, endstate_fields=contract["endstate_fields"][:7])
+            contract = dict(contract, endstate_fields=contract["endstate_fields"][:_k])
     import panel_attempt
     panel_state = Path.home() / ".local/state/bh/panel"
     own_head = panel_attempt.head_key(panel_state, seat) if os.environ.get("BH_SEAT") == seat else None
@@ -1025,8 +922,7 @@ def main():
     diffs += action_card_gate(text, seat)
     diffs += pr_action_card_gate(text)
     diffs += hot_link_only_gate(seat)
-    diffs += queue_dfs_gate(text)
-    diffs += queue_stall_gate(raw_text, seat)
+    diffs += queue_topics_retired_gate(raw_text)
     diffs += disable_field_gate(raw_text, seat)
     diffs += harness_receipt_gate(seat)
     diffs += arthur_address_gate(text)

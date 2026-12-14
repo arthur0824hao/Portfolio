@@ -52,7 +52,7 @@
    "支線段",
    "Grill 段",
    "本輪代謝段",
-   "Endstate 七欄"
+   "Endstate 六欄"
   ],
   "circuit_section": "標題寫 C<n> 與 phase（init、agenda k、finale）；附 tracker 表，欄位＝domain｜狀態｜本輪 L｜本輪 G｜requeue。",
   "grill_section": "題號帶 c<n>r<m>-G<k> 前綴；每題選項與建議在前，必要說明在後；註明本次 agenda 的題數與累加來源（residual、各 domain）；含 ETC 的 init domain 用完時寫明下一輪進 finale。",
@@ -62,7 +62,7 @@
  "tracker": {
   "PO-Heron": "TEMP/PO-Heron/CIRCUIT-TRACKER.md（第一行：circuit、phase、round）；每輪更新並貼在 chat",
   "PO-Goose": "BH.Github #3393；每輪更新",
-  "queue_topics": "Endstate.queue_topics 逐項取自 tracker 的待巡議程（CONTRACTS/PO-REPORT.acp_report.queue_topics）"
+  "queue_topics": "tracker 的待巡議程；Endstate.queue_topics 欄已於 2026-12-14 廢除（Arthur 18:40 PO-Heron chat，bh.mem 1000008419），停點記在 Machine 紀錄"
  },
  "lint": {
   "self_check": "兩位 PO 送出回報前跑 circuit lint 與 Endstate lint，兩者 PASS 才送出。",
