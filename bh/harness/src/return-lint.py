@@ -598,16 +598,16 @@ def disable_field_gate(raw_text, seat):
 
 def harness_receipt_gate(seat):
     """PO-Heron r1692（GLOBAL〈〇〉；Arthur 2026-12-07 11:2x「揮鞭子這件事要自動化」，School-Heron fe2c196e9d37 草案）：
-    回覆前本席 Plan/harness-read.json 的 revision 要等於 current.json；沒有收據或版本舊就 FAIL，改跑 harness-read.py read。"""
+    回覆前確認選版及本席規則實際內容；沒有收據或版本舊就 FAIL，改跑 harness-read.py read。"""
     import subprocess as _sp
     if not seat:
         return []
     tool = WORK / ".bh/scripts/po/harness-read.py"
     if not tool.is_file():
-        return []
+        return [{"clause":"HARNESS_RECEIPT","expected":"harness-read.py","actual":"missing reader"}]
     r = _sp.run(["python3", str(tool), "check", "--seat", seat], capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
-        return [{"clause": "HARNESS_RECEIPT", "expected": "Plan/harness-read.json revision＝current.json", "actual": (r.stdout or r.stderr).strip()[:200]}]
+        return [{"clause": "HARNESS_RECEIPT", "expected": "重讀本席選版、指示、回覆模板與 WORKTIME，核對內容收據", "actual": (r.stdout or r.stderr).strip()[:200]}]
     return []
 
 
@@ -860,6 +860,44 @@ def arthur_address_gate(text):
     return [{"clause": "ARTHUR_ADDRESS", "expected": "回覆裡至少直接稱呼一次 Arthur（R131L107）", "actual": "全文沒有 Arthur"}]
 
 
+def _journal_reading(raw, contract, seat):
+    """Parse only the original journal, before resolving the Machine reference."""
+    import unicodedata
+    errors = []
+    def reject(clause, expected):
+        errors.append({"clause": clause, "expected": expected, "actual": "invalid journal"})
+    fields = contract["endstate_fields"]
+    if not (contract.get("card_mode") and contract.get("machine_file") and
+            len(fields) == 9 and fields[5] == "通知/action"):
+        reject("JOURNAL_CONTRACT", "card_mode, machine_file, 9/6")
+    m = list(re.finditer(r"^Machine 紀錄：Work@[\w.-]+:\S+[ \t]*$", raw, re.M))
+    cards = list(re.finditer(r"^回報卡[:：][^\n]*$", raw, re.M))
+    end = list(re.finditer(r"^## Endstate[ \t]*$", raw, re.M))
+    if not (len(m) == len(cards) == len(end) == 1 and m[0].start() < cards[0].start() < end[0].start()):
+        reject("JOURNAL_ORDER", "Machine 紀錄、回報卡、Endstate 各一次且依序")
+        return None, errors
+    if not seat.startswith("PO-"):
+        for field in fields[6:]:
+            if re.search(r"^\s*(?:[-*]\s+)?(?:\*\*)?"+re.escape(field)+r"(?:\*\*)?[：:]",raw[end[0].end():],re.M):
+                reject("ENDSTATE_FIELDS", "非 PO 六欄")
+                break
+    no_card = bool(NO_CARD_LINE.fullmatch(cards[0].group()))
+    heads = list(re.finditer(r"^## Arthur 閱讀區[ \t]*$",raw,re.M))
+    if not no_card and not heads:
+        return None, errors
+    if len(heads)!=1 or not cards[0].end()<heads[0].start()<end[0].start():
+        reject("ARTHUR_READING","唯一 ## Arthur 閱讀區，位於回報卡之後、Endstate 之前")
+        return None,errors
+    body = raw[heads[0].end():end[0].start()].strip()
+    norm = unicodedata.normalize("NFKC",body)
+    if (not any(c.isalnum() for c in norm)
+            or any(unicodedata.category(c)[0]=="C" and c not in "\t\n" for c in norm)
+            or re.search(r"^[ \t]*(?:#{1,2}(?:\s|$)|(?:\*\*)?(?:Machine 紀錄|回報卡|return_structure_version|通知/action|thread\.llm|arthur\.watch|觸發點|斷點|交付物)\s*:|(?:Machine|Endstate|RETURN_LINT|PANEL RELEASE)\s*$)",norm,re.I|re.M)):
+        reject("ARTHUR_READING","非空純正文，結束於下一個 ## Endstate")
+        return None,errors
+    return body,errors
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: return-lint.py <reply.md>")
@@ -869,6 +907,11 @@ def main():
     # v12（Arthur 2026-11-30 09:15 WB，PO-Heron r1592）：Machine 在本席紀錄檔，回覆只留「Machine 紀錄：」一行；
     # 讀該檔放回抬頭之下，其餘閘照舊驗。
     pre = []
+    v13 = contract.get("journal_reading", False) or bool(re.search(r"(?:^|-)v13(?:[.]\d+)*$", contract["version"]))
+    journal = None
+    if v13:
+        raw_seat = raw_text.lstrip().split("｜", 1)[0].lstrip("#").strip()
+        journal, pre = _journal_reading(raw_text, contract, raw_seat)
     if re.search(r"^> Machine 模式：檔案", (WORK / "Obsidian/BH/Harness/RETURN-STRUCTURE.md").read_text(encoding="utf-8"), re.MULTILINE):
         mrec = re.search(r"^Machine 紀錄：Work@[\w.-]+:(\S+)[ \t]*$", text, re.MULTILINE)
         if re.search(r"^##\s*Machine\s*$", text, re.MULTILINE):
@@ -895,14 +938,22 @@ def main():
     panel_state = Path.home() / ".local/state/bh/panel"
     own_head = panel_attempt.head_key(panel_state, seat) if os.environ.get("BH_SEAT") == seat else None
     diffs = pre + _layout_diffs(text, contract)
+    cpath = None
+    if v13:
+        # Machine text cannot choose the branch or substitute another report card.
+        if len(CARD_LINE.findall(text)) + len(NO_CARD_LINE.findall(text)) != 1:
+            diffs.append({"clause":"JOURNAL_CARD","expected":"唯一回報卡欄","actual":"ambiguous"})
+    if v13 and len(re.findall(r"^## Arthur 閱讀區[ 	]*$", text, re.M)) != int(journal is not None):
+        diffs.append({"clause":"ARTHUR_READING","expected":"原稿唯一正文","actual":"ambiguous"})
+    card_source = raw_text if v13 else text
     if contract.get("card_mode"):
         # v11：結論、p&r、Grill 在卡上；權限字眼與 P&R sensor 改查卡。
-        if NO_CARD_LINE.search(text):
+        if NO_CARD_LINE.search(card_source):
             # v12.2（PO-Heron r1664；Arthur 2026-12-03 雙 instruction 討論卷 reportcard「對」，Study-Heron 7d0ea16de6bd 轉）：
             # 沒有新事實要 Arthur 看的回覆寫「回報卡：無」，不附卡。
-            reading = ""
+            reading = journal or ""
         else:
-            cpath, card = report_card(text)
+            cpath, card = report_card(card_source)
             diffs += report_card_gate(cpath, card)
             reading = card if cpath is not None else ""
     else:
@@ -917,7 +968,7 @@ def main():
     diffs += blocked_misuse_gate(text + "\n" + reading, seat)
     diffs += card_lint_gate(seat)
     diffs += blocked_ledger_gate(text, seat)
-    diffs += report_card_fresh_gate(text, seat)
+    diffs += report_card_fresh_gate(card_source, seat)
     diffs += wake_ledger_gate(seat, text=text)
     diffs += action_card_gate(text, seat)
     diffs += pr_action_card_gate(text)
@@ -925,7 +976,15 @@ def main():
     diffs += queue_topics_retired_gate(raw_text)
     diffs += disable_field_gate(raw_text, seat)
     diffs += harness_receipt_gate(seat)
-    diffs += arthur_address_gate(text)
+    diffs += arthur_address_gate((journal or reading) if v13 else text)
+    if v13 and journal and cpath is not None:
+        diffs += auth_deferred_gate(journal)
+        diffs += pr_sensor_gate(journal, seat)
+        diffs += evidence_claim_gate(journal, machine_text_of(raw_text))
+        diffs += memory_sink_gate(journal)
+    if v13 and journal:
+        # The PR table is internal and may be in the Machine record.
+        diffs += pr_sensor_gate(text, seat)
     diffs += metab_table_gate(text)
     _mach = machine_text_of(raw_text)  # PO-Heron r1689 審：text 已把「Machine 紀錄：」那行換成檔案內容，要用原文找檔
     diffs += evidence_claim_gate(reading if reading is not text else text, _mach)
