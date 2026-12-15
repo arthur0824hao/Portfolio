@@ -1,10 +1,10 @@
 {
   "acp_report": {
-    "note": "acp report＝sources 三份契約的組合，依 order 呈現（Arthur 2026-10-06 09:33（PO-Heron chat）：「return請用 acp report格式」；順序由 PO-Goose 回覆，Thread 8d8fd554ca46）",
+    "note": "acp report＝sources 三份契約的組合，內部依 order 編排，chat 呈現 Arthur 閱讀區正文及精簡 Endstate（Arthur 2026-10-06 09:33（PO-Heron chat）：「return請用 acp report格式」；順序由 PO-Goose 回覆，Thread 8d8fd554ca46）",
     "order": [
       "Machine",
-      "Arthur 閱讀區四段",
-      "Endstate 六欄（thread.llm 為 Cortex 席 waiting-reply 與 wake-now 的聯集；husk 由 WAG 叫醒）"
+      "Arthur 閱讀區（例行稿直接寫正文，必要卡依原契約）",
+      "Endstate 雙 PO 九欄、其他席六欄（thread.llm 為 Cortex 席 waiting-reply 與 wake-now 的聯集；husk 由 WAG 叫醒）"
     ],
     "queue_topics": {
       "heron": "PO-Heron 的 Circuit Tracker＝TEMP/PO-Heron/CIRCUIT-TRACKER.md 的「待巡議程」一節",
@@ -16,7 +16,7 @@
       "CONTRACTS/HUMAN-SURFACE-LANGUAGE.json（四段與 Endstate）",
       "CONTRACTS/GRILL-PROTOCOL.json（Grill 的理由與路由）"
     ],
-    "circuit": "PO 的回報第一段是 Circuit 段，形狀與 lint 依 CONTRACTS/CIRCUIT.json report_shape、lint",
+    "circuit": "PO 的內部 Circuit 回報第一段是 Circuit 段，形狀與 lint 依 CONTRACTS/CIRCUIT.json report_shape、lint",
     "thread_llm_union": {
       "human_surface": "thread.llm = stable_unique(waiting_reply_cortex + wake_now_cortex)（r130 C25：只列 Heron／Goose 席與 Arthur）；人看的渲染為 `席位（模型｜思考）`，Machine 欄位仍為純 seat_id，標記另放 llm_label:{model,effort}（R131 C31）；Endstate 另附收件匣 census（R131 C38）",
       "machine_accounting": "Machine 與 Plan 可分帳保存 thread_llm_waiting、trigger_set_internal、delivery_state 與 reply_state；Agent（husk）席的等待回件另記 husk_waiting，由 WAG 叫醒，不進 thread.llm（r130 C25）",
@@ -67,7 +67,7 @@
     "use": "PO-Heron 依 scope（L0 General、L1 Category、L2 cluster、L3 ID）彙整訊號並提出 harness 更新"
   },
   "implementation": "Weaver 2.5.108／2.5.109（Finch）",
-  "layout": "BODY 上半＝machine card（下列 card 欄位，逐項保留）；下半＝Arthur 閱讀區四段＋Endstate（CONTRACTS/HUMAN-SURFACE-LANGUAGE.endstate）（Goose Response Contract v1：machine 在上、Arthur 要看的在最下）。四段文字由本包實際結果生成：點名 package、PASS 以外的 beat 與 gate、實際交付狀態；hash 與識別碼維持原值",
+  "layout": "內部 BODY 上半＝machine card（下列 card 欄位，逐項保留）；下半＝Arthur 閱讀區＋Endstate（CONTRACTS/HUMAN-SURFACE-LANGUAGE.endstate）（Goose Response Contract v1：machine 在上、Arthur 要看的在最下）。內部四段紀錄由本包實際結果生成：點名 package、PASS 以外的 beat 與 gate、實際交付狀態；hash 與識別碼維持原值",
   "open_items": [
     "stream 同名沿用＋上一版 fp 差異",
     "plan zip 每輪每收件者附一次",

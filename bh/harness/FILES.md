@@ -4,7 +4,7 @@
 
 | 類別 | 檔案 | 行數 | 說明 |
 |---|---|---:|---|
-| src | [harness-mirror.py](./src/harness-mirror.py) | 585 | Harness 外層＝當前最後一版 revision 的副本（Arthur 2026-11-21 13:36「你可以用這個保存歷史cold 而最後一版的就是現在的 ... 真正要讀的是外面的阿 你要同步到外面啊」、13:37「外面的要是當前最後一版revision的副本」、13:38「簡單來說就是照你建議」）。 |
+| src | [harness-mirror.py](./src/harness-mirror.py) | 609 | Harness 外層＝當前最後一版 revision 的副本（Arthur 2026-11-21 13:36「你可以用這個保存歷史cold 而最後一版的就是現在的 ... 真正要讀的是外面的阿 你要同步到外面啊」、13:37「外面的要是當前最後一版revision的副本」、13:38「簡單來說就是照你建議」）。 |
 | src | [harness-guard.py](./src/harness-guard.py) | 100 | Harness 三台一致的自動守門（Arthur 2026-11-21 23:31「同步啊那些的 該自動化就自動化 別浪費token」）。 |
 | src | [harness-aligned.py](./src/harness-aligned.py) | 108 | Checkbook: 0 identical, 1 different, no number if unreadable. Never a seat receipt.""" |
 | src | [primary-lease.py](./src/primary-lease.py) | 225 | 主節點租約（PO-Heron r1690；Arthur 12-06 05:06「那他開不了就不應該是主節點啊 BH節點網要自動處理啊」）。 |
@@ -37,7 +37,7 @@
 | docs | [PROPOSED.md](./docs/PROPOSED.md) | 44 | proposed.*｜通用規格（任何 domain、任何席位） |
 | docs | [RETIRED-SEATS.json](./docs/RETIRED-SEATS.json) | 13 | "schema": "bh/retired-seats/v1", |
 | docs | [HARNESS.json](./docs/HARNESS.json) | 338 | "approval_id": "ARTHUR-ACP-LOOM-20260922-PO-HARNESS-GOVERNANCE-V1", |
-| docs | [REVISION.json](./docs/REVISION.json) | 17 | "schema": "bh/harness-revision/v1", |
+| docs | [REVISION.json](./docs/REVISION.json) | 31 | "schema": "bh/harness-revision/v1", |
 
 這次沒有公開 1 個檔（只列檔名與原因，不列內容）：
 

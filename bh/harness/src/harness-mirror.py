@@ -106,6 +106,16 @@ def now():
 
 def new_revision(parent, changed, removed, label):
     src = H / "revisions" / parent
+    # Attribution only. Caller must independently verify the bound PO.
+    publisher = os.environ.get("BH_MIRROR_PUBLISHER", "HarnessMirror")
+    if publisher != "HarnessMirror":
+        if publisher not in ("PO-Goose", "PO-Heron"):
+            raise ValueError("invalid publisher")
+        roles = list((src / "PERSONAS").glob("*/" + publisher + "/ROLE.json"))
+        if len(roles) != 1 or json.loads(roles[0].read_text(encoding="utf-8")).get("id") != publisher:
+            raise ValueError("publisher not in selected revision")
+        if os.environ.get("BH_MIRROR_PARENT") != parent:
+            raise ValueError("stale publisher request")
     tmp = H / "revisions" / f".staging-mirror-{os.getpid()}"
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -133,11 +143,11 @@ def new_revision(parent, changed, removed, label):
         if p in EX:
             continue
         row = dict(man["files"].get(p, proto)); row["sha256"] = sha(b); row["bytes"] = len(b); nf[p] = row
-    req = f"PO-Heron.Harness.MirrorEdit.{now():%Y%m%dT%H%M%S}"
+    req = f"{publisher}.Harness.MirrorEdit.{now():%Y%m%dT%H%M%S%f}"
     man.update(revision=addr, parents=[parent], request_id=req, files=dict(sorted(nf.items())))
     (tmp / "CONTENT-MANIFEST.json").write_text(json.dumps(man, ensure_ascii=False, indent=2), encoding="utf-8")
     rv = json.loads((tmp / "REVISION.json").read_text(encoding="utf-8"))
-    rv.update(revision=addr, parents=[parent], release_label=label, request_id=req,
+    rv.update(author=publisher, changed_files=sorted(set(changed) | set(removed)), revision=addr, parents=[parent], release_label=label, request_id=req,
               created_at=now().strftime("%Y-%m-%dT%H:%M:%S%z"),
               approval_basis="Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
               change="外層直接修改：改 " + "、".join(sorted(changed))[:800] + ("；刪 " + "、".join(sorted(removed))[:300] if removed else "")
@@ -146,6 +156,16 @@ def new_revision(parent, changed, removed, label):
     final = H / "revisions" / addr
     if final.exists():
         shutil.rmtree(tmp)
+        existing = json.loads((final / "CONTENT-MANIFEST.json").read_bytes())
+        # Reselect identical content, preserving its original authorship.
+        if (final.is_symlink() or existing.get("revision") != addr
+                or json.loads((final / "REVISION.json").read_bytes()).get("revision") != addr
+                or any(p.is_symlink() for p in final.rglob("*"))
+                or {k: (v["sha256"], v["bytes"]) for k, v in existing["files"].items()}
+                   != {k: (v["sha256"], v["bytes"]) for k, v in nf.items()}
+                or tree(final) != {k: v["sha256"] for k,v in nf.items()}):
+            raise ValueError("existing revision content mismatch")
+        print(f"reselect verified revision {addr}", file=sys.stderr)
     else:
         os.rename(tmp, final)
     pushed = push_peers(addr)
@@ -280,15 +300,19 @@ def point(parent, addr, req):
     for ptr in ("current.json", "ACTIVE.json"):
         f = H / ptr
         d = json.loads(f.read_text(encoding="utf-8"))
+        if not req.startswith("HarnessMirror."):
+            d["owner"] = req.split(".", 1)[0]
         d.update(revision=addr, parents=[parent], request_id=req,
                  selected_path=str(Path(d.get("selected_path", "")).parent / addr) if d.get("selected_path") else f"revisions/{addr}")
-        f.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        write_metadata(f, json.dumps(d, ensure_ascii=False, indent=2) + "\n")
     m = H / "PROMPT/MANIFEST.yaml"
     if m.exists():
         m.write_text(m.read_text(encoding="utf-8").replace(parent, addr), encoding="utf-8")
     link = H / "current"
     if link.is_symlink():
-        link.unlink(); os.symlink(f"revisions/{addr}", link)
+        temp = H / f".pointer-{os.getpid()}.tmp"
+        os.symlink(f"revisions/{addr}", temp)
+        os.replace(temp, link)
 
 
 def heal_layer_links():
