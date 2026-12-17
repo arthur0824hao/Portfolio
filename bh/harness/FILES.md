@@ -6,9 +6,9 @@
 |---|---|---:|---|
 | src | [harness-guard.py](./src/harness-guard.py) | 85 | Local observations only. No peer probes, repairs, network, publication or scheduler.""" |
 | src | [harness-aligned.py](./src/harness-aligned.py) | 108 | Checkbook: 0 identical, 1 different, no number if unreadable. Never a seat receipt.""" |
-| src | [primary-lease.py](./src/primary-lease.py) | 225 | 主節點租約（PO-Heron r1690；Arthur 12-06 05:06「那他開不了就不應該是主節點啊 BH節點網要自動處理啊」）。 |
+| src | [primary-lease.py](./src/primary-lease.py) | 241 | Lease health observer. This legacy process has no writer-fencing or |
 | src | [claim-lint.py](./src/claim-lint.py) | 66 | claim-lint（PO-Heron r1692）：GLOBAL 裡宣告系統會自己做的事，檢查書要有 claim 指到它的 R131L 編號。 |
-| src | [checkbook.py](./src/checkbook.py) | 333 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
+| src | [checkbook.py](./src/checkbook.py) | 337 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
 | src | [return-lint.py](./src/return-lint.py) | 1021 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
 | src | [registry-coverage.py](./src/registry-coverage.py) | 57 | registry-coverage — 物件註冊表覆蓋檢查（PO-Heron r1561）。 |
 | src | [harness-project.py](./src/harness-project.py) | 460 | harness-project.py -- bh harness-project: render .bh/config/harness-book.yaml into per-platform |

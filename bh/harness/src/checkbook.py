@@ -126,6 +126,10 @@ def selected_observation(c, me, primary, include_emergency):
         cmd = "python3 -B " + shlex.quote(str(Path(__file__).with_name("wb-page-liveness-count.py")))
     if key == "weaver-bridge-parity" and include_emergency:
         cmd += " --include-emergency"
+    if me == "node-a" and key == "node-shell-open@node-c":
+        if cmd != "ssh -o BatchMode=yes -o ControlPath=none -o ConnectTimeout=8 node-c true":
+            return unknown("PRIMARY_ROUTE_UNKNOWN")
+        cmd = "ssh -o BatchMode=yes -o ControlMaster=no -o ProxyCommand=false -o ConnectionAttempts=1 -o ConnectTimeout=8 node-c true"
     if me == "node-c" and key == "node-shell-open@node-a" and not include_emergency:
         # Minun's normal ssh node-a alias silently falls back to node-b.
         if not cmd.startswith("ssh "):
@@ -147,7 +151,7 @@ def observe(c):
             c["id"] in {"weaver-bridge-parity", "cf-connector-parity", "wb-page-liveness",
                          "ep-db", "wag-wake-age", "units-restart-loop"}):
         return unknown(out[:200])
-    if rc in {255, "timeout"} and c["id"] == "node-shell-open@node-a" and "ProxyCommand=" in c["observe"]:
+    if rc in {255, "timeout"} and c["id"] in {"node-shell-open@node-a","node-shell-open@node-c"} and "ProxyCommand=" in c["observe"]:
         return unknown("PRIMARY_CHANNEL_UNAVAILABLE")
     if rc != 0:
         return {"value": val, "ok": False, "why": "rc=%s" % rc, "seconds": sec, "raw": out[:200]}

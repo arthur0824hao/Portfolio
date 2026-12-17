@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""主節點租約（PO-Heron r1690；Arthur 12-06 05:06「那他開不了就不應該是主節點啊 BH節點網要自動處理啊」）。
-每個節點每 5 分跑一次（systemd timer bh-primary-lease）：
-  1. 拉：從所有連得到的成員讀 PRIMARY.json，term 最高的覆蓋本機（舊主節點回來也會收到新 term，不會兩個主）。
-  2. 量：用檢查書的 node-shell-open 觀測方法（{host} 代入）量主節點；結果寫 state 與 status.json（panel 報警來源 primary-lease）。
-  3. 轉：主節點連 3 次偏離，且 succession 裡排在本機前面的候選也都連不到，本機才自立（term+1），避免兩台同時搶。
-     被換下的主節點標 degraded；它要連 3 次正常才回到候選（不自動搶回，避免來回跳）。
-測試：--primary-file/--state-dir 指到暫存、--simulate-down HOST 讓那台的探針一律失敗、--me 假裝是別台。
+"""Lease health observer. This legacy process has no writer-fencing or
+quorum authority. It must never publish PRIMARY, including copied terms.
+Probes, maintenance holds and local diagnostics remain available.
 """
 import argparse, datetime, json, os, shlex, socket, subprocess, sys, time
 from pathlib import Path
@@ -29,6 +25,8 @@ def probe_cmd(host):
 def direct_options(me, host, paused=False):
     # node-c 的一般 node-a 別名連不上時會改走經 node-b 的路；這一對固定走 node-a 開回來的反向通道，
     # 暫停旗標在不在都一樣（同 checkbook.py 與 purge-manifest-sensor.py）。paused 只留給既有呼叫，不影響路由。
+    if me == "node-a" and host == "node-c":
+        return ["-o", "ControlMaster=no", "-o", "ProxyCommand=false", "-o", "ConnectionAttempts=1"]
     if not (me == "node-c" and host == "node-a"):
         return []
     return ["-o", "ControlMaster=no", "-o", "ControlPath=none",
@@ -51,13 +49,13 @@ def probe(host, me, sim, paused=False):
     if opts:
         # Run only the known checkbook shape. Never retry via the ordinary alias.
         expected = ["ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none",
-                    "-o", "ConnectTimeout=8", "node-a", "true"]
+                    "-o", "ConnectTimeout=8", host, "true"]
         try:
             if shlex.split(cmd) != expected:
                 return None, None
         except ValueError:
             return None, None
-        argv = ["ssh", *opts, "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "node-a", "true"]
+        argv = ["ssh", *opts, "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, "true"]
     t0 = time.monotonic()
     try:
         rc = subprocess.run(argv, capture_output=True, timeout=to).returncode
@@ -68,9 +66,11 @@ def probe(host, me, sim, paused=False):
             raise
         return None, None
     dt = round(time.monotonic() - t0, 2)
-    if opts and (rc == 255 or rc < 0):
+    if rc == 255 or rc < 0:
         return None, dt
-    return rc == 0 and dt <= mx, dt
+    if rc == 0 and dt > mx:
+        return None, dt  # slow successful connection is not loss of the writer
+    return rc == 0, dt
 
 
 def pull(members, me, sim, paused=False, events=None):
@@ -87,7 +87,11 @@ def pull(members, me, sim, paused=False, events=None):
             d = None
         if not d and events is not None and direct_options(me, name, paused):
             events.append("UNKNOWN direct lease pull " + name)
-        if d and (best is None or d.get("term", 0) > best.get("term", 0)):
+        if not isinstance(d,dict) or type(d.get("term")) is not int or not isinstance(d.get("primary"),str):
+            continue
+        if best and d["term"] == best["term"] and d["primary"] != best["primary"] and events is not None:
+            events.append("CONFLICTING_PEER_TERMS")
+        if best is None or d["term"] > best["term"]:
             best = d
     return best
 
@@ -124,6 +128,15 @@ def record_pause(sd, me, d, reason):
     return 0
 
 
+def route_available(name):
+    try:
+        route=json.loads((WORK/".bh/config/pg-primary-ports.json").read_text(encoding="utf-8"))
+        port=route["writer_port"][name]
+        return route.get("schema")=="bh/pg-primary-ports/v1" and type(port) is int and 1<=port<=65535
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--primary-file", default=str(WORK / ".bh/Thread/.cluster/PRIMARY.json"))
@@ -139,12 +152,17 @@ def main():
         print(json.dumps(dict(me=me, decision="NOT_A_NODE_HEAD")))
         return 0
     sd.mkdir(parents=True, exist_ok=True)
+    for leaf in ("state.json","status.json"):
+        path=sd/leaf
+        if path.is_symlink() or (path.exists() and (path.samefile(pf) or path.stat().st_nlink!=1)):
+            raise RuntimeError("LEASE_STATE_ALIAS")
     st = json.loads((sd / "state.json").read_text()) if (sd / "state.json").exists() else {"miss": 0, "ok": {}}
-    d = json.loads(pf.read_text(encoding="utf-8"))
+    d = roster
     # BH local maintenance holds do not depend on Thread replication.
     holds = Path.home() / ".local/state/bh/node-holds"
     blocked = {n for n in d["members"] if (holds / n).is_file()}
     if me in blocked:
+        (sd / "state.json").write_text(json.dumps({"miss":0,"ok":{}}))
         out = dict(schema="bh/primary-lease/v1", observed_at=now(), me=me,
                    primary=d["primary"], term=d["term"], decision="MAINTENANCE",
                    probe_ok=False, miss=0, alerts=[], events=["local hold"])
@@ -152,21 +170,16 @@ def main():
         print(json.dumps(out))
         return 0
     held = paused_contacts(d, me)
-    if me in held or d["primary"] in held:
+    if me in held or d["primary"] in held or d["primary"] in blocked:
         return record_pause(sd, me, d, "local contact pause")
     sim.update(blocked - held)  # Never count a paused NAS node as a measured failure.
     events = []
     if not a.no_pull:
         far = pull(d.get("members", {}), me, sim | held, paused="node-b" in held, events=events)
-        if far and far.get("term", 0) > d.get("term", 0):
-            held |= paused_contacts(far, me)
-            if me in held or far["primary"] in held:
-                return record_pause(sd, me, d, "higher term names a paused contact")
-        if far and far.get("primary") not in blocked and far.get("term", 0) > d.get("term", 0):
-            pf.write_text(json.dumps(far, ensure_ascii=False, indent=2), encoding="utf-8")
-            events.append("adopted term %s primary %s" % (far["term"], far["primary"]))
-            d = far
-            st["miss"] = 0
+        if far and (far["term"]>d["term"] or
+                    (far["term"]==d["term"] and far["primary"]!=d["primary"])):
+            events.append("UNCONFIRMED_PEER_TERM")
+            st = {"miss":0,"ok":{}}
     prim = d["primary"]
     paused = "node-b" in held
     if st.get("basis") != [me, prim, d["term"]]:
@@ -185,8 +198,7 @@ def main():
             g, _ = probe(name, me, sim, paused)
             st["ok"][name] = st["ok"].get(name, 0) + 1 if g else 0
             if st["ok"][name] >= NEED:
-                m["role"] = "standby"; m["note"] = "連 %d 次正常，%s 回到候選" % (NEED, now()); events.append("%s back to standby" % name)
-                pf.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+                events.append("STANDBY_REVIEW_REQUIRED " + name)
     decision = "PRIMARY_UNKNOWN" if ok is None else "HOLD"
     if st["miss"] >= NEED:
         ahead = []
@@ -198,23 +210,27 @@ def main():
         # A paused higher-priority candidate has unknown availability.
         alive_ahead = [c for c in ahead if c in held or probe(c, me, sim, paused)[0] is not False]
         if me in d.get("succession", []) and d["members"].get(me, {}).get("role") == "standby" and not alive_ahead:
-            old = {"primary": prim, "term": d["term"], "since": d["since"]}
-            d.update({"primary": me, "term": d["term"] + 1, "since": now(), "previous": old,
-                      "elected_by": "primary-lease 自動轉移（%s 連 %d 次偏離）" % (prim, st["miss"]),
-                      "reason": "檢查書 node-shell-open：%s 開不了 shell；succession 前面沒有可用候選，%s 接任" % (prim, me)})
-            d["members"].setdefault(prim, {})["role"] = "degraded"
-            d["members"].setdefault(me, {})["role"] = "primary"
-            pf.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
-            st["miss"] = 0
-            decision = "PROMOTED %s term %s" % (me, d["term"])
+            decision = "PROMOTION_BLOCKED"
+            events.extend(["OLD_WRITER_FENCE_UNVERIFIED","CURRENT_QUORUM_UNVERIFIED"])
+            if not route_available(me):
+                events.append("WRITER_ROUTE_UNAVAILABLE")
         else:
             decision = "WAIT_FOR %s" % ",".join(alive_ahead or ["(not in succession)"])
+    hazards = [e for e in events if e in ("UNCONFIRMED_PEER_TERM","CONFLICTING_PEER_TERMS")]
+    if not route_available(prim):
+        hazards.append("CURRENT_WRITER_ROUTE_UNAVAILABLE")
+        events.append(hazards[-1])
+    if hazards:
+        decision="PRIMARY_REVIEW_REQUIRED"
     (sd / "state.json").write_text(json.dumps(st))
     out = {"schema": "bh/primary-lease/v1", "observed_at": now(), "me": me, "primary": d["primary"], "term": d["term"],
            "probe_ok": ok, "probe_seconds": dt, "miss": st["miss"], "decision": decision, "events": events, "maintenance": sorted(blocked),
            "alerts": [] if ok or d["primary"] == me else [{"source": "primary-lease", "state": "PRIMARY %s miss %d/%d" % (prim, st["miss"], NEED), "pr": None, "head": None}]}
     if ok is None:
         out["alerts"] = [{"source": "primary-lease", "state": "UNKNOWN direct probe " + prim, "pr": None, "head": None}]
+    if hazards or decision=="PROMOTION_BLOCKED":
+        out["alerts"].append({"source":"primary-lease","state":decision+" "+",".join(hazards or events),"pr":None,"head":None})
+    out["authorizes_write"]=False
     (sd / "status.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(json.dumps(out, ensure_ascii=False))
     return 0
