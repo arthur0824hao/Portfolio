@@ -43,8 +43,22 @@ def load_registry(path: Path = REGISTRY) -> dict[str, Any]:
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
+def source_retired_seats() -> set[str]:
+    """Seats the husk-indefinite-offline overlay retires at THIS source (seats: list). Their canonical
+    inbox/persona paths are deliberately absent here (Raven/Prime 2026-09-03 "no residue" order), so
+    validating those paths would report the enforcement of an order as a defect."""
+    overlay = WORK_ROOT / ".bh/config/husk-indefinite-offline.yaml"
+    try:
+        data = yaml.safe_load(overlay.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return set()
+    seats = data.get("seats") if isinstance(data, dict) else None
+    return {str(x).strip().lower() for x in seats} if isinstance(seats, list) else set()
+
+
 def validate_registry(registry: dict[str, Any]) -> dict[str, Any]:
     issues: list[str] = []
+    retired_here = source_retired_seats()
     agents = registry.get("agents")
     if not isinstance(agents, dict):
         agents = {}
@@ -59,9 +73,11 @@ def validate_registry(registry: dict[str, Any]) -> dict[str, Any]:
         # NOT validated for live paths/fields (their persona/resume/pane resolvers are retired/gone).
         if row.get("live_status") == "disabled" or row.get("retired"):
             continue
+        if str(key).lower() in retired_here:  # source-retired overlay: paths absent by order, not by defect
+            continue
         missing_fields = sorted(field for field in REQUIRED_FIELDS if not row.get(field))
         issues.extend(f"agent_missing_field:{key}:{field}" for field in missing_fields)
-        for field in ("canonical_inbox", "persona", "resume_brief", "pulse_prompt"):
+        for field in ("canonical_inbox", "persona", "resume_brief"):
             rel = str(row.get(field) or "").strip()
             if rel and not resolve(rel).exists():
                 issues.append(f"agent_path_missing:{key}:{field}:{rel}")

@@ -8,12 +8,12 @@
 | src | [bh-capabilities.py](./src/bh-capabilities.py) | 545 | bh.capabilities — a read-only, MEASURED manifest of which BH organs an external Advisor can |
 | src | [bh-cns-cron-dispatcher.py](./src/bh-cns-cron-dispatcher.py) | 401 | BH-CNS Cron Dispatcher — reads registry/cron/state.yaml, dispatches due jobs.""" |
 | src | [bh-cns-keepalive.sh](./src/bh-cns-keepalive.sh) | 146 | WORK_ROOT="${WORK_ROOT:-$HOME/Work}" |
-| src | [bh-health-aggregate.py](./src/bh-health-aggregate.py) | 161 | Read the LAST immune-test result (cached ~0.1s), NOT re-run the ~25s suite. bh-status is read every |
-| src | [boot-recover.sh](./src/boot-recover.sh) | 202 | boot-recover — one-command bring-up of the BH services that do NOT survive a machine reboot. |
+| src | [bh-health-aggregate.py](./src/bh-health-aggregate.py) | 177 | Read the same three-tick driver heartbeat as the existing WB health API.""" |
+| src | [boot-recover.sh](./src/boot-recover.sh) | 213 | boot-recover — one-command bring-up of the BH services that do NOT survive a machine reboot. |
 | src | [bh-pg-lifecycle.sh](./src/bh-pg-lifecycle.sh) | 220 | bh-pg-lifecycle.sh — canonical PostgreSQL lifecycle nerve (start/stop/restart/status). |
-| src | [bh-pg-backup.sh](./src/bh-pg-backup.sh) | 234 | export WORK_ROOT="${WORK_ROOT:-$HOME/Work}" |
+| src | [bh-pg-backup.sh](./src/bh-pg-backup.sh) | 186 | export WORK_ROOT="${WORK_ROOT:-$HOME/Work}" |
 | src | [bh-log-retention.sh](./src/bh-log-retention.sh) | 90 | ═══════════════════════════════════════════════════════════════════════════════ |
-| src | [bh-agent-registry.py](./src/bh-agent-registry.py) | 141 | try: |
+| src | [bh-agent-registry.py](./src/bh-agent-registry.py) | 157 | Seats the husk-indefinite-offline overlay retires at THIS source (seats: list). Their canonical |
 | src | [bh_paths.py](./src/bh_paths.py) | 100 | Canonical BH path helpers. The .tkt -> .bh migration is COMPLETE — .bh is the sole |
 | src | [bh-json.py](./src/bh-json.py) | 313 | bh-json.py — a discoverable, READ-ONLY JSON inspect/query nerve. No jq, no dependencies. |
 | src | [bh-audit-jsonl.py](./src/bh-audit-jsonl.py) | 169 | Atomic, rotation-safe JSONL primitives for BH audit sinks. |

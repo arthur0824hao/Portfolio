@@ -33,7 +33,6 @@ WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 sys.path.insert(0, str(WORK / ".bh/scripts/po"))
 import worktime as wt  # reuse inbox(), cards(), ledger_dispositions(), kind_of()
 import root_return_gate
-from panel_alerts import PAUSED_PEER, peer_paused, ssh_peer
 
 FLOW_DIR = wt.FLOW_DIR
 STATE = Path.home() / ".local/state/bh/panel"
@@ -163,13 +162,13 @@ def _peers():
         peers = json.loads(PEERS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         peers = DEFAULT_PEERS
-    local_roots = {os.path.abspath(WORK), os.path.realpath(WORK)}
-    # Peer paths are remote configuration values, not local filesystem probes.
-    return {alias: root for alias, root in peers.items() if os.path.abspath(root) not in local_roots}
+    here = os.path.realpath(WORK)
+    return {alias: root for alias, root in peers.items() if os.path.realpath(root) != here}
 
 
 def _ssh(alias, command, timeout):
-    return ssh_peer(alias, command, timeout, root=_peers().get(alias))
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", alias, command],
+                          capture_output=True, timeout=timeout)
 
 
 READ_ONLY = False  # peek never writes, so it never pulls
@@ -178,13 +177,11 @@ READ_ONLY_LOCK = threading.RLock()
 
 def pull_peer_letters(seat):
     import shlex
-    peers = _peers()
-    paused = sorted(alias for alias, root in peers.items() if peer_paused(alias, root))
-    report = {"pulled": [], "unreachable": list(paused), "errors": [], "paused": paused}
     if READ_ONLY:
-        return dict(report, skipped="read_only")
+        return {"pulled": [], "unreachable": [], "errors": [], "skipped": "read_only"}
     kind = wt.kind_of(seat)
     root = WORK / ".bh/Thread" / kind / seat
+    report = {"pulled": [], "unreachable": [], "errors": []}
     if not root.is_dir():
         return report
     # Native consume archives as History/<source_sha256>/<filename>.zip (Librarian-Goose C61 R031
@@ -213,24 +210,16 @@ def pull_peer_letters(seat):
     # A letter archived on ANY reachable node is never pulled back, so a lagging node
     # cannot resurrect a letter another node already dispositioned.
     roots, archived = {}, set()
-    for alias, peer_root in sorted(peers.items()):
-        if alias in paused:
-            continue
+    for alias, peer_root in sorted(_peers().items()):
         remote = f"{peer_root}/.bh/Thread/{kind}/{seat}"
         try:
-            listing = _ssh(alias, f"cd {shlex.quote(remote)} 2>/dev/null || exit 44; ls -1 || exit 45; echo '<<ARCHIVE>>'; "
+            listing = _ssh(alias, f"cd {shlex.quote(remote)} 2>/dev/null || exit 0; ls -1; echo '<<ARCHIVE>>'; "
                                   "find History read -mindepth 1 -maxdepth 2 -name '*.zip' -printf '%f\\n' 2>/dev/null; ls -1 read 2>/dev/null", 25)
         except subprocess.TimeoutExpired:
             report["unreachable"].append(alias); continue
-        if listing.returncode:
-            report["unreachable"].append(alias)
-            if listing.stderr == PAUSED_PEER:
-                paused.append(alias)
-            continue
-        head_part, marker, archive_part = listing.stdout.decode("utf-8", "replace").partition("<<ARCHIVE>>")
-        if not marker:
-            report["unreachable"].append(alias)
-            continue
+        if listing.returncode == 255:
+            report["unreachable"].append(alias); continue
+        head_part, _, archive_part = listing.stdout.decode("utf-8", "replace").partition("<<ARCHIVE>>")
         roots[alias] = (remote, [n for n in head_part.split("\n") if n.endswith(".zip")])
         archived.update(n for n in archive_part.split("\n") if n.endswith(".zip"))
     # Archive anywhere -> archived everywhere (Arthur 2026-11-21 15:27「panel對象是整個bh網 所以之前那種只看一台機器thread
@@ -316,14 +305,13 @@ def pull_peer_letters(seat):
     for row in report["pulled"]:
         print("PEER_PULLED", row)
     for alias in report["unreachable"]:
-        reason = PAUSED_PEER.decode("ascii") if alias in paused else "UNVERIFIED"
-        print("PEER_UNREACHABLE", alias, reason, "（這台的信本輪看不到；不擋本機放行）")
+        print("PEER_UNREACHABLE", alias, "（這台的信本輪看不到；不擋放行）")
     for row in report["errors"]:
         print("PEER_PULL_ERROR", row)
     return report
 
 
-def snapshot(seat, previous=None, *, local_only=False):
+def snapshot(seat, previous=None):
     try:
         cards = wt.cards(seat)
         cards_ok = True
@@ -338,9 +326,8 @@ def snapshot(seat, previous=None, *, local_only=False):
             cards_ok = type(exc).__name__
     for row in getattr(wt, "SKIPPED_FOREIGN_CARDS", []):
         print("CARD_SKIPPED_FOREIGN", json.dumps(row, ensure_ascii=False), "（別席的卡格式不合，已略過，不擋本席）")
-    peers = ({"pulled": [], "unreachable": sorted(_peers()), "errors": [],
-              "skipped": "desktop_local"} if local_only else pull_peer_letters(seat))
-    if not READ_ONLY and not local_only:
+    peers = pull_peer_letters(seat)
+    if not READ_ONLY:
         from panel_inbox import route_root
         kind = wt.kind_of(seat)
         route_root(WORK / '.bh/Thread' / kind / seat, kind, seat)
@@ -444,8 +431,8 @@ def _board(seat):
     _hook("panel-board.py", [sys.executable, str(WORK / ".bh/scripts/po/panel-board.py"), "--seat", seat], capture_output=True, timeout=60)
     # Arthur 2026-11-21 21:41 hot 卡隨欄位進出 hot／processing；hot-mover.py itself skips off-node-a.
     _hook("hot-mover.py", [sys.executable, str(WORK / ".bh/scripts/po/hot-mover.py")], capture_output=True, timeout=30)
-    # Reading a seat panel checks the selected local revision. Peer publishing belongs to the publisher.
-    _hook("harness-guard-local-only", [sys.executable, str(WORK / ".bh/scripts/po/harness-guard.py"), "--local-only"], capture_output=True, timeout=30)
+    # Arthur 2026-11-21 23:31「同步啊那些的 該自動化就自動化」：Harness 三台一致；harness-guard.py skips off-node-a and within 10 minutes.
+    _hook("harness-guard.py", [sys.executable, str(WORK / ".bh/scripts/po/harness-guard.py")], capture_output=True, timeout=120)
     # Arthur 2026-11-21 21:06 cold 總覽 panel; cold-panel.py itself skips off-node-a and within 5 minutes.
     _hook("cold-panel.py", [sys.executable, str(WORK / ".bh/scripts/po/cold-panel.py")], capture_output=True, timeout=60)
 
@@ -456,13 +443,11 @@ def _letter_disposition(entry, disp, *, allow_file=False):
         value = disp.get("file:" + entry["name"])
     return (value or "").split(":")[0]
 
-def _save_state(seat, state, *, expected_sha256=None, before_replace=None):
+def _save_state(seat, state, *, expected_sha256=None):
     path = _state_path(seat)
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         original = path.read_bytes() if path.exists() else b""
-        if before_replace is not None:
-            before_replace(original)
         if expected_sha256 is not None:
             if hashlib.sha256(original).hexdigest() != expected_sha256:
                 raise ValueError("HEAD_CHANGED")
@@ -682,7 +667,7 @@ def reconcile_head_error(seat, expected_sha256, withdrawal_path, producer_path, 
 
 # Arthur 2026-11-21 15:27「大家的panel你都做好了嗎? 然後你要讓大家看panel喔」: PO head lists every registered
 # seat's last panel RELEASE across all nodes, so a seat that stopped running its panel shows up. PO-Heron r1354.
-def panel_liveness(stale_hours=24, report=None, *, local_only=False):
+def panel_liveness(stale_hours=24, report=None):
     last = {}
     def take(text):
         for line in text.splitlines():
@@ -694,12 +679,9 @@ def panel_liveness(stale_hours=24, report=None, *, local_only=False):
         take(f"{int(f.stat().st_mtime)} {f}")
     unreachable = []
     for alias in sorted(_peers()):
-        if local_only:
-            unreachable.append(alias)
-            continue
         try:
             r = _ssh(alias, "for f in $HOME/.local/state/bh/panel/*.release.json; do [ -e \"$f\" ] && echo \"$(stat -c %Y \"$f\") $f\"; done; true", 25)
-            if r.returncode:
+            if r.returncode == 255:
                 unreachable.append(alias); continue
             take(r.stdout.decode("utf-8", "replace"))
         except subprocess.TimeoutExpired:
@@ -715,14 +697,11 @@ def panel_liveness(stale_hours=24, report=None, *, local_only=False):
     for seat in seats:
         t = last.get(seat)
         age = None if t is None else round((now - t) / 3600, 1)
-        if unreachable and (t is None or age > stale_hours):
-            state = "UNVERIFIED"
-        else:
-            state = "NEVER" if t is None else ("STALE" if age > stale_hours else "OK")
+        state = "NEVER" if t is None else ("STALE" if age > stale_hours else "OK")
         rows.append({"seat": seat, "state": state, "last": None if t is None else time.strftime("%m-%d %H:%M", time.localtime(t)), "age_h": age})
         if state != "OK":
             print("PANEL_LIVENESS", state, seat, "" if t is None else time.strftime("%m-%d %H:%M", time.localtime(t)))
-    summary = {key: sum(1 for row in rows if row["state"] == key) for key in ("OK", "STALE", "NEVER", "UNVERIFIED")}
+    summary = {key: sum(1 for row in rows if row["state"] == key) for key in ("OK", "STALE", "NEVER")}
     summary["unreachable"] = unreachable
     if report is not None:
         report.update({"rows": rows, "summary": summary, "registry_error": registry_error})
@@ -737,8 +716,7 @@ def _cluster_of_seat(seat):
     return "Heron"
 
 
-def head(seat, loop=0, carried=None, *, desktop_turn=None, before_replace=None):
-    local = desktop_turn is not None
+def head(seat, loop=0, carried=None):
     p = compile_panel(seat)
     _personal_view(seat)
     # PO-Heron r1692（GLOBAL R131L196 現狀協議；Arthur 2026-12-07 11:59 report卷 statenow3「drift:那這件\"現在狀態\"有接入BH嗎? 會被用嗎? harness是不是要改?」）：
@@ -759,11 +737,11 @@ def head(seat, loop=0, carried=None, *, desktop_turn=None, before_replace=None):
     # file seals (device/inode/ctime) that only mean something on the node that took
     # them. A head left by another node, or older than the stale limit, re-baselines
     # instead of validating every historical read letter against this node's tools.
-    if previous is not None and (time.time() - review_epoch(prior) > 6 * 3600
+    if previous is not None and (time.time() - prior.get("head_epoch", 0) > 6 * 3600
                                  or prior.get("node") != _node_id()):
         print("PANEL REBASELINE：上一個 head 太舊或在別台機器上，read/ 以本台現況為基準重建")
         previous = None
-    s = snapshot(seat, previous, local_only=True) if local else snapshot(seat, previous)
+    s = snapshot(seat, previous)
     s["pr_ledger"] = pr_ledger(seat)
     # R131L129 (Arthur 2026-11-21 21:06): target tree nodes auto-grouped into self / husk / Goose.
     try:
@@ -773,28 +751,21 @@ def head(seat, loop=0, carried=None, *, desktop_turn=None, before_replace=None):
     except Exception as exc:
         print("TARGET_TREE UNVERIFIED:", type(exc).__name__, str(exc)[:160])
     if seat.startswith("PO-"):
-        s["panel_liveness"] = panel_liveness(local_only=True) if local else panel_liveness()
+        s["panel_liveness"] = panel_liveness()
     if previous is not None:
         disp = wt.ledger_dispositions(seat, prior["head_epoch"] - 60)
         known = {e["id"]: e for e in previous["entries"]}
         resolved = set(previous.get("resolved_read", []))
-        for entry in s["inbox_frontier"]["entries"]:
-            prior_entry = known.get(entry["id"])
-            requires_source = (
-                prior_entry.get("source_disposition_required", False) if prior_entry else
-                any(location.startswith("read/") for location in entry["locations"])
-            )
-            if requires_source:
-                entry["source_disposition_required"] = True
-            allow_file = prior_entry is not None and not requires_source
-            if _letter_disposition(prior_entry or entry, disp, allow_file=allow_file) in ("done", "delegated", "blocked"):
-                resolved.add(entry["id"])
+        resolved.update(e["id"] for e in s["inbox_frontier"]["entries"]
+                        if _letter_disposition(known.get(e["id"], e), disp,
+                                               allow_file=e["id"] in known)
+                        in ("done", "delegated", "blocked"))
         s["inbox_frontier"]["resolved_read"] = sorted(resolved)
     # r1660 Arthur 12-03：感測器報警顯示在 llm 的 panel（只印在這裡，不寄信）
     try:
         import panel_alerts
         panel_alerts.WORK = WORK; panel_alerts.CFG = WORK / ".bh/config/panel-alert-sources.json"
-        s["sensor_alerts"] = panel_alerts.collect(seat, {} if local else _peers())
+        s["sensor_alerts"] = panel_alerts.collect(seat, _peers())
         panel_alerts.print_panel(s["sensor_alerts"])
     except Exception as exc:
         print("PANEL_ALERTS UNVERIFIED:", type(exc).__name__, str(exc)[:160])
@@ -804,24 +775,19 @@ def head(seat, loop=0, carried=None, *, desktop_turn=None, before_replace=None):
         _sp2 = _ilu2.spec_from_file_location("wake_log", WORK / ".bh/scripts/po/wake-log.py")
         _wl = _ilu2.module_from_spec(_sp2); _sp2.loader.exec_module(_wl)
         _wl.DIR = WORK / "Obsidian/BH/agent/wake-ledger"
-        _wake_prior = prior.get("pre", {}).get("wake_observations")
-        s["wake_observations"] = _wake_prior
-        _wake_context = {}
+        _ws = _wl.summary()
+        print("WAKE_LEDGER 今天 " + "；".join("%s %d" % (k, v["n"]) for k, v in _ws.items()) if _ws else "WAKE_LEDGER 今天還沒有紀錄")
+        # r1672 Arthur「記帳後 怎麼代謝? 怎麼利用觀察結果?」：每輪代謝 14 天前的日帳；印漏醒、讀舊版、重複
+        _wl.roll()
         try:
             _cj = WORK / "Obsidian/BH/Harness/current.json"; import datetime as _dt
-            _wake_context = {"current": json.loads(_cj.read_text(encoding="utf-8"))["revision"],
-                             "released_at": _dt.datetime.fromtimestamp(_cj.stat().st_mtime).astimezone()}
-        except (OSError, ValueError, KeyError):
-            pass
-        _ws, _ob, _wake_receipt = _wl.panel_snapshot(_wake_prior, **_wake_context)
-        print("WAKE_LEDGER 今天 " + "；".join("%s %d" % (k, v["n"]) for k, v in _ws.items()) if _ws else "WAKE_LEDGER 今天還沒有紀錄")
-        # Keep the existing retention operation. Only the display of duplicate observations is deduplicated.
-        _wl.roll()
+            _ob = _wl.observe(current=json.loads(_cj.read_text(encoding="utf-8"))["revision"], released_at=_dt.datetime.fromtimestamp(_cj.stat().st_mtime).astimezone())
+        except Exception:
+            _ob = _wl.observe()
         for _k in ("GAP", "STALE", "DUP"):
             _x = [o for o in _ob if o["kind"] == _k]
             if _x:
                 print("WAKE_" + _k, len(_x), "；".join(sorted({o["seat"] for o in _x}))[:200])
-        s["wake_observations"] = _wake_receipt
     except Exception as exc:
         print("WAKE_LEDGER UNVERIFIED:", type(exc).__name__, str(exc)[:160])
     # r1662 Arthur 12-03：G-side 暫停期間全部標待審，審查席開工時看到要審哪些
@@ -841,12 +807,6 @@ def head(seat, loop=0, carried=None, *, desktop_turn=None, before_replace=None):
     st = {"seat": seat, "node": _node_id(), "head_at": _now(), "head_epoch": time.time(), "loop": loop,
           "harness": cur.get("revision"), "pre": s, "carried": carried or [],
           "manual": [x["id"] for x in p["items"] if x.get("manual") and x["id"] != "return_lint"]}
-    if local:
-        st.update(desktop_turn=desktop_turn, scope="desktop_local")
-        _save_state(seat, st, before_replace=before_replace)
-        # The existing timer projects the new local head. No peer pull, routing,
-        # database lookup or vault-wide publication inside the wake lock.
-        return p, st
     _save_state(seat, st)
     # Local answer contents are shown with provenance; file time is not authorship.
     for w in s.get("watch", {}).values():
@@ -888,7 +848,7 @@ def evaluate(seat, st, current_snapshot=None):
         present = now_letters.get(identity)
         if present is None:
             continue
-        d = _letter_disposition(entry, disp, allow_file=not entry.get("source_disposition_required", False))
+        d = _letter_disposition(entry, disp, allow_file=True)
         in_root = any("/" not in location for location in present["locations"])
         if in_root:
             if d not in ("delegated", "blocked"):
@@ -927,7 +887,7 @@ def evaluate(seat, st, current_snapshot=None):
     new_letters = [e["locations"][0] for e in new_entries]
     for entry in new_entries:
         if (any(location.startswith("read/") for location in entry["locations"])
-                and _letter_disposition(entry, disp) not in ("done", "delegated", "blocked")):
+                and _letter_disposition(entry, disp, allow_file=True) not in ("done", "delegated", "blocked")):
             open_items.append(("letter", entry["locations"][0]))
     pre_card_ids = {c["id"] for c in st["pre"]["cards"]}
     new_cards = [c for c in now["cards"] if c["id"] not in pre_card_ids]
@@ -962,61 +922,9 @@ def evaluate(seat, st, current_snapshot=None):
                 and (w.get("n") or previous.get("n"))):
             arthur_new.append("comment:" + w["source"] + " " + w["title"])
     return open_items, unverified, new_letters, new_cards, arthur_new, local_changes
-def review_epoch(state, now=None):
-    """A local same-turn recheck refreshes observation only, never the cutoff."""
-    base = state.get("head_epoch", 0)
-    r = state.get("desktop_review")
-    if (not isinstance(r, dict) or state.get("scope") != "desktop_local"
-            or state.get("node") != _node_id() or not state.get("desktop_turn")
-            or state.get("loop") != 0 or state.get("carried")
-            or any(not state.get(k) or state[k] != r.get(k)
-                   for k in ("seat", "desktop_turn", "head_epoch", "node", "harness"))):
-        return base
-    checked = r.get("at")
-    if type(checked) not in (float, int) or not base < checked <= (time.time() if now is None else now):
-        return base
-    if not state.get("pre", {}).get("inbox_frontier") or r.get("pre_sha256") != _pre_digest(state):
-        return base
-    try:
-        cur = json.loads((WORK / "Obsidian/BH/Harness/current.json").read_bytes())
-    except (OSError, ValueError):
-        return base
-    return checked if isinstance(cur, dict) and cur.get("revision") == state["harness"] else base
-
-
-def _pre_digest(state):
-    return hashlib.sha256(json.dumps(state["pre"], sort_keys=True).encode()).hexdigest()
-
-
-def review_desktop(seat, state, turn, before_replace):
-    if (state.get("seat") != seat or state.get("scope") != "desktop_local"
-            or not turn or state.get("desktop_turn") != turn or state.get("loop") != 0
-            or state.get("carried") or state.get("node") != _node_id()
-            or not state.get("pre", {}).get("inbox_frontier")):
-        return False
-    import panel_attempt
-    def guard(raw):
-        before_replace(raw)
-        if (matching_release(seat, state, _load(STATE / f"{seat}.release.json"))
-                or panel_attempt.read(STATE, seat, (state["head_at"], state["head_epoch"]))):
-            raise ValueError("PANEL_REVIEW_CONFLICT")
-    current = snapshot(seat, state["pre"]["inbox_frontier"], local_only=True)
-    opened, unknown, letters, cards, arthur, changes = evaluate(seat, state, current_snapshot=current)
-    if unknown or not current.get("cards_ok"):
-        return False
-    review = {k: state[k] for k in ("seat", "desktop_turn", "head_epoch", "node", "harness")}
-    review.update(at=time.time(), pre_sha256=_pre_digest(state), pending=len(opened),
-                  letters=len(letters), cards=len(cards), arthur=len(arthur), changes=len(changes))
-    updated = dict(state, desktop_review=review)
-    if review_epoch(updated) != review["at"]:
-        return False
-    _save_state(seat, updated, before_replace=guard)
-    return True
-
-
 def _peek_result(seat, state, current_snapshot=None):
     """Return the CLI peek decision from one read snapshot without changing panel state."""
-    if time.time() - review_epoch(state) > 6 * 3600:
+    if time.time() - state["head_epoch"] > 6 * 3600:
         return {"available": False, "state": "STALE_HEAD",
                 "verdict": "PANEL PEEK STALE_HEAD", "exit_code": 1}
     opened, unverified, new_letters, new_cards, arthur_new, local_changes = evaluate(
@@ -1043,8 +951,6 @@ def _peek_result(seat, state, current_snapshot=None):
         "new_letters": new_letters, "new_cards": new_cards,
         "arthur_new_items": arthur_new, "local_changes": local_changes,
     }
-
-
 def matching_release(seat, head, receipt):
     """A tail receipt applies only to its own seat and observed head iteration."""
     if not (head and receipt and head.get("seat") == receipt.get("seat") == seat
@@ -1176,7 +1082,7 @@ def tail(seat):
         panel_attempt.record(STATE, seat, (st["head_at"], st["head_epoch"]), "panel-tail", [reason])
         return code
 
-    if time.time() - review_epoch(st) > 6 * 3600:
+    if time.time() - st["head_epoch"] > 6 * 3600:
         print("PANEL BLOCKED STALE_HEAD：head 讀數超過 6 小時（多半是對話壓縮後沒重跑），先跑 panel.py head"); return refused(1, "STALE_HEAD")
     open_items, unverified, new_letters, new_cards, arthur_new, local_changes = evaluate(seat, st)
     n_new = len(new_letters) + len(new_cards) + sum(change["event"] != "new_card" for change in local_changes)
@@ -1206,9 +1112,7 @@ def tail(seat):
         from root_stale import root_stale as _root_stale
         _rs = _root_stale(WORK, seat)
         _rp = _state_path(seat).with_name(f"{seat}.root-stale.json")
-        _rec = json.loads(_rp.read_text(encoding="utf-8")) if _rp.exists() else {}
-        # 同一輪（同一個 head）重跑 tail 不算新一次放行；棘輪只比上一輪（Arthur 12-07 12:08 放行 PO-Heron-r1692-panel-ratchet-same-round）
-        _prev = _rec.get("count") if _rec.get("head_epoch") != st.get("head_epoch") else _rec.get("prev_count")
+        _prev = json.loads(_rp.read_text(encoding="utf-8")).get("count") if _rp.exists() else None
         for _r in _rs[:5]:
             print("ROOT_STALE", _r[0], _r[2], _r[1])
         print("ROOT_STALE_COUNT", len(_rs), "上次放行", _prev)
@@ -1222,7 +1126,7 @@ def tail(seat):
         return refused(4, "ROOT_RETURN")
     rid = release(seat, st, carried)
     if _rs is not None and _rp is not None:
-        _rp.write_text(json.dumps({"count": len(_rs), "prev_count": _prev, "head_epoch": st.get("head_epoch"), "release": rid, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, ensure_ascii=False), encoding="utf-8")
+        _rp.write_text(json.dumps({"count": len(_rs), "release": rid, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, ensure_ascii=False), encoding="utf-8")
     print(f"PANEL RELEASE {rid}" + (f"（{len(carried)} 項新事務帶到下一輪）" if carried else ""))
     return 0
 
@@ -1249,7 +1153,6 @@ def peek(seat):
                 "peek": True, "pre_open": result["pre_open"], "new": result["new"],
                 "arthur_new": result["arthur_new"], "loop": result["loop"],
                 "unverified": result["unverified"],
-                "paused_peers": sorted(alias for alias, root in _peers().items() if peer_paused(alias, root)),
             }, ensure_ascii=False))
             _report_local_changes(result["local_changes"])
             print(result["verdict"])

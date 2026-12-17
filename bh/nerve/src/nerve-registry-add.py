@@ -10,7 +10,7 @@ whole registry parse → fail-closed immune (nerve.registry-coverage + registrie
   - duplicate-name refusal, flock against concurrent edits.
 
 Usage:
-  nerve-registry-add.py --name X.py --path .bh/scripts/X.py --tier 3 --owner CURRENT_SEAT \
+  nerve-registry-add.py --name X.py --path .bh/scripts/X.py --tier 3 --owner finch \
       --category sensor --description '...' [--capabilities reads-fs,writes-fs] [--status active]
 Exit: 0 ok / 2 usage / 3 duplicate / 4 parse-validate-fail(rolled back) / 5 registry-missing
 """
@@ -21,8 +21,6 @@ import yaml
 
 WR = Path(os.environ.get("WORK_ROOT", __import__("os").path.expanduser("~/Work")))
 REG = WR / ".bh/registry/nerve-registry.yaml"
-sys.path.insert(0, str(Path(__file__).parent / "nerve"))
-from current_seats import current_seat_names
 
 
 def _load(text):
@@ -66,31 +64,18 @@ def _insert_into_entries(original, block):
     return head + block + original[cut:]
 
 
-def _current_owner_names() -> set[str]:
-    return current_seat_names(WR)
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
     ap.add_argument("--path", required=True)
     ap.add_argument("--tier", type=int, default=3)
-    ap.add_argument("--owner", required=True, help="current owner ID from selected Harness CURRENT-SEATS.json")
+    ap.add_argument("--owner", default="finch")
     ap.add_argument("--category", default="tool")
     ap.add_argument("--description", required=True)
     ap.add_argument("--capabilities", default="reads-fs")
     ap.add_argument("--status", default="active")
     ap.add_argument("--last-audited", default=None, help="YYYY-MM-DD (default: today)")
     args = ap.parse_args()
-
-    try:
-        current_owners = _current_owner_names()
-    except Exception as exc:
-        print(f"✗ cannot verify current owner: {exc}", file=sys.stderr)
-        return 2
-    if args.owner.strip().casefold() not in current_owners:
-        print(f"✗ owner is not a current Harness seat: {args.owner!r}", file=sys.stderr)
-        return 2
-    args.owner = args.owner.strip().casefold()
 
     if not REG.exists():
         print(f"✗ registry missing: {REG}", file=sys.stderr)

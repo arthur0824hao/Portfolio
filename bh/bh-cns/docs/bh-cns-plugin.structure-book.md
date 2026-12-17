@@ -40,8 +40,7 @@ Project/skills/skills/skill-system-bh-cns/
 │   ├── consciousness/       # agent live routing
 │   ├── cron/                # state.yaml + discovered.yaml
 │   ├── discord-adapter/     # Discord auth state
-│   ├── hooks/               # cross-runtime hook registry and bounded lifecycle metadata
-│   ├── knowledge/           # legacy IR cache / canonical CS and terminology YAML
+│   ├── knowledge/           # IR / CS / terminology canonical yaml
 │   └── neural/              # nerve registry
 ├── tests/                   # plugin-level tests
 └── bh-cns-plugin.{operator-book.yaml, structure-book.md, wire-book.yaml}  # this 三書
@@ -51,7 +50,7 @@ Project/skills/skills/skill-system-bh-cns/
 
 ```mermaid
 graph LR
-    IR[IRON_RULES.md<br/>canonical IR]
+    IR[iron_rules.yaml<br/>14 IR + 6 nerve-dev SOP]
     CS[common_sense.yaml<br/>弱版 IR]
     Term[terminology.yaml<br/>Arthur-approved 詞彙]
     Roles[role_bundles.yaml<br/>per-role memory subset]
@@ -77,7 +76,7 @@ graph LR
 
 ```mermaid
 graph TD
-    SysCron[system crontab<br/>SINGLE entry: keep bh-engine alive<br/>(today: bh-cns-keepalive)]
+    SysCron[system crontab<br/>SINGLE entry: bh-cns-keepalive]
     Daemon[bh-cns daemon module]
     StateYaml[registry/cron/state.yaml<br/>BH.cron.* registrations]
     DiscoveredYaml[registry/cron/discovered.yaml<br/>actual runtime state]
@@ -114,13 +113,12 @@ graph TD
 
 | component | path | purpose |
 |---|---|---|
-| IR canonical | `.bh/policies/IRON_RULES.md` | sole primary authority; `registry/knowledge/iron_rules.yaml` is a legacy cache, not an upstream policy source |
+| IR canonical | `registry/knowledge/iron_rules.yaml` | post-M4 source of truth for IRON_RULES.md |
 | CS canonical | `registry/knowledge/common_sense.yaml` | weaker rules layer |
 | Terminology | `registry/knowledge/terminology.yaml` | Arthur-approved domain terms |
 | Role bundles | `registry/knowledge/role_bundles.yaml` | per-role memory subset (Wren=Work, Lark=EP, etc.) |
 | Cron state | `registry/cron/state.yaml` | BH.cron.* declarative |
 | Cron discovered | `registry/cron/discovered.yaml` | runtime reconcile state |
-| Hook registry | `registry/hooks/registry.yaml` | event/platform/cortex selection, timeout, fail-mode, and implementation-core metadata |
 | Behavior contract | `SKILL.behavior.yaml` | plugin behavior spec |
 
 ## Test / CI
@@ -131,6 +129,6 @@ graph TD
 
 ## Lineage notes
 
-- 2026-04-24 Wren IR→BH-CNS migration: IR loaded from registry/knowledge/iron_rules.yaml (M1-M5 schema + sync); historical wiring only, superseded as authority by canonical `.bh/policies/IRON_RULES.md`.
+- 2026-04-24 Wren IR→BH-CNS migration: IR loaded from registry/knowledge/iron_rules.yaml (M1-M5 schema + sync)
 - 2026-05-07 Arthur directive: MCP deprecated, BH-CNS plugin-direct only (no mcp__bh-cns__* calls)
 - 2026-05-25 Finch: 三書 backfill per Finch-80 Q3=A + BH.Module.OnboardingCompleteness Q3 Tier-1 backfill

@@ -83,8 +83,8 @@ failed=0    # any-DB-dump-failure flag → nonzero exit (Finch.PGBackupFreezeRes
 ok_count=0  # count of DBs that dumped OK this run (0 = total failure → bail before clobbering manifest)
 
 # Work-memory is node-local; WB/Fraud use the shared route. EP moved to the
-# selected Minun PG18 authority (promoted 2026-12-07). Preserve all node-b
-# dated and rolling files by giving the selected authority its own file stem.
+# independent node-b PG18 authority, not the renamed stale shared copy.
+# Keep the original four-DB backup scope and stream EP through configured SSH.
 # BH_PG_BACKUP_DBS (space-separated) narrows the set for a cluster that holds fewer databases (node-b's own PG has
 # only Work-memory); dump AND prune use the same list, so other databases' files are never pruned here.
 read -r -a DBS <<< "${BH_PG_BACKUP_DBS:-Work-memory arthur-workbench ExperimentPipeline-database FraudDetect-experiment}"
@@ -92,84 +92,27 @@ read -r -a DBS <<< "${BH_PG_BACKUP_DBS:-Work-memory arthur-workbench ExperimentP
 for db in "${DBS[@]}"; do
   case "$db" in *[!A-Za-z0-9_-]*) echo "BH_PG_BACKUP_DBS: bad database name '$db'" >&2; exit 2 ;; esac
 done
-# One local lock covers dated files, rolling aliases, and the shared manifest.
-# Retain its existing filename so in-flight Work-memory producers still serialize.
-backup_root="$(realpath -e -- "$WORK_ROOT")"
-backup_dir_real="$(realpath -e -- "$BACKUP_DIR")"
-case "$backup_dir_real" in
-  "$backup_root"/*) BACKUP_DIR="$backup_dir_real" ;;
-  *) echo "BH_PG_BACKUP backup dir is outside local Work custody: $BACKUP_DIR" >&2; exit 3 ;;
-esac
-lock="$BACKUP_DIR/.work-memory-backup.lock"
-if [ -L "$lock" ] || { [ -e "$lock" ] && [ ! -f "$lock" ]; }; then
-  echo "BH_PG_BACKUP invalid backup lock: $lock" >&2
-  exit 3
-fi
-exec {backup_lock}>>"$lock"
-flock -n "$backup_lock" || { echo "BH_PG_BACKUP backup is already running" >&2; exit 3; }
-stage="$(mktemp -d -- "$BACKUP_DIR/.pg-backup.pending.XXXXXXXX")"
-custody=(python3 -B "$SCRIPT_DIR/../lib/pg_backup_custody.py" "$WORK_ROOT")
-mover="$SCRIPT_DIR/../bh-safe-unlink-core.py"
-finish_stage() {
-  if ! rmdir -- "$stage" 2>/dev/null; then
-    printf 'BH_PG_BACKUP staged evidence retained at %s\n' "$stage" >&2
-  fi
-}
-trap finish_stage EXIT
 DUMP_USER="${BH_PG_BACKUP_USER:-arthur0824hao}"
-EP_DATABASE=ExperimentPipeline-database
-EP_SYSTEM_ID=7701297189142633273
-EP_FILE_STEM="${EP_DATABASE}_minun-${EP_SYSTEM_ID}"
 EP_DUMP_SCRIPT='set -eu
-[ "$(hostname -s)" = node-c ]
-[ "$HOME" = /datas/node-x/arthur0824hao ]
-export PGUSER PGCONNECT_TIMEOUT=4
+[ "$(hostname -s)" = node-b ]
+[ "$HOME" = /share/node-x/arthur0824hao ]
+export PGUSER
 unset PGPASSFILE
-socket="$HOME/.local/state/bh-pg-minun18"
-bin="$HOME/miniconda3/envs/pg18/bin"
-export EP_SYSTEM_ID
-python3 -B - <<\EP_AUTHORITY_PY
-from pathlib import Path
-import json
-home = Path.home()
-runtime = json.loads((home / ".local/share/ep-cli/runtime.json").read_text())
-authority = runtime.get("database_authority", "")
-if runtime.get("transport") != "direct" or not authority.startswith("node-c:5432/ExperimentPipeline-database（"):
-    raise SystemExit("BH_PG_BACKUP EP_RUNTIME_AUTHORITY_MISMATCH")
-EP_AUTHORITY_PY
-check_identity() {
-    "$bin/psql" -XqAtw -h "$socket" -p 5432 -d ExperimentPipeline-database -v ON_ERROR_STOP=1 -c "SELECT current_database(),(SELECT system_identifier FROM pg_control_system()),pg_is_in_recovery()"
+bin="$HOME/.local/miniconda-pg/envs/pg18-sync/bin"
+identity="$("$bin/psql" -X -q -A -t -h <IP> -p 5432 -d ExperimentPipeline-database -v ON_ERROR_STOP=1 -c "SELECT system_identifier::text FROM pg_control_system()")"
+[ "$identity" = 7676973015628695582 ] || {
+  echo "BH_PG_BACKUP EP_AUTHORITY_MISMATCH" >&2
+  exit 3
 }
-[ "$(check_identity)" = "ExperimentPipeline-database|$EP_SYSTEM_ID|f" ] || {
-    echo "BH_PG_BACKUP EP_AUTHORITY_MISMATCH" >&2
-    exit 3
-}
-"$bin/pg_dump" -w --lock-wait-timeout=10000 -h "$socket" -p 5432 ExperimentPipeline-database
-[ "$(check_identity)" = "ExperimentPipeline-database|$EP_SYSTEM_ID|f" ] || {
-    echo "BH_PG_BACKUP EP_AUTHORITY_MOVED_DURING_DUMP" >&2
-    exit 3
-}'
-backup_stem() {
-  if [ "$1" = "$EP_DATABASE" ]; then
-    printf "%s" "$EP_FILE_STEM"
-  else
-    printf "%s" "$1"
-  fi
-}
-attempted_stems=()
-completed_stems=()
-completed_names=()
+exec "$bin/pg_dump" -h <IP> -p 5432 ExperimentPipeline-database'
+errf="$BACKUP_DIR/.pg_dump.stderr"   # capture pg_dump stderr so failures are diagnosable (no more silent 2>/dev/null)
 for db in "${DBS[@]}"; do
-  stem="$(backup_stem "$db")"
-  case " ${attempted_stems[*]} " in *" $stem "*) continue ;; esac
-  attempted_stems+=("$stem")
-  out="$BACKUP_DIR/${stem}_${ts}.sql.gz"
+  out="$BACKUP_DIR/${db}_${ts}.sql.gz"
   if [ "$db" = ExperimentPipeline-database ]; then
     route=""
-    printf -v ep_dump_command 'PGUSER=%q\nEP_SYSTEM_ID=%q\n%s' "$DUMP_USER" "$EP_SYSTEM_ID" "$EP_DUMP_SCRIPT"
+    printf -v ep_dump_command 'PGUSER=%q\n%s' "$DUMP_USER" "$EP_DUMP_SCRIPT"
     dump=(timeout "$PG_DUMP_TIMEOUT" bash "$SCRIPT_DIR/../bh-ssh.sh" ssh
-          -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes
-          -o ProxyJump=none -o ProxyCommand=none node-c "$ep_dump_command")
+          -o BatchMode=yes -o ConnectTimeout=10 node-b "$ep_dump_command")
   else
     if route="$(python3 "$ROUTE_HELPER" --db "$db" --shell)"; then
       :
@@ -180,51 +123,60 @@ for db in "${DBS[@]}"; do
     fi
     dump=(timeout "$PG_DUMP_TIMEOUT" "$PG_DUMP" "$db")
   fi
-  dump_out="$stage/$stem.sql.gz"
-  errf="$stage/$stem.stderr"
-  if (eval "$route"; export PGUSER="$DUMP_USER"; exec "${dump[@]}") 2>"$errf" | gzip > "$dump_out"; then
-    if ! "${custody[@]}" publish "$dump_out" "$out" "$BACKUP_DIR/${stem}_latest.sql.gz" "$stem"; then
-      printf '[%s] FAIL %s — staged publish failed; evidence retained\n' "$ts" "$db"
-      failed=1
-      continue
-    fi
-    # A zero-length pg_dump stderr has no data. Preserve actual diagnostics.
-    if [ ! -s "$errf" ]; then unlink -- "$errf"; fi
-    size=$(stat -c%s -- "$out")
+  if (eval "$route"; export PGUSER="$DUMP_USER"; exec "${dump[@]}") 2>"$errf" | gzip > "$out"; then
+    size=$(stat -c%s "$out" 2>/dev/null || echo 0)
     printf '[%s] OK %s → %s (%s bytes)\n' "$ts" "$db" "$out" "$size"
-    completed_stems+=("$stem")
-    completed_names+=("${out##*/}")
     ok_count=$((ok_count + 1))
   else
-    rc=${PIPESTATUS[0]}
+    rc=${PIPESTATUS[0]}   # first stmt in else: capture the pg_dump/timeout exit before it's clobbered
     if [ "$rc" -eq 124 ]; then
       printf '[%s] FAIL %s — pg_dump TIMED OUT after %ss (rc=124; hung lock/socket?)\n' "$ts" "$db" "$PG_DUMP_TIMEOUT"
     else
-      printf '[%s] FAIL %s — %s\n' "$ts" "$db" "$(head -1 -- "$errf" 2>/dev/null || echo 'unknown backup error')"
+      printf '[%s] FAIL %s — %s\n' "$ts" "$db" "$(head -1 "$errf" 2>/dev/null || echo 'unknown pg_dump error')"
     fi
+    rm -f "$out"
     failed=1
   fi
 done
+rm -f "$errf"
 
+# Total failure (no DB dumped): bail now, BEFORE prune/manifest — so we neither hit the empty-glob
+# `ls` crash under `set -o pipefail` nor clobber the last-good manifest.json with an empty databases[].
 if [ "$ok_count" -eq 0 ]; then
-  printf 'BH_PG_BACKUP TOTAL-FAIL ts=%s dir=%s (0/%s DBs dumped — manifest/latest left untouched)\n' "$ts" "$BACKUP_DIR" "${#DBS[@]}" >&2
+  printf 'BH_PG_BACKUP TOTAL-FAIL ts=%s dir=%s (0/${#DBS[@]} DBs dumped — manifest/latest left untouched)\n' "$ts" "$BACKUP_DIR" >&2
   exit 1
 fi
 
-# Only successful selected stems are eligible. The mover journals and verifies
-# each expired date, including the Minun authority-qualified EP snapshots.
-if ! "${custody[@]}" retain "$mover" "$BACKUP_DIR" "$MAX_BACKUPS" "${completed_stems[@]}"; then
-  echo "BH_PG_BACKUP retention incomplete; consult custody receipt for exact state" >&2
-  failed=1
+# Prune old timestamped backups (keep last MAX_BACKUPS per db; never prune _latest).
+# `|| true`: a db that has never succeeded has no matching files → `ls` glob fails under pipefail;
+# that must not abort the whole script (we still want manifest/latest for the DBs that DID succeed).
+for db in "${DBS[@]}"; do
+  ls -t "$BACKUP_DIR/${db}_"*T*Z.sql.gz 2>/dev/null | tail -n +$((MAX_BACKUPS + 1)) | xargs -r rm -f || true
+done
+
+# Archive wrapper owns the published manifest; standalone backup keeps its historic manifest.
+if [ "${BH_PG_BACKUP_WRITE_MANIFEST:-1}" = 1 ]; then
+  printf '{"generated_at":"%s","databases":[' "$ts" > "$BACKUP_DIR/manifest.json"
+  first=true
+  for f in "$BACKUP_DIR"/*_${ts}.sql.gz; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    size=$(stat -c%s "$f" 2>/dev/null || echo 0)
+    $first || printf ',' >> "$BACKUP_DIR/manifest.json"
+    printf '{"file":"%s","bytes":%s}' "$name" "$size" >> "$BACKUP_DIR/manifest.json"
+    first=false
+  done
+  printf ']}\n' >> "$BACKUP_DIR/manifest.json"
 fi
 
-# Archive wrapper owns its own published manifest. Preserve any standalone
-# preimage separately before an atomic replacement.
-if [ "${BH_PG_BACKUP_WRITE_MANIFEST:-1}" = 1 ] &&
-   ! "${custody[@]}" manifest "$stage/manifest.json" "$BACKUP_DIR/manifest.json" "$ts" "${completed_names[@]}"; then
-  echo "BH_PG_BACKUP standalone manifest publication failed" >&2
-  failed=1
-fi
+# Phoenix rolling latest (Arthur P-Lark choice a, 2026-05-31): retain a local
+# compatibility snapshot; do not Git-track DB dumps. Cold archive is the
+# versioned, read-back wrapper, not a Git transport or cross-cluster restore.
+for f in "$BACKUP_DIR"/*_${ts}.sql.gz; do
+  [ -f "$f" ] || continue
+  db=$(basename "${f%_${ts}.sql.gz}")
+  cp -f "$f" "$BACKUP_DIR/${db}_latest.sql.gz"
+done
 
 if [ "$failed" -ne 0 ]; then
   printf 'BH_PG_BACKUP PARTIAL-FAIL ts=%s dir=%s (>=1 DB dump failed — see FAIL lines above)\n' "$ts" "$BACKUP_DIR" >&2

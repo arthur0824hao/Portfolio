@@ -67,105 +67,6 @@ def atomic_checkpoint(path, value):
         os.fsync(fd)
 
 
-def result_identity(out):
-    return motor.sha(motor.encode({key: value for key, value in out.items() if key != "at"}))
-
-
-def publish_move_summary(run, out, scheduled):
-    first = run / "result.json"
-    if not exists(first):
-        motor.publish(first, out)
-        return
-    if scheduled and out["state"] == "PARTIAL" and not out["moved"]:
-        latest = max(run.glob("reconciled-*.json"), default=first)
-        try:
-            if result_identity(motor.load(latest)) == result_identity(out):
-                return
-        except (OSError, ValueError, TypeError):
-            pass  # a missing or unreadable prior receipt cannot suppress this one
-    motor.publish(run / f"reconciled-{time.time_ns()}.json", out)
-
-
-class ScheduledPreview:
-    """Full receipt once per observed result; reuse only claim-blocked previews."""
-
-    def __init__(self, state, executor):
-        self.state = Path(state)
-        self.executor = executor
-        self.selector = Path.home() / "Work/Obsidian/BH/Harness/current.json"
-
-    def identity(self, binding, name):
-        # Existing claim publications are immutable. An added, removed or
-        # replaced claim directory entry invalidates a previously held preview.
-        paths = (self.executor.control / "claims",
-                 self.executor.control / motor.sha(name.encode()))
-        checks = []
-        for path in paths:
-            if path.is_symlink():
-                raise ValueError("UNSAFE_PREVIEW_DEPENDENCY")
-            if not exists(path):
-                checks.append(None)
-                continue
-            info = path.lstat()
-            checks.append([info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns])
-        if self.selector.is_symlink():
-            raise ValueError("UNSAFE_PREVIEW_DEPENDENCY")
-        # The elected locator may be re-copied with identical bytes; that
-        # metadata activity does not change the verified selection's identity.
-        selector = motor.sha(self.selector.read_bytes())
-        return motor.sha(motor.encode({"manifest": binding, "basis": checks, "selector": selector}))
-
-    def path(self, identity):
-        return self.state / (identity + ".json")
-
-    def read(self, identity):
-        head = self.path(identity)
-        if not exists(head):
-            return None
-        view = motor.load(head)
-        if view.get("basis") != identity or not view.get("reuse_claim_blocked"):
-            return None
-        checksum = view["result_sha256"]
-        if not isinstance(checksum, str) or len(checksum) != 64 or any(
-            value not in "0123456789abcdef" for value in checksum
-        ):
-            raise ValueError("INVALID_PREVIEW_READBACK_HASH")
-        full = self.state / (checksum + ".result.json")
-        readback = motor.load(full)
-        if result_identity(readback) != view["result_sha256"]:
-            raise ValueError("PREVIEW_READBACK_HASH_CHANGED")
-        return {**view, "state": "DRY_RUN_PREVIOUSLY_REPORTED", "full_readback": str(full)}
-
-    def report(self, identity, out):
-        if (out.get("schema") != "bh/metab-apply-result/v1" or out.get("state") != "DRY_RUN"
-                or not out.get("dry_run") or out["moved"] or out["permanent_delete"]):
-            return out
-        if self.state.resolve() != self.state:
-            raise ValueError("UNSAFE_PREVIEW_STATE")
-        motor.mkdir(self.state.parent)
-        motor.mkdir(self.state)
-        checksum = result_identity(out)
-        full = self.state / (checksum + ".result.json")
-        if not exists(full):
-            motor.publish(full, out)
-        blocked = identity is not None and bool(out["skipped"]) and not out["planned"] and all(
-            row["reason"].startswith("UNKNOWN_PREVIOUS_SOURCE_CLAIM_BINDING:")
-            for row in out["skipped"]
-        )
-        view = {"schema": "bh/metab-scheduled-preview/v1", "manifest": out["manifest"],
-                "manifest_binding": out["manifest_binding"], "state": "DRY_RUN_RECORDED",
-                "result_sha256": checksum, "basis": identity, "reuse_claim_blocked": blocked,
-                "totals": out["totals"], "dry_run": True, "moved": [], "permanent_delete": False,
-                "full_readback": str(full)}
-        # Only fully claim-blocked previews can bypass re-evaluation. Cases
-        # with missing data still run; equal output already has a full receipt.
-        if blocked:
-            head = self.path(identity)
-            if not exists(head):
-                motor.publish(head, view)
-        return view
-
-
 class Executor:
     def __init__(self, root=BH, rename_backend='exclusive-rename', *, queue=None):
         # A custom root is an import-only filesystem-consumer seam, not a CLI
@@ -198,7 +99,8 @@ class Executor:
     @staticmethod
     def work_stage(p):
         """R131L194：Work/_to_delete 底下某個部位的 stage 或其中的件（不含 Work 根的 _to_delete 本身）。"""
-        return todelete.in_stage(p)
+        return (todelete.under_base(p) and p not in todelete.bases()
+                and (p.name == todelete.NAME or todelete.enclosing_stage(p) is not None))
 
     def retired_copy(self, path):
         """R013 + PO-Heron r1023 authorize this exact historical closure copy.
@@ -574,8 +476,8 @@ class Executor:
             scope = self.resolve(str(stage_base / ('R1014-' + stage_id)))
             if exists(scope):
                 raise ValueError('UNKNOWN_FRESH_STAGE_ALREADY_EXISTS_NO_REPLAY')
-            destination = todelete.stage_of(scope) / source.name
-            journals = [scope / 'History/METABOLISM.jsonl', destination.parent / 'METABOLISM.jsonl']  # scope 本身在 Work/_to_delete 內（R131L194）
+            destination = scope / '_to_delete' / source.name  # scope 本身在 Work/_to_delete 內（R131L194）
+            journals = [scope / 'History/METABOLISM.jsonl', scope / '_to_delete/METABOLISM.jsonl']  # scope 本身在 Work/_to_delete 內（R131L194）
         else:
             destination = direct
             history = source.parent if source.parent.name == 'History' else source.parent / 'History'
@@ -775,7 +677,7 @@ class Executor:
                 motor.append(path, record)
         return event
 
-    def apply(self, manifest, name, dry=False, manifest_path=None, *, scheduled=False):
+    def apply(self, manifest, name, dry=False, manifest_path=None):
         source_manifest = self.resolve(str(manifest_path or self.q / 'inbox' / name))
         binding = self.binding(source_manifest)
         if json.loads(motor.read_bytes(source_manifest)) != manifest:
@@ -843,7 +745,7 @@ class Executor:
                         motor.publish(namespace_path, {'stage_namespace': namespace})
                     row = {**row, 'stage_namespace': namespace}
                     if row['stage_scope']:
-                        motor.mkdir(Path(row['destination']).parent)
+                        motor.mkdir(Path(row['stage_scope']) / '_to_delete')  # scope 本身在 Work/_to_delete 內（R131L194）
                         motor.mkdir(Path(row['stage_scope']) / 'History')
                     else:
                         for journal in row['journals']:
@@ -878,7 +780,10 @@ class Executor:
                              'bytes': sum(x['bytes'] for x in res['moved']), 'skipped': len(res['skipped'])}
             res['state'] = 'DRY_RUN' if dry else 'PARTIAL' if res['skipped'] else 'COMPLETE'
             if not dry:
-                publish_move_summary(run, res, scheduled)
+                summary = run / 'result.json'
+                if exists(summary):
+                    summary = run / f'reconciled-{time.time_ns()}.json'
+                motor.publish(summary, res)
                 if res['state'] == 'COMPLETE':
                     terminal = run / 'terminal-result.json'
                     if exists(terminal):
@@ -1498,8 +1403,6 @@ def main():
         return
     inbox = executor.q / 'inbox'
     motor.safe(inbox, True)
-    scheduled = os.environ.get("BH_CRON_JOB") == "bh.cron.metab-apply" and not args.request and not args.dry_run
-    preview = ScheduledPreview(Path.home() / ".local/state/bh/bh-engine/metab-apply/previews", executor)
     names = []
     if args.request:
         for name in args.request:
@@ -1536,36 +1439,12 @@ def main():
             manifest_binding = executor.binding(path)
             if json.loads(motor.read_bytes(path)) != req:
                 raise ValueError('MANIFEST_PARSED_BYTES_MISMATCH')
-            previous_basis = None
-            if scheduled and dry and 'census' not in req:
-                try:
-                    previous_basis = preview.identity(manifest_binding, name)
-                    observed = preview.read(previous_basis)
-                    if observed is not None:
-                        print(json.dumps(observed, ensure_ascii=False), flush=scheduled)
-                        continue
-                except (OSError, ValueError, KeyError, TypeError):
-                    previous_basis = None  # no preview cache can block the original reader
-            out = (executor.census(req, name, args.census_budget, dry) if 'census' in req
-                   else executor.apply(req, name, dry, path, scheduled=scheduled))
-            if scheduled and dry and 'census' not in req:
-                stable_basis = None
-                try:
-                    if previous_basis is not None and preview.identity(manifest_binding, name) == previous_basis:
-                        stable_basis = previous_basis
-                except (OSError, ValueError, KeyError, TypeError):
-                    pass
-                try:
-                    # A full computed result can always be stored once. Only
-                    # an unchanged dependency permits reusing it next cycle.
-                    out = preview.report(stable_basis, out)
-                except (OSError, ValueError, KeyError, TypeError):
-                    pass
+            out = executor.census(req, name, args.census_budget, dry) if 'census' in req else executor.apply(req, name, dry, path)
             # Only a fresh terminal result can move its unchanged request. PARTIAL,
             # UNKNOWN and all dry runs leave inbox/census/control/results intact.
             if not dry and out.get('state') == 'COMPLETE' and not out.get('read_only'):
                 out = executor.finish_request(name, out, manifest_binding)
-            print(json.dumps(out, ensure_ascii=False), flush=scheduled)
+            print(json.dumps(out, ensure_ascii=False))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             print(json.dumps({'manifest': name, 'state': 'UNKNOWN', 'error': str(exc), 'replayed': False}, ensure_ascii=False))
 

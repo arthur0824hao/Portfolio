@@ -107,8 +107,8 @@ if [ -z "$CONFIG" ]; then
 fi
 
 # WB switch (Finch-439 dual-site): only the ACTIVE site runs the shared <PRIVATE_HOST> tunnel.
-# `.bh/config/wb-tunnel-active-site` = node-x|node-c|node-b (default node-c). Standby stops only
-# this keepalive's WB tunnel and NEVER restarts it — otherwise this keepalive fights the standby guard
+# `.bh/config/wb-tunnel-active-site` = node-x|node-c|node-b (default node-c). Standby site stops any
+# lingering tunnel and NEVER restarts — otherwise this keepalive fights workbench-guard's standby kill
 # and the tunnel flaps (Cloudflare then random-routes across two divergent backends). Mirror of the
 # flag-gate in workbench-guard.sh; both keepalives must agree or the singleton breaks.
 _wb_active=$(tr -d '[:space:]' < "$WORK_ROOT/.bh/config/wb-tunnel-active-site" 2>/dev/null)
@@ -123,15 +123,9 @@ _wb_active="${_wb_active:-node-c}"
 # side (whoever the flag names was always meant to be the one running; only the giving-up half was
 # ever encoded before).
 if [ "$_this_site" != "$_wb_active" ] && [ "$_gwk_relocated_to_me" -ne 1 ]; then
-  # Match the exact launch command, not the process name: other services run cloudflared too.
-  _gwk_stop_cmd="$CLOUDFLARED tunnel --config $CONFIG run"
-  case "$_this_site" in node-c|node-x) _gwk_stop_cmd+=" bh-workbench" ;; esac
-  _gwk_stop_pat="$_gwk_stop_cmd"
-  for _gwk_meta in '\' '.' '^' '$' '*' '+' '?' '(' ')' '[' ']' '{' '}' '|'; do
-    _gwk_stop_pat="${_gwk_stop_pat//"$_gwk_meta"/\\$_gwk_meta}"
-  done
-  if pkill -u "$EUID" -fx -- "$_gwk_stop_pat" 2>/dev/null; then
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) gateway-keepalive: standby ($_this_site, active=$_wb_active) — WB tunnel stopped, not restarting" >> "$LOG"
+  if pgrep -x cloudflared >/dev/null 2>&1; then
+    pkill -x cloudflared 2>/dev/null
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) gateway-keepalive: standby ($_this_site, active=$_wb_active) — tunnel stopped, not restarting" >> "$LOG"
   fi
   exit 0
 fi

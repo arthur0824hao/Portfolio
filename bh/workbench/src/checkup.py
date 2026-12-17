@@ -12,6 +12,7 @@ Endpoints (server.py include_router; require_login + require_admin injected):
 from __future__ import annotations
 
 import importlib.util
+
 import json
 import os
 import re
@@ -23,17 +24,17 @@ from fastapi.responses import JSONResponse
 WORK = Path(os.environ["WORK_ROOT"]) if os.environ.get("WORK_ROOT") else Path(__file__).resolve().parents[5]  # host-agnostic (Arthur finch-434 directive; was stale /share/node-x → upload-500 class)
 CHECKUP_DIR = WORK / ".bh/sentinel-log/checkup"
 CADENCE_CFG = WORK / ".bh/config/checkup-questionnaire.yaml"
-# Workbench -> body adapter (bh_body.py at the Workbench root; see body-interface.json).
-import sys as _sys_wb
-from pathlib import Path as _P_wb
-_WB_ROOT = str(_P_wb(__file__).resolve().parents[3])
-if _WB_ROOT not in _sys_wb.path:
-    _sys_wb.path.append(_WB_ROOT)
-import bh_body  # noqa: E402
-
-
-def _agents_roster():  # P-Finch-343: canonical roster via the body adapter (no hardcoded literal)
-    return tuple(bh_body.agent_names())
+def _agents_roster():  # P-Finch-343: canonical roster via lib/bh_agents (no hardcoded literal)
+    try:
+        import sys as _s
+        _s.path.insert(0, str(WORK / ".bh/scripts/lib"))
+        from bh_agents import agent_names
+        r = tuple(agent_names())
+        if r:
+            return r
+    except Exception:
+        pass
+    return ("shrike", "woodpecker", "wren", "kestrel")  # OOL degrade-safe fallback only
 
 
 AGENTS = _agents_roster()
@@ -97,51 +98,21 @@ def _write_cadence(n_wag: int, interval: int) -> dict:
     return {"ok": True}
 
 
-def _load_child_router(
-    router: APIRouter,
-    *,
-    filename: str,
-    module_name: str,
-    factory_name: str,
-    require_login,
-    require_admin,
-) -> None:
-    """Load one isolated Workbench child router without extending server.py coupling."""
-    path = Path(__file__).parent / filename
-    spec = importlib.util.spec_from_file_location(module_name, path)
+def _include_speech_observation_router(router: APIRouter, require_login, require_admin) -> None:
+    """Register the isolated Speech observation child router through this already-loaded WB route group."""
+    path = Path(__file__).parent / "speech_observation.py"
+    spec = importlib.util.spec_from_file_location("speech_observation", path)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"{module_name} route loader unavailable")
+        raise RuntimeError("speech observation route loader unavailable")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    factory = getattr(module, factory_name, None)
-    if not callable(factory):
-        raise RuntimeError(f"{module_name} route factory unavailable")
-    router.include_router(factory(WORK, require_login, require_admin or require_login))
-
-
-def _include_speech_observation_router(router: APIRouter, require_login, require_admin) -> None:
-    """Register the legacy Speech observation diagnostic route."""
-    _load_child_router(
-        router,
-        filename="speech_observation.py",
-        module_name="speech_observation",
-        factory_name="create_speech_observation_router",
-        require_login=require_login,
-        require_admin=require_admin,
+    router.include_router(
+        module.create_speech_observation_router(
+            WORK,
+            require_login,
+            require_admin or require_login,
+        )
     )
-
-
-def _include_speech_demo_router(router: APIRouter, require_login, require_admin) -> None:
-    """Register WB.portal.speechdemo as a separate R1→R5 product route."""
-    _load_child_router(
-        router,
-        filename="speech_demo.py",
-        module_name="speech_demo",
-        factory_name="create_speech_demo_router",
-        require_login=require_login,
-        require_admin=require_admin,
-    )
-
 
 def create_checkup_router(require_login, require_admin=None) -> APIRouter:
     router = APIRouter()
@@ -187,5 +158,4 @@ def create_checkup_router(require_login, require_admin=None) -> APIRouter:
         return JSONResponse(r, status_code=200 if r.get("ok") else 500)
 
     _include_speech_observation_router(router, require_login, require_admin)
-    _include_speech_demo_router(router, require_login, require_admin)
     return router

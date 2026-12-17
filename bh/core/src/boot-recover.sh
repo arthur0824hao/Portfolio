@@ -2,17 +2,17 @@
 # boot-recover — one-command bring-up of the BH services that do NOT survive a machine reboot.
 #
 # Origin: 2026-07-10 node-x triple-reboot (02:25/02:43/03:28, GPU maintenance). A machine reboot takes down
-# every service not started by crontab/systemd — WB backend, cloudflared tunnel (and the since-retired WAG loop) — and
-# I had to restart them by hand (bh bare workbench-start / gateway-keepalive).
+# every service not started by crontab/systemd — WB backend, WAG standalone loop, cloudflared tunnel — and
+# I had to restart the three by hand (bh bare workbench-start / wag-standalone-restart / gateway-keepalive).
 # This nerve 固化s that manual recovery into one idempotent command (mem34777). It is the mechanism-agnostic
 # PAYLOAD that woodpecker-36's chosen boot-persistence mechanism (systemd user unit vs crontab @reboot +
 # guard-cron vs runbook) will invoke — building it now is not blocked on that A/B/C decision.
 #
 # Idempotent: each service is check-then-act (only started if actually down); safe to run when all are up.
-# Read-only when everything is healthy. Owner: Finch (BH/Workbench).
+# Read-only when everything is healthy. Owner: Finch (BH/Workbench/WAG).
 #
 # Services × owner PAT (each reboot-fragile service has an owner-owned kill→recover→verify PAT):
-#   wb_backend / dream_loop / tunnel → BH-owned (Finch) → `bh host-service-persistence-ncs [--service wb|tunnel]`
+#   wb_backend / wag_loop / dream_loop / tunnel → BH-owned (Finch) → `bh host-service-persistence-pat [--service wb|wag|tunnel]`
 #   ep_tunnel                       → EP-owned (Project-shared per mem40654/55625; Lark=routing seat)  → EP repo scripts/ep_tunnel_recover_pat.sh (RECOVER_CMD=ep|boot;
 #                                     verified 2026-07-10 both paths: kill node-x ssh -fN -R 15442 → recover → node-c:15442 live)
 # Ownership stays split: BH PAT covers the 3 BH services (local kill-sim); EP PAT covers the cross-machine tunnel
@@ -43,9 +43,7 @@ _do() { # name  is_up_test  start_cmd  verify_test
 # host-switch/manual boot-recover path converges on the exact same motor cron's per-minute
 # ensure_sessions() calls — no second independent tmux-session writer. Idempotent: no-op if this
 # boot's restore already ran (same kernel boot_id); safe to call from both entry points.
-if [ -f "$WORK/.bh/config/tmux-retired" ]; then
-  RESULT[tmux_restore]="skipped(tmux retired: .bh/config/tmux-retired)"
-elif [ "$DRY" = 1 ]; then
+if [ "$DRY" = 1 ]; then
   RESULT[tmux_restore]="would-run: tmux-boot-single-writer.sh restore"
 else
   if bash "$WORK/.bh/scripts/core/tmux-boot-single-writer.sh" restore >/dev/null 2>&1; then
@@ -58,7 +56,7 @@ fi
 # 0b. system-crontab sanctioned entries (bh-cns-keepalive + workmem-pg-guard) — service-policy.yaml is
 # explicit these are the ONLY two lines system crontab is allowed to hold, and bh-cns-keepalive is the
 # sole sanctioned driver of the whole cron dispatcher (mem31241) — i.e. this is itself boot-persistence
-# infrastructure, at least as reboot-fragile as WB/tunnel below, yet this step never existed here.
+# infrastructure, at least as reboot-fragile as WB/WAG/tunnel below, yet this step never existed here.
 # Recurrence evidence it needs to be here: 2026-07-13 original wipe (mem36578/36623, crontab-integrity-check
 # was built specifically as the recurrence-guard), 2026-07-17 workmem-pg-guard-only wipe on a host switch
 # (Finch.Workbench.PlusleWorkmemPgGuardCronRepair.20260717), 2026-07-29 Raven manual reinstall+PAT
@@ -88,6 +86,23 @@ fi
 # 1. WB backend (:8766) — workbench-start.sh is itself idempotent ("already up" guard) but we gate to avoid noise.
 _do wb_backend '_port_up 8766' \
   "bash '$WORK/.bh/scripts/workbench-start.sh'" '_port_up 8766'
+
+# 2. WAG dedicated local Thread driver. Never repair unknown/foreign/stopped receipts,
+# blocked controls, or other hosts. Recovery uses the registered motor and Arthur 68484 only.
+_wag_driver_state() {
+  WORK_ROOT="$WORK" bh wag-control status --json 2>/dev/null |
+    jq -r 'if .ok == true and .auto == true and .control_host_authorized == true and
+      .prime_policy_state == "authorized" and ((.resume_after_ts // 0) <= now)
+      then (.driver.state // "unknown") else "blocked-or-untrusted" end'
+}
+_wag_driver_up() { [ "$(_wag_driver_state)" = up ]; }
+case "$(_wag_driver_state)" in
+  up) RESULT[wag_loop]="already-up" ;;
+  down) _do wag_loop "_wag_driver_up" \
+    "WORK_ROOT='$WORK' bh wag-standalone-restart --reason 'Arthur memory 68484: recover verified-down supervised local Thread driver'" \
+    "_wag_driver_up" ;;
+  *) RESULT[wag_loop]="owner-review:no-unattended-restart" ;;
+esac
 
 # 3. dream-standalone-loop — memory-dream metabolism cycle (soft-delete reversible, Finch-211 Arthur OK). Killed
 # by the 2026-07-09 node-x reboot, sat down 13h unnoticed (Woodpecker W-36 boot-persistence gap instance #1,
@@ -161,10 +176,6 @@ _PSQL="$_MINICONDA_BIN/psql"; _EP_PYTHON="$_MINICONDA_BIN/python"
 _hb_age() { "$_PSQL" -h <IP> -p 15442 -d ExperimentPipeline-database -At \
   -c "select extract(epoch from (now()-last_seen))::int from exp_registry.worker_heartbeats where worker_id='$1'" 2>/dev/null | head -1; }
 for _node in "${EP_WORKER_NODES[@]}"; do
-  if [ -f "$WORK/.bh/config/tmux-retired" ]; then
-    RESULT["ep_worker_${_node}"]="skipped(tmux retired: .bh/config/tmux-retired)"
-    continue
-  fi
   _age="$(_hb_age "$_node")"
   if [ -z "$_age" ] || printf '%s' "$_age" | grep -q '[^0-9]'; then
     RESULT["ep_worker_${_node}"]="skip(hb-unqueryable;refuse-blind-restart)"
@@ -191,11 +202,11 @@ _any_fail=0
 for k in "${!RESULT[@]}"; do [ "${RESULT[$k]}" = "START-FAILED" ] && _any_fail=1; done
 if [ "$JSON" = 1 ]; then
   printf '{"boot_recover":true,"dry_run":%s' "$DRY"
-  for k in tmux_restore crontab_integrity wb_backend dream_loop tunnel ep_tunnel ep_tunnel_explicit ep_worker_minun ep_worker_plusle; do printf ',"%s":"%s"' "$k" "${RESULT[$k]:-?}"; done
+  for k in tmux_restore crontab_integrity wb_backend wag_loop dream_loop tunnel ep_tunnel ep_tunnel_explicit ep_worker_minun ep_worker_plusle; do printf ',"%s":"%s"' "$k" "${RESULT[$k]:-?}"; done
   printf ',"ok":%s}\n' "$([ "$_any_fail" = 0 ] && echo true || echo false)"
 else
   echo "== boot-recover $([ "$DRY" = 1 ] && echo '(DRY-RUN)') =="
-  for k in tmux_restore crontab_integrity wb_backend dream_loop tunnel ep_tunnel ep_tunnel_explicit ep_worker_minun ep_worker_plusle; do printf '  %-16s %s\n' "$k" "${RESULT[$k]:-?}"; done
-  [ "$_any_fail" = 1 ] && echo "  ⚠ a BH service failed to start — check its own log (workbench-web.log / cloudflared.log)"
+  for k in tmux_restore crontab_integrity wb_backend wag_loop dream_loop tunnel ep_tunnel ep_tunnel_explicit ep_worker_minun ep_worker_plusle; do printf '  %-16s %s\n' "$k" "${RESULT[$k]:-?}"; done
+  [ "$_any_fail" = 1 ] && echo "  ⚠ a BH service failed to start — check its own log (workbench-web.log / wag-standalone-tick-loop.log / cloudflared.log)"
 fi
 exit "$_any_fail"

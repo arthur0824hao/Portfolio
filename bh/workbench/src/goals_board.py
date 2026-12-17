@@ -40,15 +40,8 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-# Workbench -> body adapter (bh_body.py at the Workbench root; see body-interface.json).
-import sys as _sys_wb
-from pathlib import Path as _P_wb
-_WB_ROOT = str(_P_wb(__file__).resolve().parents[3])
-if _WB_ROOT not in _sys_wb.path:
-    _sys_wb.path.append(_WB_ROOT)
-import bh_body  # noqa: E402
-WORK_ROOT = bh_body.WORK_ROOT  # was a retired-host default when WORK_ROOT was unset
-_TUI_BACKEND_DIR = Path(__file__).resolve().parents[3] / "TUI" / "backend"  # intra-Workbench
+WORK_ROOT = Path(os.environ.get("WORK_ROOT", "<WORK_ROOT>"))
+_TUI_BACKEND_DIR = WORK_ROOT / ".bh" / "Workbench" / "TUI" / "backend"
 _WPT_TSV = WORK_ROOT / ".bh" / "sentinel-state" / "aster-active-plans.tsv"
 
 

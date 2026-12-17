@@ -15,21 +15,20 @@ Sentinel side (Authorization: Bearer <machine token>; middleware exempts this pr
   POST /api/bh-engine/sentinel/claim     {machine_id, lease_seconds} -> {action|null}
   POST /api/bh-engine/sentinel/result    {machine_id, action_id, ok, result}
   POST /api/bh-engine/sentinel/log       {machine_id, events:[{kind, ref, level, payload}]}
-  POST /api/bh-engine/sentinel/handoff-relay
-       narrow machine-authenticated handoff.run/status transport for claim-v3 pre-effect failover.
+  POST /api/bh-engine/sentinel/prime-inbox-status read-only historical receipt reconciliation
+  Legacy prime-inbox enqueue is removed; use the packaged native Thread nerve with explicit
+  kind/recipient/sender/request identity, not historical target/type/priority/receipt_id envelopes.
 
 Log module: every state transition is written twice — a row in bh_engine.events (queryable from the
 page) and a line in the append-only JSONL journal (~/.local/state/bh/bh-engine/journal/global.jsonl,
 schema bh-engine-bus-event/v1, safe telemetry only). See .bh/scripts/bh-engine/bh_engine_journal.py.
 """
 from __future__ import annotations
-import os
 
 import hashlib
 import hmac
 import importlib.util
 import json
-import re
 import secrets
 import subprocess
 from pathlib import Path
@@ -39,14 +38,18 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 DB = "Work-memory"
-VERBS = ("ping", "host-facts", "send-to-pane", "script.execute", "handoff.run", "handoff.status", "pane.read", "pane.send")
+VERBS = ("ping", "host-facts", "inbox-write", "send-to-pane", "script.execute", "handoff.run", "handoff.status", "pane.read", "pane.send")
+# API_CONTRACT_V2 'Mutating surfaces': verbs with fleet blast radius require confirm:true before this
+# router will even queue them (checked at enqueue time, before the machine ever sees the action) — this
+# already-shipped v1 path is what pane.send (arbitrary text injected into any live agent's terminal) is
+# reachable through today, ahead of the v2 confirm-gated /api/v2/actions milestone landing.
 BLAST_RADIUS_VERBS = frozenset({"send-to-pane", "handoff.run", "script.execute", "pane.send"})
 ONLINE_SECONDS = 45
 SCHEMA_SQL = Path(__file__).resolve().parents[4] / "scripts/bh-engine/bh-engine-wb-check.sql"
-# Data root: the env WORK_ROOT when the code runs from a separate checkout (WB_CODE_ROOT), else the repo root.
-WORK_ROOT = Path(os.environ.get("WORK_ROOT") or Path(__file__).resolve().parents[5]).resolve()
+_JOURNAL_PY = Path(__file__).resolve().parents[4] / "scripts/bh-engine/bh_engine_journal.py"
+WORK_ROOT = Path(__file__).resolve().parents[5]
 REGISTRY_REL = ".bh/config/bh-action-issue-capabilities.json"
-REGISTRY_REF = "origin/main"
+REGISTRY_REF = "origin/main"   # M3: catalogue = the registry at this ref, not the (stale) checkout
 CAP_FIELDS = ("action_class", "commit", "path", "blob", "interpreter", "timeout_seconds", "terminal_phase",
               "effect_boundary", "continuation", "source_ref")
 
@@ -83,55 +86,13 @@ def load_capabilities() -> dict[str, Any]:
         caps.append(row)
     return {"ok": True, "source": source, "schema": reg.get("schema"), "capabilities": caps}
 
-# Workbench -> body adapter (bh_body.py at the Workbench root; see body-interface.json).
-import sys as _sys_wb
-from pathlib import Path as _P_wb
-_WB_ROOT = str(_P_wb(__file__).resolve().parents[3])
-if _WB_ROOT not in _sys_wb.path:
-    _sys_wb.path.append(_WB_ROOT)
-import bh_body  # noqa: E402
-journal = bh_body.body_module_file("bh_engine_journal")
+_spec = importlib.util.spec_from_file_location("bh_engine_journal", _JOURNAL_PY)
+journal = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
+_spec.loader.exec_module(journal)  # type: ignore[union-attr]
 
 
 def _sha(t: str) -> str:
     return hashlib.sha256(t.encode("utf-8")).hexdigest()
-
-
-def _bounded_atom(value: Any, field: str, limit: int = 240) -> str:
-    text = str(value or "").strip()
-    if not text or len(text) > limit or any(ch.isspace() for ch in text):
-        raise HTTPException(status_code=400, detail=f"HANDOFF_RELAY_{field.upper()}_GATE")
-    return text
-
-
-def _handoff_descriptor(ref_id: str) -> dict[str, Any]:
-    if ":" not in ref_id:
-        raise HTTPException(status_code=400, detail="HANDOFF_RELAY_REF_GATE")
-    ref, handoff_id = ref_id.split(":", 1)
-    if not ref.startswith("Work#") or not handoff_id or "/" in handoff_id or ".." in handoff_id:
-        raise HTTPException(status_code=400, detail="HANDOFF_RELAY_REF_GATE")
-    path = f".bh/handoffs/{handoff_id}.json"
-    for revision in (REGISTRY_REF, "HEAD"):
-        try:
-            cp = subprocess.run(["git", "-C", str(WORK_ROOT), "show", f"{revision}:{path}"],
-                                capture_output=True, text=True, timeout=20, check=False)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if cp.returncode != 0 or not cp.stdout:
-            continue
-        try:
-            value = json.loads(cp.stdout)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(value, dict):
-            continue
-        if value.get("ref") != ref or value.get("handoff_id") != handoff_id or value.get("no_replay") is not True:
-            continue
-        execution = value.get("execution") if isinstance(value.get("execution"), dict) else {}
-        if not execution.get("host") or not value.get("effect_id") or not value.get("result_pointer"):
-            raise HTTPException(status_code=409, detail="HANDOFF_RELAY_DESCRIPTOR_LINEAGE_GATE")
-        return value
-    raise HTTPException(status_code=404, detail="HANDOFF_RELAY_DESCRIPTOR_NOT_FOUND")
 
 
 def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callable[[Request], None],
@@ -144,6 +105,7 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
 
     def log(cur: Any, kind: str, actor: str, *, machine_id: str | None = None, ref: str | None = None,
             level: str = "info", payload: dict[str, Any] | None = None) -> None:
+        """Log module write: DB row (same transaction as the state change) + JSONL journal line."""
         ev = journal.event(kind, actor, machine_id=machine_id, ref=ref, level=level, payload=payload)
         cur.execute("""INSERT INTO bh_engine.events (machine_id, actor, kind, ref, level, payload)
                        VALUES (%s,%s,%s,%s,%s,%s)""",
@@ -174,36 +136,67 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
             raise HTTPException(status_code=400, detail="json object required")
         return data
 
-    def relay_binding(data: dict[str, Any]) -> tuple[dict[str, Any], str]:
-        ref_id = _bounded_atom(data.get("ref_id"), "ref")
-        descriptor = _handoff_descriptor(ref_id)
-        effect_id = _bounded_atom(data.get("effect_id"), "effect_id")
-        handoff_id = _bounded_atom(data.get("handoff_id"), "handoff_id")
-        result_pointer = _bounded_atom(data.get("result_pointer"), "result_pointer")
-        target = _bounded_atom(data.get("target_machine"), "target_machine", 120)
-        execution = descriptor.get("execution") if isinstance(descriptor.get("execution"), dict) else {}
-        if (descriptor.get("effect_id") != effect_id or descriptor.get("handoff_id") != handoff_id
-                or descriptor.get("result_pointer") != result_pointer or str(execution.get("host") or "") != target):
-            raise HTTPException(status_code=409, detail="HANDOFF_RELAY_DESCRIPTOR_LINEAGE_GATE")
-        return descriptor, target
+    @router.post("/api/bh-engine/sentinel/agent-route")
+    async def agent_route(request: Request):
+        """Read-only route query for members; identity comes from the authenticated machine.
 
-    def relay_target(target: str, verb: str) -> str:
-        with db_cursor(DB) as (conn, cur):
-            cur.execute("""SELECT machine_id, verbs, EXTRACT(EPOCH FROM (now()-last_seen)) AS age_s
-                           FROM bh_engine.machines
-                           WHERE machine_id=%s OR facts->>'hostname'=%s
-                           ORDER BY CASE WHEN machine_id=%s THEN 0 ELSE 1 END LIMIT 1""",
-                        (target, target, target))
-            row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=409, detail="HANDOFF_RELAY_TARGET_NOT_ENROLLED")
-        age = row.get("age_s")
-        if age is None or float(age) >= ONLINE_SECONDS:
-            raise HTTPException(status_code=409, detail="HANDOFF_RELAY_TARGET_OFFLINE")
-        offered = row.get("verbs") if isinstance(row.get("verbs"), list) else []
-        if verb not in offered:
-            raise HTTPException(status_code=409, detail=f"HANDOFF_RELAY_VERB_NOT_OFFERED:{verb}")
-        return str(row["machine_id"])
+        No queue insertion, PG forwarding, or client-supplied source-cluster override.
+        Delivery must separately preserve the resolved Prime and existing action authorization.
+        """
+        import datetime
+        import yaml
+        data = await body_json(request)
+        mid = bearer_machine(request, data)
+        target = data.get("target")
+        if not isinstance(target, str) or not target or len(target) > 128:
+            raise HTTPException(status_code=400, detail="bounded target string required")
+        try:
+            config = yaml.safe_load((WORK_ROOT / ".bh/config/bh-engine-clusters.yaml").read_text())
+            sources = [c for c, v in config["clusters"].items()
+                       if mid in v.get("host_aliases", []) or mid in v.get("members", {})
+                       or any(a["cluster"] == c and a["host"] == mid
+                              for a in config["agent_routing"]["agents"].values())]
+            if len(sources) != 1:
+                return JSONResponse({"ok": False, "code": "UNKNOWN_SOURCE_CLUSTER"}, status_code=403)
+            with db_cursor(DB) as (conn, cur):
+                cur.execute("SET LOCAL statement_timeout = '5s'")
+                cur.execute("SELECT machine_id, last_seen, facts->'agents' AS agents, "
+                            "facts->'agents_error' AS agents_error FROM bh_engine.machines")
+                machines = [dict(r) for r in cur.fetchall()]
+            for machine in machines:
+                if machine.get("last_seen") is not None:
+                    machine["last_seen"] = machine["last_seen"].isoformat()
+            path = WORK_ROOT / ".bh/scripts/bh-engine/bh_engine_agent_route.py"
+            spec = importlib.util.spec_from_file_location("engine_agent_route", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module.resolve(target, sources[0], config, machines,
+                                  datetime.datetime.now(datetime.timezone.utc), source_machine=mid)
+        except Exception:
+            return JSONResponse({"ok": False, "code": "ENGINE_RESOLUTION_UNAVAILABLE"}, status_code=503)
+
+    @router.post("/api/bh-engine/sentinel/prime-inbox-status")
+    async def prime_inbox_status(request: Request):
+        """Read-only reconciliation scoped to the authenticated source Prime's receipt."""
+        data = await body_json(request)
+        mid = bearer_machine(request, data)
+        if set(data) - {"machine_id", "receipt_id"}:
+            raise HTTPException(status_code=400, detail="unsupported status field")
+        try:
+            import yaml
+            config = yaml.safe_load((WORK_ROOT / ".bh/config/bh-engine-clusters.yaml").read_text())
+            path = WORK_ROOT / ".bh/scripts/bh-engine/bh_engine_prime_inbox.py"
+            spec = importlib.util.spec_from_file_location("engine_prime_inbox_status", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            key = module.receipt_identity(config, mid, data.get("receipt_id"))
+            with db_cursor(DB) as (conn, cur):
+                return module.lookup(cur, mid, key)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except Exception:
+            return JSONResponse({"ok": False, "code": "PRIME_INBOX_STATUS_UNKNOWN",
+                                 "replay_authorized": False}, status_code=503)
 
     # ---- page --------------------------------------------------------------------------------
     @router.get("/bh-engine")
@@ -287,6 +280,7 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
 
     @router.get("/api/bh-engine/handoffs")
     def handoffs(request: Request):
+        """Per-machine handoff sensor summaries as reported in host-facts (source: bh handoff durable roots)."""
         require_login(request)
         ensure_schema()
         with db_cursor(DB) as (conn, cur):
@@ -301,6 +295,7 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
 
     @router.get("/api/bh-engine/events")
     def events(request: Request, machine_id: str = "", kind: str = "", since_id: int = 0, limit: int = 80):
+        """Log module read side. Newest first; `since_id` for incremental polling (returns id > since_id)."""
         require_login(request)
         ensure_schema()
         limit = max(1, min(int(limit), 1000))
@@ -334,6 +329,7 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
         if not isinstance(args, dict):
             raise HTTPException(status_code=400, detail="args must be an object")
         if verb in BLAST_RADIUS_VERBS and args.get("confirm") is not True:
+            # No DB touch, no effect: refused before the machine/offered-verbs lookup even runs.
             raise HTTPException(status_code=428,
                                 detail=f"WB_CONFIRM_REQUIRED:{verb} has fleet blast radius and requires confirm:true")
         ensure_schema()
@@ -346,6 +342,8 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
                     payload={"verb": verb, "refused": "machine not registered"})
                 raise HTTPException(status_code=404, detail=f"machine not registered: {mid}")
             offered = mrow.get("verbs") if isinstance(mrow.get("verbs"), list) else []
+            # ★fail-closed (Merlin PR#2035 review P1): a machine that has never advertised verbs (no heartbeat
+            #   yet, or an empty list) accepts NOTHING — the old `if offered and …` let verbs=[] queue anything.
             if verb not in offered:
                 log(cur, "action.enqueued", who, machine_id=mid, level="warn",
                     payload={"verb": verb, "refused": "VERB_NOT_OFFERED_BY_MACHINE" if offered else "MACHINE_VERBS_UNKNOWN", "offered": offered})
@@ -360,87 +358,6 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
         return {"ok": True, "id": new_id, "state": "queued"}
 
     # ---- sentinel API (bearer) ---------------------------------------------------------------
-    @router.post("/api/bh-engine/sentinel/handoff-relay")
-    async def handoff_relay(request: Request):
-        """Narrow relay used only by global-claim v3 after an affirmative pre-effect SSH failure.
-
-        `run` is exact-once per (effect, claim, attempt); `status` is read-only and may refresh. This
-        endpoint cannot enqueue any other verb and never accepts source/argv/shell material.
-        """
-        data = await body_json(request)
-        source_mid = bearer_machine(request, data)
-        operation = str(data.get("operation") or "").strip()
-        if operation not in {"run", "status"}:
-            raise HTTPException(status_code=400, detail="HANDOFF_RELAY_OPERATION_GATE")
-        descriptor, target = relay_binding(data)
-        verb = "handoff.run" if operation == "run" else "handoff.status"
-        target_mid = relay_target(target, verb)
-        effect_id = str(descriptor["effect_id"])
-        handoff_id = str(descriptor["handoff_id"])
-        result_pointer = str(descriptor["result_pointer"])
-        ref_id = str(data["ref_id"])
-        ensure_schema()
-
-        if operation == "run":
-            if data.get("confirm") is not True:
-                raise HTTPException(status_code=428, detail="WB_CONFIRM_REQUIRED:handoff.run")
-            claim_id = _bounded_atom(data.get("claim_id"), "claim_id", 120)
-            attempt_id = _bounded_atom(data.get("attempt_id"), "attempt_id", 120)
-            with db_cursor(DB) as (conn, cur):
-                cur.execute("""INSERT INTO bh_engine.handoff_relays
-                               (effect_id,claim_id,attempt_id,handoff_id,result_pointer,source_machine,target_machine)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s)
-                               ON CONFLICT (effect_id,claim_id,attempt_id) DO NOTHING
-                               RETURNING effect_id""",
-                            (effect_id, claim_id, attempt_id, handoff_id, result_pointer, source_mid, target_mid))
-                inserted = cur.fetchone()
-                if inserted:
-                    args = {"ref_id": ref_id, "confirm": True}
-                    cur.execute("""INSERT INTO bh_engine.actions (machine_id,verb,args,requested_by,request_origin)
-                                   VALUES (%s,'handoff.run',%s,%s,'handoff-relay-v3') RETURNING id""",
-                                (target_mid, json.dumps(args), f"relay:{source_mid}"))
-                    aid = cur.fetchone()["id"]
-                    cur.execute("""UPDATE bh_engine.handoff_relays SET action_id=%s
-                                   WHERE effect_id=%s AND claim_id=%s AND attempt_id=%s""",
-                                (aid, effect_id, claim_id, attempt_id))
-                    log(cur, "handoff.relay.enqueued", source_mid, machine_id=target_mid, ref=f"action:{aid}",
-                        payload={"effect_id": effect_id, "handoff_id": handoff_id,
-                                 "source_machine": source_mid, "target_machine": target_mid})
-                else:
-                    cur.execute("""SELECT action_id,handoff_id,result_pointer,source_machine,target_machine
-                                   FROM bh_engine.handoff_relays
-                                   WHERE effect_id=%s AND claim_id=%s AND attempt_id=%s""",
-                                (effect_id, claim_id, attempt_id))
-                    existing = cur.fetchone()
-                    if (not existing or existing["handoff_id"] != handoff_id or existing["result_pointer"] != result_pointer
-                            or existing["source_machine"] != source_mid or existing["target_machine"] != target_mid):
-                        raise HTTPException(status_code=409, detail="HANDOFF_RELAY_DEDUPE_LINEAGE_COLLISION")
-                    aid = existing["action_id"]
-                cur.execute("SELECT id,state,result,created_at,claimed_at,finished_at FROM bh_engine.actions WHERE id=%s", (aid,))
-                row = cur.fetchone()
-            return {"ok": True, "operation": "run", "deduped": inserted is None,
-                    "action": (_row(dict(row)) if row else {"id": aid, "state": "queued"})}
-
-        # Read-only target status. Keep at most one in-flight status probe for this source/effect.
-        origin = f"handoff-relay-status-v3:{source_mid}:{effect_id}"
-        with db_cursor(DB) as (conn, cur):
-            cur.execute("""SELECT id,state,result,created_at,claimed_at,finished_at
-                           FROM bh_engine.actions WHERE request_origin=%s ORDER BY id DESC LIMIT 1""", (origin,))
-            previous = cur.fetchone()
-            next_id = None
-            if previous is None or previous["state"] in {"done", "failed", "expired"}:
-                cur.execute("""INSERT INTO bh_engine.actions (machine_id,verb,args,requested_by,request_origin)
-                               VALUES (%s,'handoff.status',%s,%s,%s) RETURNING id""",
-                            (target_mid, json.dumps({"ref_id": ref_id}), f"relay:{source_mid}", origin))
-                next_id = cur.fetchone()["id"]
-                log(cur, "handoff.relay.status", source_mid, machine_id=target_mid, ref=f"action:{next_id}",
-                    payload={"effect_id": effect_id, "handoff_id": handoff_id})
-            if previous is None:
-                cur.execute("SELECT id,state,result,created_at,claimed_at,finished_at FROM bh_engine.actions WHERE id=%s", (next_id,))
-                previous = cur.fetchone()
-        return {"ok": True, "operation": "status", "next_action_id": next_id,
-                "action": (_row(dict(previous)) if previous else None)}
-
     @router.post("/api/bh-engine/sentinel/heartbeat")
     async def heartbeat(request: Request):
         data = await body_json(request)
@@ -458,6 +375,7 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
                 log(cur, "sentinel.online", mid, machine_id=mid,
                     payload={"version": str(data.get("version") or "")[:80], "work_head": facts.get("work_head"),
                              "offline_for_s": None if prev is None or prev["age_s"] is None else int(float(prev["age_s"]))})
+            # leases that ran out without a result are terminal-typed, never silently requeued
             cur.execute("""UPDATE bh_engine.actions SET state='expired', finished_at=now(),
                                   result=COALESCE(result,'{}'::jsonb) || '{"error":"LEASE_EXPIRED_NO_RESULT"}'::jsonb
                            WHERE machine_id=%s AND state='claimed' AND lease_until < now() RETURNING id, verb""", (mid,))
@@ -487,12 +405,17 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
     async def result(request: Request):
         data = await body_json(request)
         mid = bearer_machine(request, data)
-        aid, state, res, encoded = _result_submission(data)
+        try:
+            aid = int(data.get("action_id"))
+        except Exception:
+            raise HTTPException(status_code=400, detail="action_id required")
+        res = data.get("result") if isinstance(data.get("result"), dict) else {"value": data.get("result")}
+        state = "done" if data.get("ok") else "failed"
         with db_cursor(DB) as (conn, cur):
             cur.execute("""UPDATE bh_engine.actions SET state=%s, finished_at=now(), result=%s
                            WHERE id=%s AND machine_id=%s AND state='claimed' AND lease_until >= now()
                            RETURNING id, verb""",
-                        (state, encoded, aid, mid))
+                        (state, json.dumps(res)[:200000], aid, mid))
             row = cur.fetchone()
             if row:
                 log(cur, "action." + state, mid, machine_id=mid, ref=f"action:{aid}",
@@ -505,6 +428,7 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
 
     @router.post("/api/bh-engine/sentinel/log")
     async def sentinel_log(request: Request):
+        """Sentinels relay their local journal lines (verb.start/verb.end/transport.*) into the shared log."""
         data = await body_json(request)
         mid = bearer_machine(request, data)
         evs = data.get("events") if isinstance(data.get("events"), list) else []
@@ -523,31 +447,6 @@ def create_bh_engine_router(db_cursor: Callable[..., Any], require_login: Callab
 
     return router
 
-
-
-def _result_submission(data):
-    value = data.get("action_id")
-    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,19}", value):
-        value = int(value)
-    if type(value) is not int or not 0 < value <= 2**63 - 1:
-        raise HTTPException(status_code=400, detail="action_id must be a positive signed 64-bit integer")
-    if type(data.get("ok")) is not bool:
-        raise HTTPException(status_code=400, detail="ok must be a boolean")
-    result = data.get("result")
-    if not isinstance(result, dict):
-        result = {"value": result}
-    try:
-        encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-        size = len(encoded.encode("utf-8"))
-    except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
-        raise HTTPException(status_code=400, detail="result must be valid UTF-8 JSON") from exc
-    if size > 200000:
-        raise HTTPException(status_code=413, detail="result exceeds the 200000 byte limit")
-    # JSON distinguishes a NUL escape from the literal text backslash-u0000.
-    # PostgreSQL jsonb rejects the former.
-    if any(len(match[1]) % 2 for match in re.finditer(r"(\\+)u0000", encoded)):
-        raise HTTPException(status_code=400, detail="result must not contain a NUL character")
-    return value, "done" if data["ok"] else "failed", result, encoded
 
 def _row(r: dict[str, Any]) -> dict[str, Any]:
     for k in ("created_at", "claimed_at", "lease_until", "finished_at"):

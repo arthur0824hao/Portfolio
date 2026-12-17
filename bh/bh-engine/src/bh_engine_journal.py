@@ -26,8 +26,7 @@ RAW_KEYS = frozenset({"stdout_tail", "stderr_tail", "stdout", "stderr", "argv", 
 MAX_STR = 200
 KINDS = ("machine.registered", "sentinel.online", "sentinel.start", "sentinel.stop",
          "action.enqueued", "action.claimed", "action.done", "action.failed", "action.expired",
-         "verb.start", "verb.end", "verb.refused", "result.acknowledged", "result.unconfirmed",
-         "transport.error", "transport.recovered")
+         "verb.start", "verb.end", "verb.refused", "transport.error", "transport.recovered")
 
 
 def digest(obj: Any) -> str:

@@ -296,33 +296,9 @@ def screen_put(screen, row: int, col: int, text: str, attr: int = 0) -> None:
             pass
 
 
-def snapshot_folder(journal: Path) -> Path:
-    # Terminal-only button. A manual session has no seat, so put its local
-    # snapshot with the registered primary PO, never in an unowned TEMP root.
-    search = str(Path(__file__).resolve().parents[1] / "lib")
-    sys.path.insert(0, search)
-    try:
-        from canonical_identity import registry_snapshot, resolve_registry_id
-        with registry_snapshot(observer_only=True) as (_, registry, source):
-            seat = os.environ.get("BH_SEAT", "").strip() or registry["primary_po"]["seat"]
-            owner = resolve_registry_id(seat, registry, source)["id"]
-    except (ImportError, KeyError, TypeError, RuntimeError) as error:
-        raise ValueError("SNAPSHOT_OWNER_UNAVAILABLE") from error
-    finally:
-        sys.path.remove(search)
-    if owner in ("", ".", "..") or Path(owner).name != owner:
-        raise ValueError("BAD_SNAPSHOT_OWNER")
-    folder = journal.parent.parent / "TEMP" / owner / "bh-engine-tui"
-    if not folder.is_absolute() or folder.resolve() != folder:
-        raise ValueError("UNSAFE_SNAPSHOT_PATH")
-    return folder
-
-
 def save_snapshot(journal: Path, runtime: dict, cluster: dict) -> Path:
-    folder = snapshot_folder(journal)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if folder.resolve() != folder:
-        raise ValueError("UNSAFE_SNAPSHOT_PATH")
+    folder = journal.parent.parent / "TEMP/bh-engine-tui"
+    folder.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
     target = folder / f"MANUAL_SNAPSHOT-{now.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}.json"
     engine = {name: runtime["engine"].get(name) for name in ("alive", "heartbeat_age_sec", "paused_all")}
@@ -563,7 +539,7 @@ class Dashboard:
                     if self.data is None:
                         raise ValueError("Waiting for first refresh")
                     saved = save_snapshot(self.journal, self.data, self.cluster_data)
-                    self.notice = f"Snapshot saved: {saved.relative_to(self.journal.parent.parent.parent)}"
+                    self.notice = f"Snapshot saved: .bh/TEMP/bh-engine-tui/{saved.name}"
                 except (OSError, ValueError) as error:
                     self.notice = f"Snapshot unavailable: {type(error).__name__}"
             elif key == 9 or ord("1") <= key <= ord("6"):

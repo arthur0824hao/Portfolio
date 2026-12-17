@@ -366,13 +366,6 @@ def render_opencode(harnesses: list[dict], book_hash: str) -> tuple[dict[str, st
             script_json=json.dumps(p.get("script", "")),
             oc_hook_name=_oc_hook_name(event),
         )
-        existing = files.get(rel)
-        if existing is not None:
-            if existing != content:
-                raise HarnessBookError(f"OpenCode plugin output path collision: {rel}")
-            # Exact duplicate harness entries produce identical bytes and the same plugin-array
-            # reference. Keep one generated file/reference; never silently replace distinct behavior.
-            continue
         files[rel] = content
         plugin_array.append(f"./plugins/{basename}")
     return files, plugin_array

@@ -179,7 +179,7 @@ def hot_watch_gate(text, seat):
             bad.append("不存在｜" + item[:60])
         elif not re.search(r"^(?:seat|writer):\s*\"?" + re.escape(seat) + r"\"?\s*$", (hot / item[len(pre):]).read_text(encoding="utf-8"), re.MULTILINE):  # hot 改成卡後寫的席位在 writer（Study-Heron r829）
             bad.append("metadata 的 writer 不是本席｜" + item[:60])
-    return [{"clause": "HOT_WATCH", "expected": "arthur.watch 只寫 Obsidian.Main:human/hot/<卷|card|slides>/<檔名>，metadata 的 writer 是本席（R131L123；p1209 分子資料夾）", "actual": b} for b in bad]
+    return [{"clause": "HOT_WATCH", "expected": "arthur.watch 只寫 Obsidian.Main:human/hot/<指標筆記>，metadata 的 seat 是本席（R131L123）", "actual": b} for b in bad]
 
 
 def _panel_checks(seat):
@@ -313,10 +313,10 @@ def _loom_exists(name):
 
 
 def blocked_loom_gate(text):
-    """檢查 Machine 的被擋分類與對應處置（GLOBAL〈六〉Fallback chain (a)）。
-
-    一般需審核核對 blocked loom，安全審核核對 Arthur 處置，平台硬拒絕核對停止。
-    """
+    """R131L118：平台或 classifier 擋下的動作走 bh-engine → loom → blocked loom，請 Arthur 手動排最後。
+    Machine 工具表裡「失敗原因」寫到 classifier／被系統擋的列，fallback 欄必須寫 blocked loom 的 zip 檔名，
+    而且那個檔真的在 .bh/Loom&Weave 底下（blocked-looms/ 等放行，放行後在根目錄或 returned/）。
+    PO-Heron r1421（P&R-PO-Heron-97；Study-Heron r883 提出：本席與 Study-Heron 都把被擋的動作寫成叫 Arthur 貼命令）。"""
     m = re.search(r"^##\s*Machine\s*$(.*?)(?=^##\s|\Z)", text, re.MULTILINE | re.DOTALL)
     if not m:
         return []
@@ -338,6 +338,10 @@ def blocked_loom_gate(text):
         why, fb = cells[hdr[0]], cells[hdr[1]]
         if not (BLOCKED_WORDS.search(why) or (HARD_REFUSAL_WORDS.search(why) and not TECH_REFUSAL.search(why))):  # r1654：硬拒絕也算被擋；r1689 剔除網路 refused
             continue
+        # School-Heron 1994845b719b（11-23）：claude.ai 排程這類不是 CLI 做得到的被擋動作包不出 loom；
+        # fallback 寫「無 loom：非 CLI＋理由」就放行（PO-Heron r1447）。
+        if re.search(r"無\s*loom[:：]\s*非\s*CLI\S*\s*\S", fb, re.I):
+            continue
         names = re.findall(r"[\w.\-]+\.zip", fb)
         kind = blocked_kind(why + " " + (cells[_pi] if _pi is not None and _pi < len(cells) else ""))
         if kind == "a2":  # 安全審核：Arthur 本人做，不打 blocked loom
@@ -347,9 +351,6 @@ def blocked_loom_gate(text):
         if kind == "a3":  # 平台硬拒絕：停，不重送
             if names or resends(fb) or not re.search(r"停", fb):
                 bad.append(("BLOCKED_HARD_REFUSAL", "平台硬拒絕 fallback 寫「停」並報原文與影響，不用 Weaver／loom 重送（GLOBAL〈六〉(a3)）", f"{why[:30]}｜fallback={fb[:40]}"))
-            continue
-        # r1447：一般需審核的非 CLI 動作無法打包，fallback 留明確理由。
-        if re.search(r"無\s*loom[:：]\s*非\s*CLI\S*\s*\S", fb, re.I):
             continue
         found = [n for n in names if _loom_exists(n)]
         if not found:
@@ -637,67 +638,32 @@ def inbox_root_gate(seat, grace_min=15):
 
 
 
-def _has_metab_table(text):
-    def cells(line):
-        line = line.strip()
-        if not (line.startswith("|") and line.endswith("|")):
-            return ()
-        return tuple(part.strip().strip("*").strip() for part in re.split(r"(?<!\\)\|", line[1:-1]))
-
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        header = cells(line)
-        if len(header) != 6 or header[:2] != ("對象", "怎麼代謝"):
-            continue
-        if (header[2] not in {"distill 出什麼", "蒸餾出什麼"}
-                or header[3:5] != ("整合了什麼", "拆分了什麼")
-                or header[5] not in {"剩餘去哪", "剩餘部分去了哪裡"}):
-            continue
-        if i + 2 >= len(lines):
-            continue
-        separator = cells(lines[i + 1])
-        if len(separator) != 6 or not all(re.fullmatch(r":?-+:?", cell) for cell in separator):
-            continue
-        rows = []
-        for data_line in lines[i + 2:]:
-            row = cells(data_line)
-            if not row:
-                break
-            rows.append(row)
-        if rows and all(len(row) == 6 and all(row)
-                        and not all(re.fullmatch(r":?-+:?", cell) for cell in row)
-                        for row in rows):
-            return True
-    return False
-
-
-def metab_table_gate(text, *, card_text=None):
-    # R131L184 applies only when this worktime performed metabolism, not to PRR.
-    # A chat with no report card still resolves its separately referenced Machine record.
+def metab_table_gate(text):
+    # R131L184（Arthur 2026-12-01 22:56「以後我要代謝 table」；12-02 00:2x「可以 這個table可以定型 之後讓其它llm也做」；PO-Heron r1632）：
+    # 當輪有代謝動作（交付表有 MOVE／DELETE／MERGE，或 touch 行的已整合、實刪大於 0），Machine 要附六欄代謝表。
     moved = re.search(r"^\|[^\n]*\|\s*(MOVE|DELETE|MERGE)\s*\|", text, re.MULTILINE)
-    touch_counts = re.search(r"已整合=(\d+)[^\n]*實刪=(\d+)", text)
-    if not moved and not (touch_counts and any(int(n) > 0 for n in touch_counts.groups())):
+    t = re.search(r"已整合=(\d+)[^\n]*實刪=(\d+)", text)
+    did = bool(moved) or bool(t and (int(t.group(1)) > 0 or int(t.group(2)) > 0))
+    if not did:
         return []
+    first_columns = ("對象", "怎麼代謝", "distill 出什麼", "整合了什麼", "拆分了什麼")
+    last_columns = {"剩餘去哪", "剩餘部分去了哪裡"}
+    for line in text.splitlines():
+        header = line.strip()
+        if not (header.startswith("|") and header.endswith("|")):
+            continue
+        columns = tuple(column.strip().strip("*").strip() for column in header[1:-1].split("|"))
+        if len(columns) == 6 and columns[:5] == first_columns and columns[5] in last_columns:
+            return []
+    return [{"clause": "METAB_TABLE", "expected": "當輪有代謝就附六欄表：對象｜怎麼代謝｜distill 出什麼｜整合了什麼｜拆分了什麼｜剩餘去哪（R131L184）", "actual": "有代謝動作但沒有六欄表"}]
 
-    sources = [("Machine 紀錄", text)]
-    if card_text is not None:
-        sources.append(("回報卡", card_text))
-    return [
-        {"clause": "METAB_TABLE",
-         "expected": f"{label}有六欄代謝表與完整資料列（R131L184）",
-         "actual": f"{label}缺表、無資料列或資料格空白"}
-        for label, source in sources
-        if not _has_metab_table(source)
-    ]
 
 
 def wake_ledger_gate(seat, now=None, ledger_dir=None, window_min=55, text=None):
     """PO-Heron r1670（P&R-PO-Heron-429；Arthur 12-03 20:16「你說得出H跟G各自醒了幾次 再什麼時候嗎？」）：
     這一輪醒來要在醒來帳記一行。PO-Heron 12-03 20:30 起、其他席 12-04 00:00 起檢查。"""
     import datetime as _dt, json as _json
-    wall = _dt.datetime.now().astimezone()
-    now = now or wall
-    round_anchor = False
+    now = now or _dt.datetime.now().astimezone()
     # r1671（PO-Goose 43ab23d94526）：綁本輪——以回覆抬頭「<ID>｜YYYY-MM-DD HH:MM｜」的時間為準，只認它之前 window_min 分鐘內、不晚於它 2 分鐘的那一筆
     if text:
         import re as _re
@@ -705,7 +671,6 @@ def wake_ledger_gate(seat, now=None, ledger_dir=None, window_min=55, text=None):
         if _m:
             try:
                 now = _dt.datetime.fromisoformat(_m.group(1) + "T" + _m.group(2) + ":00+08:00")
-                round_anchor = True
             except Exception:
                 pass
     start = _dt.datetime.fromisoformat("2026-12-03T20:30:00+08:00" if seat == "PO-Heron" else "2026-12-04T00:00:00+08:00")
@@ -730,36 +695,7 @@ def wake_ledger_gate(seat, now=None, ledger_dir=None, window_min=55, text=None):
                         pass
     if hits:
         return []
-    if round_anchor and ledger_dir is None and os.environ.get("BH_SEAT") == seat:
-        return live_wake_ledger_gate(seat, now, wall, d, window_min)
-    return [wake_ledger_missing(seat, window_min)]
-
-
-def wake_ledger_missing(seat, window_min):
-    return {"clause": "WAKE_LEDGER", "expected": "本輪醒來在醒來帳記一行（wake-log.py add --seat %s --kind …；GLOBAL 醒來帳條）" % seat, "actual": "最近 %d 分鐘沒有 %s 的紀錄" % (window_min, seat)}
-
-
-def live_wake_ledger_gate(seat, reply_at, wall, ledger_dir, window_min, observer=None):
-    from return_worktime import observe, positive_wake, wake_days
-    live = (observer or observe)(WORK, seat, reply_at, wall)
-    if live is None:
-        return [wake_ledger_missing(seat, window_min)]
-    paths = sorted(path for day in wake_days(live["started_at"], reply_at.tzinfo)
-                   for path in ledger_dir.glob(day + "*.jsonl"))
-    for path in paths:
-        if not path.is_file():
-            continue
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if positive_wake(row, seat, live, wall):
-                print("WAKE_LEDGER_EXTENDED", seat, live["turn_id"], "same live Worktime")
-                return []
-    return [{"clause": "WAKE_LEDGER_POSTPONED",
-             "expected": "本輪真正醒來紀錄可核對後重驗；本次暫緩且未放行",
-             "actual": f"{seat} 仍在工作（Codex turn {live['turn_id']}）；尚無本輪醒來紀錄"}]
+    return [{"clause": "WAKE_LEDGER", "expected": "本輪醒來在醒來帳記一行（wake-log.py add --seat %s --kind …；GLOBAL 醒來帳條）" % seat, "actual": "最近 %d 分鐘沒有 %s 的紀錄" % (window_min, seat)}]
 
 # R131L192（Arthur 2026-12-06 21:09「你不要再繼續憑空想像了 cluade的問題就是死都不查 …還會出問題的都是要查的問題好嗎」、
 # 21:10「所有BH中的llm都是」；協調者 21:13 補「還沒試就宣稱做不到」；PO-Heron r1700）：
@@ -1049,7 +985,7 @@ def main():
     if v13 and journal:
         # The PR table is internal and may be in the Machine record.
         diffs += pr_sensor_gate(text, seat)
-    diffs += metab_table_gate(text, card_text=reading if cpath is not None else None)
+    diffs += metab_table_gate(text)
     _mach = machine_text_of(raw_text)  # PO-Heron r1689 審：text 已把「Machine 紀錄：」那行換成檔案內容，要用原文找檔
     diffs += evidence_claim_gate(reading if reading is not text else text, _mach)
     diffs += memory_sink_gate(reading if reading is not text else text)
@@ -1073,17 +1009,11 @@ def main():
             panel_attempt.record(panel_state, seat, own_head, "return-lint", ["ROOT_RETURN"])
     for d in diffs:
         print(json.dumps(d, ensure_ascii=False))
-    blocking = [d for d in diffs if d["clause"] != "WAKE_LEDGER_POSTPONED"]
-    if blocking:
-        print("RETURN_LINT", f"FAIL {len(blocking)}", contract["version"])
-        return 1
-    if diffs:
-        print("RETURN_LINT POSTPONED", contract["version"])
-        return 2
-    if not CHECK_ONLY:
-        mark_ledger_reported()
-    print("RETURN_LINT PASS", contract["version"])
-    return 0
+    if not diffs:
+        if not CHECK_ONLY:
+            mark_ledger_reported()
+    print("RETURN_LINT", "PASS" if not diffs else f"FAIL {len(diffs)}", contract["version"])
+    return 0 if not diffs else 1
 
 
 if __name__ == "__main__":

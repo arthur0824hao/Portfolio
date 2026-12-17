@@ -328,38 +328,10 @@ class Guardian:
         return sorted(found)
 
     def is_engine(self, argv: list[str], marker: str) -> bool:
-        """Count the engine's own run invocation, not an argv payload or wrapper."""
-        if not argv or not marker:
+        if not any(a.endswith(marker) for a in argv) or "run" not in argv or "--host" not in argv:
             return False
-        # Guardian starts [python, engine, run, --host, host]. Permit a direct
-        # entry point or CPython flags before the script, never -c/-m payloads.
-        i = 0
-        executable = Path(argv[0]).name
-        if argv[0] == self.cfg.get("python") or re.fullmatch(r"(?:python|pypy)(?:[0-9]+(?:\.[0-9]+)?)?[dt]?", executable):
-            i = 1
-            while i < len(argv) and argv[i].startswith("-"):
-                opt = argv[i]
-                if opt == "--":
-                    i += 1
-                    break
-                if opt in ("-X", "-W", "--check-hash-based-pycs"):
-                    i += 2
-                elif opt.startswith(("-X", "-W")) or re.fullmatch(r"-[bBdEiIOPqRsSuvx]+", opt):
-                    i += 1
-                else:
-                    return False
-        if i + 1 >= len(argv):
-            return False
-        script = argv[i]
-        if script != self.cfg.get("engine") and script != marker and Path(script).name != marker:
-            return False
-        if argv[i + 1] != "run":
-            return False
-        args = argv[i + 2:]
-        # Conservative for repeated flags: preserve a possible local invocation.
-        return any(a == "--host=" + self.host or
-                   (a == "--host" and args[n + 1:n + 2] == [self.host])
-                   for n, a in enumerate(args))
+        i = argv.index("--host")
+        return argv[i + 1:i + 2] == [self.host]
 
     def lock_holder(self) -> tuple[bool | None, int | None]:
         lock = Path(self.cfg["engine_lock"])

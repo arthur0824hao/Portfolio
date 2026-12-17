@@ -4,4 +4,4 @@
 
 | 類別 | 檔案 | 行數 | 說明 |
 |---|---|---:|---|
-| src | [gateway-keepalive.sh](./src/gateway-keepalive.sh) | 180 | web-gateway keepalive — restart cloudflared tunnel if dead. |
+| src | [gateway-keepalive.sh](./src/gateway-keepalive.sh) | 174 | web-gateway keepalive — restart cloudflared tunnel if dead. |

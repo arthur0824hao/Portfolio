@@ -1,0 +1,124 @@
+module: hooks
+type: operator-book
+schema_version: 2
+owner: finch
+last_audited: '2026-07-17'
+tier: 1
+purpose: |
+  Cross-platform (cc / codex / oc) hook scripts. Fire at lifecycle events
+  (SessionStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop / PreCompact /
+  Notification / SubagentStop). bash/python (cc/codex) or TS plugin (oc).
+
+# v2 changelog (2026-05-27 batch land):
+# - P-Finch-106 v3 Q6: rename wren_discord_pull → bh-discord-pull, wren-self-check-reminder → bh-self-check-reminder
+# - P-Finch-106 v3 Q2: session-briefing.sh panel-state inject (30s cache)
+# - P-Finch-106 v3 Q3: userprompt-idle-delta.sh (new)
+# - P-Finch-106 v3 Q5: session-recap.sh awaiting Arthur 列
+# - P-Finch-106 v3 Q7: .bh/policies/hook-fail-policy.yaml + BH_HOOK_FAIL_OPEN env
+# - P-Finch-106 v3 Q8: interoception-brief.sh storm signal inject
+# - P-Finch-113 Q4: pretool-hook-change-lint.sh (ICD pre-approval audit) + BH_HOOK_BYPASS_ICD env
+# - Finch-108 v2: BH-CNS managed hook registry + hook-adapter.py (cc/codex/oc)
+# - Canon: .bh/docs/hook-event-data-contract.md (cross-platform event×data×platform matrix)
+
+cli:
+  list:
+    command: "ls .bh/hooks/"
+    expected: |
+      aster-status-hook.sh / bh-discord-pull.py (DEPRECATED 2026-05-31 discord 永久停用; dead no-op) /
+      bh-self-check-reminder.sh (was wren-self-check-reminder) /
+      dispatch-format-lint.sh / icd-format-lint.sh / persona-inject.sh /
+      pretool-bare-nerve-log.sh / pretool-hook-change-lint.sh / pretool-memory-first.sh /
+      save-session-id.sh / userprompt-idle-delta.sh (new 2026-05-27) /
+      .legacy symlinks for wren_* names (1 週 backward-compat until 2026-06-03)
+
+  registry_dry_run:
+    command: "bh .bh/scripts/bh-cns/hook-adapter.py --platform cc --dry-run"
+    expected: diff vs current ~/.claude/settings.json hooks block
+
+  fail_policy:
+    file: .bh/policies/hook-fail-policy.yaml
+    rule: default open; fail-closed limited to IR-load-bearing (memory-first + bare-nerve-log)
+    override: BH_HOOK_FAIL_OPEN=1 (debug); BH_HOOK_BYPASS_ICD=1 (Finch-113 Q4 escape, audited)
+
+  legacy_8_script_block:
+    note: kept for diff vs v1; superseded by v2 list above
+    legacy_v1_list: aster-status-hook / dispatch-format-lint / icd-format-lint / persona-inject / pretool-memory-first / save-session-id / wren-self-check-reminder / wren_discord_pull
+
+  test_single:
+    command: "bash .bh/hooks/<hook-name>.sh <args>"
+    note: most hooks read input from stdin / env vars; manual test requires fake input
+
+  check_settings_json:
+    command: "cat ~/.claude/settings.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d.get(\"hooks\",{}), indent=2))'"
+    expected: shows which hooks are registered for which events
+
+  syntax_check_all:
+    command: "for f in .bh/hooks/*.sh; do bash -n \"$f\" || echo FAIL: $f; done; for f in .bh/hooks/*.py; do python3 -m py_compile \"$f\" || echo FAIL: $f; done"
+    expected: no FAIL lines
+
+failure_modes:
+  - id: F1-hook-blocks-prompt
+    trigger: hook script returns non-zero exit AND `UserPromptSubmit` failure mode is "block"
+    detect: agent pane shows "BLOCKED by hook" message, prompt not submitted
+    fix: |
+      Read hook output to find error;
+      bash -x .bh/hooks/<hook>.sh to reproduce + debug;
+      If hook bug: fix or temporarily disable in settings.json;
+      Send signal to agent: prompts blocked until hook fixed.
+
+  - id: F2-hook-silent-fail
+    trigger: hook exits 0 but doesn't do its job (e.g. persona-inject doesn't add persona)
+    detect: downstream behavior wrong; e.g. agent loses persona context
+    fix: bash -x trace; check env vars (Claude Code passes session vars via env)
+
+  - id: F3-hook-syslog-leak
+    trigger: hook writes to /var/log/ or uses `logger` (violates IR-no-syslog)
+    detect: bh-immune.sh nerve no-syslog test fails
+    fix: grep -rn 'logger\\|/var/log' .bh/hooks/ ; rewrite to .bh/sentinel-log/
+
+  - id: F4-discord-spam-loop
+    trigger: hook fires Discord unconditionally on every event
+    detect: Discord channel flooded; multiple identical messages
+    fix: |
+      Add condition gate (only-when X is true);
+      check for past incident (Wren-CC 2026-05-12 outage = unconditional Stop hook firing Discord);
+      memory_store rationale per IR-wren-cc-self-mod-hook-discipline
+
+  - id: F5-hook-hot-path-latency-or-ledger-trust-loss
+    trigger: |
+      A UserPromptSubmit or non-blocking Stop observer exceeds its registry-owned bound, or
+      touch-ledger reports an explicit untrusted receipt after a PostToolUse event.
+    detect: |
+      Inspect the rendered live entry and telemetry: bounded CC entries use
+      `BH_ROUTED=1 /usr/bin/timeout --foreground …` plus a Claude `timeout` field.  For the
+      ledger, inspect `.bh/sentinel-state/touch-ledger-health/<agent>.json` at the current
+      session receipt; `untrusted` means provenance is incomplete, not that the agent did not
+      edit a file.
+    fix: |
+      Do not hand-edit ~/.claude/settings.json. Update the hook registry's `timeout_cc*` /
+      `hot_path_cc*` declaration and the `implementation_core` linkage, run the hermetic
+      latency-and-ledger plus registry-coverage PATs, then render with
+      `bh hook-adapter --platform cc` and verify a second dry-run is `no-change`.
+      Keep the hook itself fail-open for tool execution, but make sweep-in fail closed while its
+      provenance receipt is untrusted. Repair/restart the ledger before any exceptional bypass.
+
+invariants:
+  - hook scripts MUST be executable (chmod +x)
+  - hooks MUST log to .bh/sentinel-log/ NOT /var/log/ (per IR-no-syslog HIGHEST)
+  - hooks MUST be condition-gated (no unconditional auto-fire to external surfaces)
+  - settings.json registration MUST reference hook by absolute path OR relative-from-Work-dir
+  - any new hook MUST be memory_store'd with action / fire condition / rollback (per IR-wren-cc-self-mod-hook-discipline)
+  - a hook shim delegating to an executable core MUST declare that core in the CNS registry and hook wire-book, and both files must be tier-1 registry entries
+  - Codex Aster Stop MUST fail closed while the shared Aster action surface reports global actionable WPT leaves, processing ICDs, or an issued proactive candidate; other seats retain their existing close contract
+
+runbook:
+  daily_check:
+    - bh .bh/scripts/bh-immune.sh nerve  # tests critical-scripts + no-syslog
+  on_new_hook:
+    - memory_store reason for new hook
+    - condition-gate verified
+    - canonical-settings update if hook registered globally
+  on_hook_modification:
+    - test hook locally before deploying
+    - bash -n / python -m py_compile syntax check
+    - bump cache buster N/A (hooks are server-side; no browser cache)

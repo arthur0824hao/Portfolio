@@ -10,7 +10,7 @@
 | src | [home-metabolism.py](./src/home-metabolism.py) | 153 | PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02). |
 | src | [disk.py](./src/disk.py) | 75 | Bounded volume sensors. No walks or network lookups. Personal counts come from named receipts.""" |
 | src | [disk-md.py](./src/disk-md.py) | 11 | Local volume status. No old remote results relabelled with a new timestamp.""" |
-| src | [bh-metab-apply.py](./src/bh-metab-apply.py) | 1575 | Librarian v1 requests: reversible, intent-first MOVE; never permanent DELETE. |
-| src | [metabolism-run.py](./src/metabolism-run.py) | 241 | metabolism-run — the Q5 book-traversal metabolism orchestrator (P-Aster-378 Q5=A). |
+| src | [bh-metab-apply.py](./src/bh-metab-apply.py) | 1454 | Librarian v1 requests: reversible, intent-first MOVE; never permanent DELETE. |
+| src | [metabolism-run.py](./src/metabolism-run.py) | 169 | metabolism-run — the Q5 book-traversal metabolism orchestrator (P-Aster-378 Q5=A). |
 | src | [bh-safe-unlink-core.py](./src/bh-safe-unlink-core.py) | 943 | bh-safe-unlink-core.py — batch trash/recover/purge implementation. |
 | docs | [METABOLISM-MARKING-SPEC.md](./docs/METABOLISM-MARKING-SPEC.md) | 28 | BH 全量代謝規格 v3 |

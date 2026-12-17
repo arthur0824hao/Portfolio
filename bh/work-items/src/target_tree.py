@@ -168,7 +168,7 @@ def _registry(text):
     except (ValueError, TypeError):
         reg = {}
     out = {}
-    for kind in ("Heron", "Goose", "Agent", "Finch"):
+    for kind in ("Heron", "Goose", "Agent"):
         v = reg.get(kind) or []
         for n in (v.keys() if isinstance(v, dict) else v):
             name = n if isinstance(n, str) else (n.get("id") or n.get("seat"))

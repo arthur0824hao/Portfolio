@@ -1,10 +1,9 @@
 """workmem_pg — resolve THIS host's own Work-memory PostgreSQL route.
 
 mem68464: every cluster owns an independent Work-memory PG; clusters exchange rows only by cold sync.
-The default shared client endpoint is <IP>:5432. Its serving node is selected by
-local PostgreSQL or the host's maintained forward, independently of this resolver. The
-2026-12-09 Goose socket readback identified Minun as its active SSH peer. Callers ask this
-module for node-local Work-memory separately.
+After the 2026-11-18 planned PG cutover, <IP>:5432 on node-a and node-c forwards to the
+node-b:5440 shared PostgreSQL primary (the node-a service retains its historic -node-c-forward name).
+For this node's independent Work-memory authority, callers ask this module for its local route.
 
 Resolution (first source that names a host wins; port/user come from the same source):
   1. process env PGHOST / PGPORT / PGUSER
@@ -16,11 +15,12 @@ PGUSER set in the process env always wins over the source's user; with no user a
 cluster config's local_dsn user (the owner role; node-a has no role named after the OS user).
 
 Per-database route (resolve_db / --db): Work-memory is node-local. The default shared route
-The default shared targets include FraudDetect-experiment, arthur-workbench and experiment-archive-catalog.
-EP selects its authority independently. The 2026-12-07 direct binding is Minun PG18:5432
-(system identifier 7701297189142633273); its earlier node-b source uses a different identity.
-A generic shared endpoint does not validate EP identity. Use the selected EP native runtime
-or an EP-specific caller which validates the database, system identifier and writer role.
+SHARED_ROUTE = <IP>:5432 now reaches node-b:5440 on node-a/node-c, the promoted physical PG group.
+Its default targets include FraudDetect-experiment, arthur-workbench and experiment-archive-catalog.
+ExperimentPipeline-database has a DIFFERENT authority: node-b local PG18:5432 with 340 rows, while
+the physical shared group retains the historical 74-row copy renamed
+ExperimentPipeline-database-stale74-20261118. EP operations need their explicit node-b-local authority
+route, not the default shared path; legacy EP lookup by this generic route fails closed.
 Work-memory route and generic PGHOST/PGPORT/PGUSER remain independent from this shared default;
 the shared caller may explicitly set BH_SHARED_PGHOST/BH_SHARED_PGPORT/BH_SHARED_PGUSER.
 
@@ -34,8 +34,8 @@ CLI:
     python3 workmem_pg.py --json
     python3 workmem_pg.py --socket  # /dir/.s.PGSQL.<port> for a socket route, else host:port
     python3 workmem_pg.py --psql-args  # -h HOST -p PORT (word-split into a psql command line)
-    python3 workmem_pg.py --db arthur-workbench --shell   # shared endpoint
-    conn = psycopg2.connect(**connect_kwargs("arthur-workbench"))    # current host shared endpoint
+    python3 workmem_pg.py --db ExperimentPipeline-database --shell   # any mode, per-database route
+    conn = psycopg2.connect(**connect_kwargs("arthur-workbench"))    # default shared PG physical primary node-b
 """
 
 from __future__ import annotations
@@ -134,7 +134,7 @@ def resolve() -> dict[str, Any]:
 
 
 def resolve_db(dbname: str = DBNAME) -> dict[str, Any]:
-    """Work-memory uses the local resolver; other names use the configured shared endpoint."""
+    """Work-memory -> local resolve(); others -> default shared route (node-b physical PG after cutover)."""
     if dbname == DBNAME:
         return resolve()
     return {

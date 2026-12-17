@@ -21,21 +21,12 @@ cli:
     expected: README/SKILL.md/SKILL.behavior.yaml/SKILL.meta.yaml/SKILL.spec.yaml + bin/docs/modules/registry/tests dirs
 
   list_knowledge:
-    command: "bh bh-cns knowledge list --json"
-    expected: selected plugin knowledge paths and CS/terminology entries; legacy IR YAML is a cache, while canonical IR remains `.bh/policies/IRON_RULES.md`
-
-  verify_knowledge:
-    command: "bh bh-cns knowledge verify --json"
-    expected: "Read actual selected common_sense_file/terminology_file; CLEAR requires finding_count=0, not merely process rc0. Common sense entries require id/title/content/owner/status."
-    boundary: "Missing owner metadata uses the declared CNS steward only as an explicit maintenance decision, not a fabricated historical grant. Explicit active preserves the bootstrap's existing default; legacy text is normalized to content without changing policy prose, roles or protected status."
+    command: "ls Project/skills/skills/skill-system-bh-cns/registry/knowledge/"
+    expected: iron_rules.yaml / common_sense.yaml / terminology.yaml / role_bundles.yaml etc.
 
   list_cron:
     command: "ls Project/skills/skills/skill-system-bh-cns/registry/cron/"
     expected: state.yaml + discovered.yaml (BH.cron.* registry)
-
-  list_hooks:
-    command: "python3 -c 'import yaml; print([h[\"name\"] for h in yaml.safe_load(open(\"Project/skills/skills/skill-system-bh-cns/registry/hooks/registry.yaml\"))[\"hooks\"]])'"
-    expected: effective-receipt-lifecycle is present with SessionStart/PreCompact, timeout=2, fail_mode=open
 
   run_immune:
     command: "bh bash .bh/scripts/bh-immune.sh"
@@ -64,19 +55,12 @@ failure_modes:
     detect: agent dispatch to retired target succeeds but no receipt
     fix: update modules/consciousness routing per CLAUDE.md tier definitions
 
-  - id: F5-effective-receipt-root-unconfigured
-    trigger: effective-receipt lifecycle hook fires without an authorized receipt root
-    detect: lifecycle digest state=unknown and validation.degraded_code=receipt_root_unconfigured
-    fix: keep full receipt query-only; configure an authorized root only during an explicit canary
-    rollback: set BH_EFFECTIVE_RECEIPT_CONSUMER_DISABLED=1; absence must remain sensor-visible
-
 invariants:
-  - Canonical IR is `.bh/policies/IRON_RULES.md`; knowledge YAML owns CS/terminology, not primary IR authority
+  - BH-CNS plugin is **source of truth for IR / CS / terminology** post-M4 migration
   - All BH cron entries go through `registry/cron/state.yaml` — NOT system crontab
   - Memory-first IR (IR-memory-discipline) enforced via pretool-memory-first hook
   - Plugin must support Codex + OpenCode + Claude Code (cross-agent compatibility)
   - YAML schemas must pass `python3 -c 'yaml.safe_load(...)'` before commit
-  - Effective-receipt lifecycle hooks stay bounded/fail-open, but unknown/refusal must never become handoff-ready
 
 runbook:
   daily_check:
@@ -84,7 +68,7 @@ runbook:
     - bh-memory.sh status
   on_knowledge_edit:
     - validate yaml syntax pre-commit
-    - if iron_rules.yaml changes, verify the legacy cache against `.bh/policies/IRON_RULES.md`; never overwrite primary IR from YAML, and primary policy edits require Arthur's explicit directive
+    - if iron_rules.yaml: sync `.bh/policies/IRON_RULES.md` markdown projection
     - if terminology.yaml: agent terminology auto-validates next SessionStart
   on_cron_change:
     - update registry/cron/state.yaml (never raw system crontab)
