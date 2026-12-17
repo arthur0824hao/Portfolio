@@ -19,23 +19,20 @@ def _load_registry(path: Path) -> dict:
     return data
 
 
-def _duplicate_names(registry: dict) -> set[str]:
-    counts = {}
-    for entry in registry.get("entries", []):
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str):
-            name = entry["name"]
-            counts[name] = counts.get(name, 0) + 1
-    return {name for name, count in counts.items() if count > 1}
-
-
-def _entries_by_name(registry: dict) -> dict:
-    duplicates = _duplicate_names(registry)
-    return {
-        entry["name"]: entry
-        for entry in registry.get("entries", [])
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
-        and entry["name"] not in duplicates
-    }
+def _index_entries(entries):
+    by_name, duplicates, invalid = {}, set(), []
+    for index, entry in enumerate(entries):
+        name = entry.get("name") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name:
+            invalid.append({"index": index, "issue": "entry-name-required"})
+        if not isinstance(name, str) or name in duplicates:
+            continue
+        if name in by_name:
+            duplicates.add(name)
+            del by_name[name]
+        else:
+            by_name[name] = entry
+    return by_name, duplicates, invalid
 
 
 def compute_layers(registry: dict) -> dict:
@@ -48,8 +45,10 @@ def compute_layers(registry: dict) -> dict:
     entries = registry.get("entries", [])
     if not isinstance(entries, list):
         raise ValueError("registry entries must be a list")
-    by_name = _entries_by_name(registry)
-    duplicate_names = _duplicate_names(registry)
+    return _resolve_layers(*_index_entries(entries))
+
+
+def _resolve_layers(by_name, duplicate_names, invalid_entries):
     aliases: dict[str, str] = {}
     alias_collisions: set[str] = set()
     for name, entry in by_name.items():
@@ -150,15 +149,6 @@ def compute_layers(registry: dict) -> dict:
 
     for name in sorted(by_name):
         resolve(name)
-    all_names = {
-        entry["name"] for entry in entries
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
-    }
-    invalid_entries = [
-        {"index": index, "issue": "entry-name-required"}
-        for index, entry in enumerate(entries)
-        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"]
-    ]
     for issue in invalid_entries:
         issues[f"entry-index:{issue['index']}"] = [issue["issue"]]
     return {
@@ -166,21 +156,20 @@ def compute_layers(registry: dict) -> dict:
         "depths": depths,
         "issues": {name: sorted(set(values)) for name, values in sorted(issues.items()) if values},
         "dependencies": dependencies,
-        "unresolved": sorted(all_names - layers.keys()),
+        "unresolved": sorted((by_name.keys() | duplicate_names) - layers.keys()),
         "over_l3": sorted(name for name, depth in depths.items() if depth > 3),
         "invalid_entries": invalid_entries,
     }
 
 
 def check_registration(registry: dict, name: str) -> dict:
-    all_names = {
-        entry["name"] for entry in registry.get("entries", [])
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
-    }
-    by_name = _entries_by_name(registry)
-    if name not in all_names:
+    entries = registry.get("entries", [])
+    by_name, duplicate_names, invalid_entries = _index_entries(entries)
+    if name not in by_name and name not in duplicate_names:
         return {"ok": False, "name": name, "error": "not-found"}
-    result = compute_layers(registry)
+    if not isinstance(entries, list):
+        raise ValueError("registry entries must be a list")
+    result = _resolve_layers(by_name, duplicate_names, invalid_entries)
     if name not in by_name:
         return {"ok": False, "name": name,
                 "problems": result["issues"].get(name, ["duplicate-canonical-name"])}

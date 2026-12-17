@@ -113,7 +113,7 @@ def render(entries) -> str:
     L = [
         "# BH Nerve Index",
         "",
-        f"Owner: Finch | ★Source: `.bh/registry/nerve-registry.yaml` (SINGLE SOURCE) | Generated: {now}",
+        f"Source: `.bh/registry/nerve-registry.yaml` (SINGLE SOURCE) | Ownership: grouped by registry owner; this is not dispatch authority | Generated: {now}",
         f"Total: **{len(entries)}** registered nerves",
         "",
         "> ★這份檔案是【生成的】。不要手改它——改 registry，然後 `bh nerve-index-regen`。",
@@ -251,7 +251,7 @@ def main(argv) -> int:
     #
     # ⇒ compare the CONTENT, not the timestamp. The generated line is bookkeeping, not signal.
     def _body(s: str) -> str:
-        return "\n".join(l for l in s.splitlines() if not l.startswith("Owner: Finch |")).strip()
+        return chr(10).join(l for l in s.splitlines() if not ("| Generated:" in l and ("Source:" in l or "Owner:" in l))).strip()
 
     drift = (_body(old) != _body(fresh))
     stale = age_days is not None and age_days > max_age

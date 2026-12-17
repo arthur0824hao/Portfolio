@@ -21,7 +21,6 @@
 | src | [memory-tier-inject.py](./src/memory-tier-inject.py) | 130 | memory-tier-inject — emit role_bundle (L1) + CS always-set (curated full + index) for a role. |
 | src | [memory-timescale.py](./src/memory-timescale.py) | 185 | Read-only capsule/notes/transcript projection over Work-memory.""" |
 | src | [mem_work.py](./src/mem_work.py) | 27 | SCRIPT_DIR = Path(__file__).resolve().parent |
-| docs | [ARCHITECTURE.md](./docs/ARCHITECTURE.md) | 91 | bh-mem 架構 |
 | docs | [schema-diagram.md](./docs/schema-diagram.md) | 495 | Memory System Schema |
 
 這次沒有公開 4 個檔（只列檔名與原因，不列內容）：

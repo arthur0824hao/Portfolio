@@ -3,7 +3,7 @@
 module: hooks
 type: structure-book
 schema_version: 1
-owner: commander
+owner: finch
 last_audited: 2026-07-30
 tier: 1
 parent_manifest: `.bh/modules/MANIFEST.yaml`
@@ -18,7 +18,6 @@ Claude Code hook scripts that fire at lifecycle events. Each hook is a small bas
 .bh/hooks/
 ├── aster-status-hook.sh         # Aster pane status injection at SessionStart
 ├── dispatch-format-lint.sh      # PreTool: block invalid dispatch format
-├── icd-format-lint.sh           # PreTool: block invalid ICD format
 ├── persona-inject.sh            # SessionStart: inject per-cortex persona
 ├── pretool-memory-first.sh      # PreTool: ★OBSERVE only（★★【不】enforce —— 它從來沒擋過；★真 gate 已落地 `bh memory-first-topic-gate`，見下表）
 ├── posttool-ep-monitor-event.py # PostTool: active-agent EP event injection + next-tool ACK
@@ -112,10 +111,10 @@ graph LR
 |---|---|---|
 | Settings registration | `~/.claude/settings.json` `hooks` key | maps event → script |
 | Hook scripts | `.bh/hooks/*.sh` + `*.py` | executable surfaces; active/dead truth comes from registry + rendered live config, not directory count |
-| Canonical registry | `Project/skills/skills/system/skill-system-bh-cns/registry/hooks/registry.yaml` | platform/event/matcher source rendered by hook-adapter |
+| Canonical registry | `Project/BH-skills/skills/system/skill-system-bh-cns/registry/hooks/registry.yaml` | platform/event/matcher source rendered by hook-adapter |
 | Touch-ledger delivery chain | registry `touch-ledger` → `.bh/hooks/touch-ledger.sh` → `implementation_core: .bh/hooks/touch-ledger.py` | the shim is the platform-wired event target; the separately registered core consumes stdin without argv-size loss |
 | CC hook latency policy | registry `timeout_cc*` / `hot_path_cc*` fields | the only source for direct bounded UserPromptSubmit/Stop observers; do not patch live config by hand |
-| Canonical snapshots | `Project/skills/skills/system/skill-system-bh-cns/registry/canonical-settings/` | generated platform templates |
+| Canonical snapshots | `Project/BH-skills/skills/system/skill-system-bh-cns/registry/canonical-settings/` | generated platform templates |
 | Log path | `.bh/sentinel-log/<hook>.log` (per hook) | IR-no-syslog compliant |
 | Runtime parity audit | `bh hook-config-consistency-lint --json` + `bh cc-hook-runtime-parity-audit --json` | registry/template/live parity; prose drift still needs explicit audit |
 | OpenCode project plugin | `.opencode/plugins/bh-nerve-gate.js` | auto-loaded project-local; no global config mutation |
@@ -134,7 +133,7 @@ unparseable nested patch marks the session provenance untrusted instead of guess
 - `bash .bh/scripts/bh-immune.sh nerve no-syslog` — grep `.bh/hooks/` for syslog violations
 - `bash .bh/scripts/bh-immune.sh nerve critical-scripts` — verify hook files exist
 - Per-hook manual test: bash -x to trace execution with fake stdin
-- `bh .bh/scripts/tests/cc-hook-latency-ledger-truth-pat.py` — large Write payload, explicit ledger-untrusted receipt, bounded CC hot-path declarations
+- `bh .bh/scripts/tests/cc-hook-latency-ledger-truth-ncs.py` — large Write payload, explicit ledger-untrusted receipt, bounded CC hot-path declarations
 
 ## Latency and provenance truth boundary
 
@@ -155,6 +154,42 @@ executables as tier-1. A bare Python core therefore cannot become an invisible a
 the shell shim is the runtime hook target. `bh touch-ledger-registry-coverage-pat` verifies this declaration
 against the CC and Codex renderers before a repair can claim the hook is wired.
 
+## Object usage versus mutation ownership — R1148
+
+`object-touch` is a separate path-only usage stream, not an authorship ledger.
+Registry `object-touch` / `object-touch-cc-failure` deliver native CC/Codex
+after-tool events to `.bh/hooks/object-touch.sh` and
+`.bh/scripts/lib/object_touch.py`; CC failures use `PostToolUseFailure`.
+Codex's native configuration is `hooks.PostToolUse[].hooks[]`, not the legacy
+top-level array. Exact hook trust remains required by Codex; a configuration
+hash alone does not prove its observer ran.
+
+OMP uses `.bh/husk/omp/bh-object-touch/index.ts` on `tool_result`, with a
+future-start sibling extension binding. It never replays a transcript or replaces
+tool output. An existing process does not hot-load a newly discovered factory.
+The real finite Raven OMP Read is recorded in
+`.bh/TEMP/Raven/R1148-Touch-20261115/OMP-NATIVE-READ.json`; this does not attest
+to CC/Codex callbacks or the current parent process loading the extension.
+
+The common sink is node-local `.bh/sentinel-log/touch.jsonl`, schema
+`bh/object-touch/v1`: UTC timestamp, actor, actual recording node, nerve, operation,
+and path/confidence objects. Patch text is header-projected, including native
+Codex `tool_input.command`; patch bodies are not shell-tokenized. Raw commands,
+tool output, credentials and write bodies never become ledger fields. The
+mutation-only `touch-ledger` and sweep-in trust protocol remain unchanged.
+
+R1308 bounds the original reverse-attribution admission before selected Harness I/O.
+The shell preserves a supplied `BH_HARNESS_ROOT` while cleaning freeform environment,
+uses a group-wide finite timeout rather than foreground-only termination, and keeps
+typed resolver UNKNOWN/errors visible. `pane-resolve --role <pane>` directly enters
+the canonical host-qualified single-flight helper. A stuck P9 worker retains its
+flock until actual kernel exit, so another tool callback cannot start another
+blocked reverse read. UNKNOWN is recorded as UNKNOWN, never another seat or idle.
+Actual manual path-only Read returned in1.647s with UNKNOWN/TIMEOUT and an UNKNOWN
+sink; a natural post-edit hook also recorded UNKNOWN. This does not claim P9 recovery.
+
+
+
 ## Lineage notes
 
 - 2026-05-25 Finch: initial structure-book (Tier-1 backfill per Finch-80 Q3=A + BH.Module.OnboardingCompleteness Q3)
@@ -164,11 +199,11 @@ against the CC and Codex renderers before a repair can claim the hook is wired.
   - Cross-platform per NEW canon memory_id=20881 (Aster=Codex / Finch+Lark=cc / Wren=oc)
   - cc 5 hooks landed: session-briefing (Q2) + userprompt-idle-delta (Q3 new) + session-recap (Q5) + hook-fail-policy (Q7) + interoception-brief storm (Q8)
   - Q6 rename: wren_discord_pull → bh-discord-pull, wren-self-check-reminder → bh-self-check-reminder (1 週 backward-compat symlinks)
-  - Finch-108 v2: BH-CNS hook registry `Project/skills/skills/system/skill-system-bh-cns/registry/hooks/registry.yaml` + `hook-adapter.py` cc/codex/oc render
+  - Finch-108 v2: BH-CNS hook registry `Project/BH-skills/skills/system/skill-system-bh-cns/registry/hooks/registry.yaml` + `hook-adapter.py` cc/codex/oc render
   - Finch-113 Q4: `pretool-hook-change-lint.sh` ICD pre-approval canon (warn-only 1 週 → blocker)
   - Canon doc: `.bh/docs/hook-event-data-contract.md` cross-platform event×data×platform matrix
   - Codex cutover 2026-06-03; OC TS plugin pending Finch-109 npm publish
-- **2026-08-02** Shrike OOL leaf: OpenCode 1.18.11 project-local `tool.execute.before` gate landed. Exact Stop/terminal parity remains unsupported; unsupported command-shaped tool ids deny explicitly rather than silently bypass. PAT and isolation receipt are tracked under the Shrike OOL evidence path.
+- **2026-08-02** Shrike OOL leaf: OpenCode 1.18.11 project-local `tool.execute.before` gate landed. Exact Stop/terminal parity remains unsupported; unsupported command-shaped tool ids deny explicitly rather than silently bypass. NCS and isolation receipt are tracked under the Shrike OOL evidence path.
 
 ## Cross-platform matrix snapshot (post 2026-05-27 batch)
 
@@ -187,3 +222,10 @@ against the CC and Codex renderers before a repair can claim the hook is wired.
 | userprompt-idle-delta | ✓ UserPromptSubmit | ⏳ Finch-108 cutover | ⏳ Finch-109 |
 | aster-status-hook | n/a | ✓ SessionStart+Stop (Aster-only) | n/a |
 | save-session-id | ✓ SessionStart | ⏳ Finch-108 cutover | ⏳ Finch-109 |
+
+## Semantic endpoint dependency
+
+Session briefing and interoception do not derive Herdr identity from the kernel hostname. Both
+consume the core semantic endpoint adapter. On physical host `node-a`, the displayed/queried session
+is `dev_arthur`; an invalid explicit binding yields unknown sensor data without blocking the user
+hook event.

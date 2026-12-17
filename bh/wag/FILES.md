@@ -16,5 +16,3 @@
 | src | [wag-prompt-budget.py](./src/wag-prompt-budget.py) | 79 | wag-prompt-budget — byte-budget gate for .bh/prompts/wag (Woodpecker-18 Q2=A, Arthur A). |
 | src | [wag-doctor-recheck-snapshot.py](./src/wag-doctor-recheck-snapshot.py) | 178 | wag-doctor-recheck-snapshot.py — WAG doctor/external-review recheck suppression comparator. |
 | src | [wag-tier-baseline-daily.py](./src/wag-tier-baseline-daily.py) | 143 | wag-tier-baseline-daily.py — daily WAG priority-tier baseline summary. |
-| src | [wag_health.py](./src/wag_health.py) | 78 | Read existing driver and completed-tick receipts; never tick or deliver a wake.""" |
-| docs | [ARCHITECTURE.md](./docs/ARCHITECTURE.md) | 42 | WAG 架構 |

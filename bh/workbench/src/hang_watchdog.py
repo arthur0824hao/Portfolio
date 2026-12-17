@@ -36,7 +36,8 @@ STATE_DIR = Path(os.environ.get("HANG_WD_STATE_DIR", "/var/lib/hang-watchdog"))
 RUN_DIR = Path(os.environ.get("HANG_WD_RUN_DIR", "/run/hang-watchdog"))
 REBOOT_LOG = STATE_DIR / "reboots.log"
 DISABLED_FLAG = STATE_DIR / "DISABLED"
-WORK_ROOT = Path(__file__).resolve().parents[5]
+# Data root: the env WORK_ROOT when the code runs from a separate checkout (WB_CODE_ROOT), else the repo root.
+WORK_ROOT = Path(os.environ.get("WORK_ROOT") or Path(__file__).resolve().parents[5]).resolve()
 CLASSIFICATION_LOG = WORK_ROOT / ".bh" / "sentinel-log" / "hang-watchdog-typed-classification.jsonl"
 CLASSES = ("gpu", "nfs-rpc", "dstate-other", "rootfs", "mem", "service")
 

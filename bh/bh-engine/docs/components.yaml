@@ -6,11 +6,6 @@ hot_plug: true
 # Read on session_start. Disable a component = next session omits it.
 
 components:
-  self-reload:
-    enabled: true
-    source: .bh/pi-extensions/bh-engine/self-reload.ts
-    description: Native same-session reload tool; queued is not loaded; fresh instance receipt required.
-
   hooks:
     enabled: true
     source: .bh/pi-extensions/bh-nerves/index.ts
@@ -40,7 +35,7 @@ components:
   prompts:
     enabled: true
     source: .bh/prompts
-    description: WAG/scenario prompts; hot-plug by file in that tree
+    description: agent prompt templates; hot-plug by file in that tree
 
   # Arthur 2026-09-02: fleet scripts ran 1000s+ because pi bash has no default timeout.
   script-timeout:

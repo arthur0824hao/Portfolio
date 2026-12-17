@@ -4,16 +4,16 @@
 
 | 類別 | 檔案 | 行數 | 說明 |
 |---|---|---:|---|
-| src | [panel.py](./src/panel.py) | 1236 | Seat panel (Arthur 2026-11-18 08:34 method, 10:04 GO, 10:08 diffuse + cry channel). |
-| src | [panel-board.py](./src/panel-board.py) | 137 | Render one seat's panel without replacing other seats' published heads. |
+| src | [panel.py](./src/panel.py) | 1333 | Seat panel (Arthur 2026-11-18 08:34 method, 10:04 GO, 10:08 diffuse + cry channel). |
+| src | [panel-board.py](./src/panel-board.py) | 180 | Render one seat's panel without replacing other seats' published heads. |
 | src | [panel_alerts.py](./src/panel_alerts.py) | 127 | Panel 報警來源（PO-Heron r1660）。 |
-| src | [panel_inbox.py](./src/panel_inbox.py) | 290 | Read-only inventory. Dispatch, artifact verification and adoption keep separate receipts.""" |
-| src | [seat-panels.py](./src/seat-panels.py) | 289 | 每席的唯讀 panel（Arthur 2026-11-22 15:04「panel 分成編輯與 read，正常使用都是只讀，一切不需要 LLM 操作， |
-| src | [cold-panel.py](./src/cold-panel.py) | 373 | Arthur 的 cold 總覽 panel（Arthur 2026-11-21 21:06「cold那邊你新增一個給我的panel」）。 |
+| src | [panel_inbox.py](./src/panel_inbox.py) | 410 | Read-only inventory. Dispatch, artifact verification and adoption keep separate receipts.""" |
+| src | [seat-panels.py](./src/seat-panels.py) | 491 | 每席的唯讀 panel（Arthur 2026-11-22 15:04「panel 分成編輯與 read，正常使用都是只讀，一切不需要 LLM 操作， |
+| src | [cold-panel.py](./src/cold-panel.py) | 517 | Arthur 的 cold 總覽 panel（Arthur 2026-11-21 21:06「cold那邊你新增一個給我的panel」）。 |
 | src | [install-panel-timer.sh](./src/install-panel-timer.sh) | 30 | PO-Heron 2026-11-22：每分鐘搬 hot 卡（hot-mover）＋重算 panel（cold-panel→seat-panels，5 分鐘內不重算）。 |
-| src | [worktime-board.py](./src/worktime-board.py) | 83 | Cold page: every LLM seat's worktime flow (head/tail), projected from Harness/WORKTIME. |
+| src | [worktime-board.py](./src/worktime-board.py) | 81 | Cold page: every LLM seat's worktime flow (head/tail), projected from Harness/WORKTIME. |
 | docs | [PO-REPORT.json](./docs/PO-REPORT.json) | 119 | "acp_report": { |
 
 這次沒有公開 1 個檔（只列檔名與原因，不列內容）：
 
-- `docs/PANEL.md`：掃描命中：email
+- `docs/PANEL.md`：掃描命中：cloudflare-tunnel-id、email

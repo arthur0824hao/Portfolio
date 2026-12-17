@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PO-Heron r1398: classify $HOME top-level entries for metabolism (Arthur 2026-11-22 13:02).
 plan  -> print TSV: class<TAB>name<TAB>mtime<TAB>reason<TAB>identity   (read-only)
-apply <planfile> -> move every 'move' row into <WORK>/_to_delete/<node>-HOME/_to_delete/home-<date>-<run>/items/ (no delete; R131L194)
+apply <planfile> -> move every 'move' row into the home source group under Work/_to_delete (no delete; R131L194)
 """
 import os, re, sys, time, glob, subprocess, json, errno
 from pathlib import Path
@@ -114,7 +114,7 @@ def apply(pf):
         print("0 moved; no current eligible matches"); return
     root = todelete.stage_of(H)
     work = todelete.work_root()
-    if not root.is_relative_to(work / "_to_delete") or root.resolve() != root:
+    if not root.is_relative_to(work / todelete.NAME) or root.resolve() != root:
         raise ValueError("unsafe stage")
     root.mkdir(parents=True, exist_ok=True)
     dest = Path(tempfile.mkdtemp(prefix=time.strftime("home-%Y%m%d-"),dir=root))

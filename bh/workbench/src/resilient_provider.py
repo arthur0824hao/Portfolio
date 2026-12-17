@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import threading
 import time
+import yaml
 from typing import Any, Callable
 
 
@@ -78,15 +79,16 @@ class BackgroundProvider:
             self._inflight = False
 
     def get(self, *, max_age: float | None = None) -> dict[str, Any]:
-        """Return immediately and schedule at most one refresh when stale."""
+        """Return immediately; refresh cadence and maximum trusted age differ."""
         now = self._clock()
         age_limit = self._refresh_interval if max_age is None else max(0.1, float(max_age))
         thread: threading.Thread | None = None
         with self._lock:
             age = None if not self._last_success else max(0.0, now - self._last_success)
             stale = age is None or age > age_limit
+            refresh_due = age is None or age > self._refresh_interval
             circuit_open = now < self._circuit_until
-            if stale and not self._inflight and not circuit_open:
+            if refresh_due and not self._inflight and not circuit_open:
                 self._inflight = True
                 self._last_started = now
                 thread = threading.Thread(
@@ -175,6 +177,35 @@ def read_isolated_hosts(
     return isolated & effective_configured
 
 
+def expand_isolated_host_aliases(isolated: set[str], clusters_path: Path) -> set[str]:
+    """A physical host's operator deny covers every unique name for its cluster."""
+    if not isolated:
+        return set()
+    try:
+        clusters = yaml.safe_load(clusters_path.read_text(encoding="utf-8"))["clusters"]
+        owners: dict[str, str] = {}
+        aliases: dict[str, set[str]] = {}
+        for name, row in clusters.items():
+            names = row["host_aliases"]
+            if not isinstance(names, list) or not names:
+                raise TypeError(f"cluster {name} has no host aliases")
+            aliases[name] = set()
+            for host in names:
+                if not isinstance(host, str) or not _HOST_RE.fullmatch(host):
+                    raise TypeError(f"invalid cluster host alias: {host!r}")
+                if host in owners and owners[host] != name:
+                    raise TypeError(f"ambiguous cluster host alias: {host}")
+                owners[host] = name
+                aliases[name].add(host)
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, yaml.YAMLError) as exc:
+        raise TypeError(f"cluster host aliases unavailable: {exc}") from exc
+    expanded = set(isolated)
+    for host in isolated:
+        if host in owners:
+            expanded.update(aliases[owners[host]])
+    return expanded
+
+
 def filtered_seat_snapshot(
     loader: Callable[[list[str] | None], dict[str, Any]],
     slot_hosts: dict[str, str],
@@ -195,15 +226,13 @@ def filtered_seat_snapshot(
         if str(host).strip().lower() not in normalized_isolated
     ]
 
-    # ``seat-host-io snapshot-all`` interprets an empty agent vector as no
-    # filter at all.  Therefore passing ``[]`` after every known slot was
-    # isolated would accidentally re-enable the very provider we are trying
-    # to quarantine.  In that case there is nothing safe to sample: return
-    # only synthesized typed rows below and make *no* provider invocation.
-    if normalized_isolated and not allowed:
+    # The motor treats an empty argument vector as an unfiltered fleet probe.
+    # Always pass the configured roster, even when no host is isolated: fleet
+    # extensions may live on shared machines outside this Workbench surface.
+    if not allowed:
         payload: dict[str, Any] = {"ok": True, "agents": []}
     else:
-        payload = loader(allowed if normalized_isolated else None)
+        payload = loader(allowed)
     if not isinstance(payload, dict):
         raise TypeError("seat provider returned non-object")
     rows = list(payload.get("agents") or [])

@@ -40,7 +40,7 @@ cli:
     command: "bh metab {thread,plan,temp} {aggregate,modularize,distill,purge,reconcile} --seat <ID> --binding <JSON> --run <ID> [--review <JSON>] [--dry-run] [--candidate]"
     when: "B020001原四步；thread/plan/temp共用現行metab.py，不取代Librarian metab-apply或R1018 purge-expired。"
     expected: "aggregate明確group/完整semantic排名與Plan lineage；modularize exact byte coverage歸核准既有模組；distill核完整coverage/PG semantic SHA再核evo APPLIED、同signal accepted/duplicate且零rejected；purge僅stage到_to_delete，SHA帳保留。"
-    failure_meaning: "現行契約用 rules.mode=selected-marking-spec：exact selected MARKING-SPEC＋GLOBAL path/SHA，從唯一目標段讀 retention；registered owner、實際 host/uid、地址簿 canonical own thread/plan/temp roots及自有模組輸出缺一即拒絕。舊 machine-table binding 仍按其原契約；candidate只限HOME-cache。INTENT/UNKNOWN只reconcile，不以binding冒current actor Native採用，purge不執行永久DELETE。"
+    failure_meaning: "rules.mode=selected-marking-spec 已退役，讀取歷史門檻前即拒絕。其餘正式 binding 仍需原選版、身份、自有工作根與前像核對。候選只限 HOME-cache；INTENT／UNKNOWN 只對帳，任何永久清除須走 WB 確認。"
     pat: ".bh/scripts/tests/test_metab.py；B020-EVO-CURRENT-DELTA/evidence/PARENT-SMOKE.py"
   evo:
     command: "bh evo intake --root <Work> --source <fresh-primary-signals> --kind {rml,forage,distill,processed} [--dry-run]; bh evo reconcile --root <Work> --metrics <next-circuit-primary> [--dry-run]"
@@ -58,16 +58,16 @@ cli:
     command: "bh metab-apply --once [--request <exact-inbox.json> ...] [--dry-run] [--census-budget <seconds>]"
     when: "Librarian沿selected POLICY/TEMP-DIRECTORY-AUTHORITY.json的root_by_node[實際host]/Librarian-Goose/metab/inbox提交v1 request；每10分鐘job與單次CLI共用executor。無BH/TEMP fallback；指定request只處理原件。"
     expected: "合法葉以原manifest／claim／intent對帳：source-only且原generation一致續NOT_STARTED；destination-only核完整postimage後補完成收據，既成STAGED不再MOVE；雙在僅原child plan的完整disjoint partition可續。DrvFS整夾無效拒絕後逐子項intent/result可逆搬移，回退記實際新目錄postimage。唯一terminal-result錨接request custody，不覆舊PARTIAL。"
-    failure_meaning: "碰撞、雙無、變更file或無法觀察維持具名UNKNOWN。readonly census保原頁bytes與affected-child provenance續checkpoint，metadata不套MOVE owner／writable／generation gate，link只計opaque；真不可讀保UNKNOWN。census／terminal custody共用各request的writer lock，長census不鎖其他request的done；payload MOVE仍沿原control writer lock。R015學術分類只豁免exact TEMP/Forage-Goose/graph-b-token-evolution-r53及其可逆stage拼法的該component，後代credential／secret／token／env不豁免。noreplace不fallback；exclusive-rename不宣稱同UID隔離。永久DELETE另由每日purge負責。"
+    failure_meaning: "碰撞、雙無、變更file或無法觀察維持具名UNKNOWN。readonly census保原頁bytes與affected-child provenance續checkpoint，metadata不套MOVE owner／writable／generation gate，link只計opaque；真不可讀保UNKNOWN。census／terminal custody共用各request的writer lock，長census不鎖其他request的done；payload MOVE仍沿原control writer lock。R015學術分類只豁免exact TEMP/Forage-Goose/graph-b-token-evolution-r53及其可逆stage拼法的該component，後代credential／secret／token／env不豁免。noreplace不fallback；exclusive-rename不宣稱同UID隔離。永久清理由 Arthur 在 WB 確認。"
     blocked_looms_census: "R1081獨立新request的census清單可列selected root_by_node[實際host]/<current Full-ID>/blocked-looms絕對根；沿既有metadata cursor計每個package，輸出host／owner／absolute path／package identity。僅census放寬，不改MOVE／custody scope；no-follow，錯誤原文為UNKNOWN且hot-scope拒絕不自動重試。舊TEMP／Thread request與checkpoint不加根、不重掃。"
     claim_refusal: "另一manifest／run已持source claim時仍逐item回UNKNOWN_PREVIOUS_SOURCE_CLAIM_BINDING，只附原claim與run locator，不自動展開／hash該run所有payload；顯式reconcile與同binding原intent續點不變，dry-run零寫，不代queue owner撤回preview或重播MOVE。"
     rollback: "bh metab-apply --rollback-intent <absolute-control-v2/run/intent-N.json> [--dry-run]"
     pat: ".bh/scripts/tests/test_metab_apply_moves.py／test_metab_apply_census.py／test_metab_apply_recovery.py；queue與Vault payload scope分離，queue metadata不得當payload搬移。R1051真filesystem smoke驗terminal custody跨根重綁仍COMPLETE、原request／payload SHA不變、census frontier不變及exact-postimage回退；Native採用另看MOVE-RESULT與SOURCE-ADOPTION及公開CLI回讀。"
   metab_purge_expired:
     command: "bh .bh/scripts/core/metab.py purge-expired --work-root ~/Work --dry-run"
-    when: "R992／R1012／R1018七日永久清理及中斷唯讀對帳；短名registry採入另帳。"
-    expected: "讀selected identities的canonical ledger／summary、B020 STATE／LEDGER、既有_to_delete/METABOLISM.jsonl及本機temp_root(work)下current-ID direct History/*.jsonl與sibling sidecar。items[]／files[]繼承parent並由child覆蓋；origin／staged／content_dest及OB:BH/／.bh:僅在讀取邊界正規，不覆raw。實體hot sidecar的TEMP/<同ID>/ prefix按該carrier正規original／stage／content destination；其餘seat／Thread／absolute locator保原binding。hot migration只補內容去處，不補completed stage或年齡。exact stage滿七日、有內容去處、無rollback，且file SHA或dir items＋bytes及全entry mtime吻合，才以durable DELETE_INTENT後FD-relative no-follow unlink。明列SHA的目錄同時核SHA。"
-    failure_meaning: "UNKNOWN只對帳不重播；hot metadata逐row／item具名coverage，foreign locator不讀payload，不遞迴TEMP、不SSH；同一metadata context沿discovery至apply重新讀回，無local History時只向既有相關hot journal追加新delete事件。不自造same-UID fence、eligibility或PG schema准入；advisory locks不宣稱隔離。既有MOVE scope及daily排程不變；未索引／遠端範圍不冒全清。"
+    when: "R992／R1012／R1018 的七日前像觀測。CLI 只提供唯讀對帳；永久清除由 Arthur 在 WB 確認。"
+    expected: "讀本機受限的已暫存證據、前像、保留去處、回復標記與實體身分，輸出七日歷史觀測。WOULD_DELETE 是舊規則對照；permanent_delete_ready=false，CLI --apply 拒絕。"
+    failure_meaning: "欠資料保留 UNKNOWN，已有前像及來源保留。遠端與未索引範圍維持未覆蓋；本程序不產生刪除或回復效果。"
     pat: ".bh/scripts/tests/test_metab_purge.py＋test_metab_apply_ledger.py；R1037母席52＋22真filesystem consumers通過，真Finch sidecar保原at與bytes後為NOT_SEVEN_DAYS；完整Main逐件dry-run另存。"
     distillation_hold: "R131L75／r1210：stage bundle或任一nested DO-NOT-DELETE.md、INDEX.jsonl任一distill_to=PENDING_DISTILL拒刪；無法讀／不合法INDEX為UNKNOWN。preview、DELETE_INTENT前及unlink前重新核同一guard，保原七日、references、no-follow與UNKNOWN no-replay；標題INDEX本身不是distill。"
   husk:
@@ -236,8 +236,8 @@ cli:
   managed_worktree:
     command: "bh worktree new --owner <canonical-ID> --request-id <ID> [--repo <Work/Project/repo>] [--ttl-hours 24] [--code-path <exact-tracked-code>] [--effect-id <exact-effect>]; bh worktree done --owner <same-ID> --request-id <same-ID>"
     when: "R131L78 managed TEMP lifecycle; one active tree per owner/repository, including existing canonical agent/<ID> registered trees. Never whole-Work copy, tool-managed isolated retry or arbitrary cache worktree."
-    expected: "Canonical configured TEMP/<owner>/<request>/tree plus durable outside-tree owner/request/repo/TTL marker. Default no-checkout; explicit tracked code scopes only. done checks actual files, ignored/untracked contents, unique commits and positive exact-tree process bindings before Git no-force remove. TTL is review only."
-    failure_meaning: "UNKNOWN, dirty/ignored/untracked/unique commits, active or unobservable exact effect stay PRESERVED; unrelated unreadable /proc entries remain explicit PARTIAL, not a global false veto. Existing canonical owner worktree refuses a second tree; no force/prune/branch deletion."
+    expected: "Canonical configured TEMP/<owner>/<request>/tree plus durable outside-tree owner/request/repo/TTL marker. Default no-checkout; explicit tracked code scopes only. done verifies files, commits, process bindings and Git registration before a no-force worktree move into Work/_to_delete. It records the retained registration, new path and exact restore command. TTL is review only."
+    failure_meaning: "Dirty content, distinct commits, active use and unobservable exact effects retain the registered worktree. Proven unchanged or restored attempts may be retried; unknown relocation results retain recovery evidence and refuse replay. The owner/repository binding still refuses a second active tree."
     return_archive: "Registered thread-inbox archive delegates only typed Agent Weaver-return consumption to the existing WAG verifier. After rename and SHA readback, cleanup separately requires selected immutable Weaver native terminal BODY_CLOSED/QUIESCENT plus exact request/effect/origin/writer and current run/worker evidence. ARCHIVED never implies cleanup DONE, product acceptance or live Weaver release adoption."
     regression: "python3 -B .bh/scripts/tests/test_worktree_lifecycle.py"
 

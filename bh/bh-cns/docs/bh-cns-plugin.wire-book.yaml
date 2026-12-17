@@ -15,14 +15,27 @@ wires:
     invariants:
       - load order: IRON_RULES → CLAUDE.md → persona → memory (per CLAUDE.md load-order spec)
 
+  - id: hook-registry-to-effective-receipt-lifecycle
+    type: sensory
+    source: registry/hooks/registry.yaml effective-receipt-lifecycle entry
+    target: Work/.bh/hooks/effective-receipt-lifecycle.sh → Work/.bh/scripts/effective-receipt-lifecycle.py
+    purpose: inject a digest-only canonical effective receipt observation at SessionStart and validate PreCompact without blocking context-limit escape
+    invariants:
+      - 2-second registry bound; 1.5-second inner command bound
+      - full resolver artifact remains query-only
+      - managed/user/plugin/MCP/dynamic surfaces remain typed unknown until observed
+      - BH_EFFECTIVE_RECEIPT_CONSUMER_DISABLED=1 is a fail-open rollback, not a success signal
+
   - id: knowledge-to-agent
     type: sensory
     source: registry/knowledge/*.yaml
     target: agent context injection
-    purpose: provide IR / CS / terminology to agent
+    purpose: provide CS/terminology and legacy IR cache metadata; canonical IR is read separately from `.bh/policies/IRON_RULES.md`
     invariants:
       - YAML must be valid (pre-commit lint)
-      - changes auto-projected to `.bh/policies/IRON_RULES.md` markdown
+      - knowledge YAML changes never auto-overwrite `.bh/policies/IRON_RULES.md`; primary IR authority and edit gates remain in that markdown
+      - "common sense rows require id/title/content/owner/status; legacy text must not silently produce empty lookup/bootstrap content"
+      - "schema normalization preserves policy prose, IDs, sources, roles and protected metadata; current paid/GPU authority is never inferred from registry validation"
 
   - id: cron-daemon-to-state
     type: autonomic
@@ -99,3 +112,7 @@ incidents:
     summary: MCP deprecation directive — all BH-CNS access must be plugin-direct (no mcp__bh-cns__* calls)
     fix: agents updated to use `/skill bh-cns:*` instead
     memory: 15912 / 15914
+  - ts: 2026-10-10
+    summary: "Native knowledge verify reported eight real schema findings: seven owner/status omissions and one EP text field without title/content."
+    fix: "Explicit declared Finch stewardship and existing active-default metadata; normalize exact existing EP text into content with a descriptive title, without policy rewrite."
+    memory: 1000000897 / 1000000898

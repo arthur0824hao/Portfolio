@@ -69,6 +69,47 @@ def _tree_section(tt):
             L.append(f"| {it['owner']} | {it['tree']}/{it['id']} | {names.get(it['group'], it['group'])} | {_esc(it['title'])[:80]} | {_esc(it['status_raw'])[:40]} |")
     return L
 
+
+def _publish(path, text, stable, stamp):
+    """Ignore only generated clock fields. Record the exact previous output outside the vault."""
+    import hashlib
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    state = WORK / ".bh/state/panel-projections"
+    state.mkdir(parents=True, exist_ok=True)
+    record = state / (path.name + ".json")
+    try:
+        last = json.loads(record.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        last = {}
+    if not isinstance(last, dict):
+        last = {}
+    before = path.read_bytes() if path.exists() else None
+    previous = digest(before) if before is not None else None
+    key = digest(stable.encode("utf-8"))
+    known = previous is not None and previous == last.get("file")
+    same = known and key == last.get("body") and str(last.get("stamp","")) <= stamp
+    if not same:
+        if before is not None and not known and before != text.encode("utf-8"):
+            saved = state / (path.name + "." + previous + ".previous")
+            if not saved.exists():
+                saved.write_bytes(before)
+            if saved.read_bytes() != before:
+                raise RuntimeError("PANEL_BACKUP_FAILED")
+            print("PANEL_UNTRACKED_OR_EDITED", path, saved, file=sys.stderr)
+        if before != text.encode("utf-8"):
+            tmp = path.with_name("." + path.name + "." + str(os.getpid()) + ".tmp")
+            tmp.write_bytes(text.encode("utf-8"))
+            if (path.read_bytes() if path.exists() else None) != before:
+                tmp.unlink()
+                raise RuntimeError("PANEL_CHANGED_DURING_RENDER")
+            os.replace(tmp, path)
+        last = {"file": digest(text.encode("utf-8")), "body": key, "stamp": stamp}
+    if not same or path == WORK / "Obsidian/Main/human/cold/Panel.md":
+        tmp = record.with_suffix("." + str(os.getpid()) + ".tmp")
+        tmp.write_text(json.dumps(last), encoding="utf-8")
+        os.replace(tmp, record)
+    return not same and before != text.encode("utf-8")
+
 def render(selected_seat):
     roster = seats()
     selected = [(kind, seat) for kind, seat in roster if seat == selected_seat]
@@ -114,7 +155,9 @@ def render(selected_seat):
         L += ["", "## 最近一次放行", ""]
         L.append(f"- {r.get('release_id')}　{r.get('at')}（{_ago(r.get('at'))}）；帶到下一輪 {len(r.get('carried_to_next_round') or [])} 項" if r else "- 還沒放行過")
         if cry.exists(): L += ["", "## 最近一次 cry", "", cry.read_text(encoding="utf-8")[:2500]]
-        (OUT / f"{seat}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+        text = "\n".join(L) + "\n"
+        L[15] = L[15].replace("更新：" + now, "更新：", 1)
+        _publish(OUT / f"{seat}.md", text, "\n".join(L) + "\n", now)
     H = ["# 所有 LLM 的 panel", "", "點席位名看由該席位發布的完整 panel；本索引不以本機狀態推測別席的 head。", "",
          "| 類別 | 席位 |", "|---|---|"]
     for kind, seat in roster:

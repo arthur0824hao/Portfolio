@@ -5,7 +5,7 @@
 帳：<WORK>/Obsidian/BH/agent/wake-ledger/<YYYY-MM-DD>.<節點>.jsonl（每台只追加自己的檔，三台同步；r1699 前的 <YYYY-MM-DD>.jsonl 與衝突副本照樣讀）。
 代謝（r1672）：panel 每輪跑 roll——14 天前的日帳彙整進 wake-ledger/summary/<年-月>.json（每席每天幾次、誰叫醒、時間），原檔移 wake-ledger/_cold/，只搬不刪。
 觀察（r1672）：panel 每輪印 WAKE_GAP（同席兩次醒來隔超過 90 分：查是漏醒還是本來就閒，用來調自醒間隔、該叫醒 G 側就開卡）、
-  WAKE_STALE（發版後才醒卻讀到舊版 Harness：當發版沒到齊處理）、WAKE_DUP（同一事件記兩筆：add 已去重，彙整也只算一次）。
+  WAKE_STALE（發版後才醒卻讀到舊版 Harness：當發版沒到齊處理）、新發現的 WAKE_DUP（同一事件記兩筆；彙整只算一次）。
   每席每天次數 × 每次必讀字數＝目標函數 token 一項的實測。
 用法：
   wake-log.py add --seat PO-Heron --kind self|arthur|thread [--trigger trig_…] [--fired-at 2026-12-03T21:05:00+08:00] [--delivery-id …]
@@ -16,6 +16,7 @@
 kind：self＝自己排的時間到了；arthur＝Arthur 在對話或 WB 叫；thread＝收到信由 WAG 叫醒。"""
 import argparse, datetime, json, os, shutil, socket, sys
 from collections import OrderedDict
+from hashlib import sha256
 from pathlib import Path
 
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
@@ -115,8 +116,12 @@ def rows(date=None, ledger_dir=None):
 
 
 def summary(date=None, seat=None, ledger_dir=None):
+    return _summarize(unique(rows(date, ledger_dir)), seat)
+
+
+def _summarize(ordered, seat=None):
     by = OrderedDict()
-    for r, dup, _ in unique(rows(date, ledger_dir)):
+    for r, dup, _ in ordered:
         if dup or (seat and r.get("seat") != seat):
             continue
         s = by.setdefault(r["seat"], {"n": 0, "self": 0, "arthur": 0, "thread": 0, "times": []})
@@ -135,11 +140,21 @@ def on_demand_only(seat):
 
 def observe(date=None, ledger_dir=None, current="", released_at=None, gap_min=90):
     """觀察（r1672）：GAP＝同一席兩次醒來隔超過 gap_min 分；STALE＝發版後才醒卻讀舊版 Harness；DUP＝同一事件記了兩筆。"""
+    return _observe(unique(rows(date, ledger_dir)), current, released_at, gap_min)
+
+
+def _observe(ordered, current, released_at, gap_min, reported=None):
     out = []
     by = OrderedDict()
-    for r, dup, _ in unique(rows(date, ledger_dir)):
+    for r, dup, _ in ordered:
         if dup:
-            out.append({"kind": "DUP", "seat": r.get("seat"), "at": r.get("started_at", "")[11:16]}); continue
+            if reported is not None:
+                digest = sha256(json.dumps(r, sort_keys=True).encode()).hexdigest()
+                if digest in reported:
+                    continue
+                reported.add(digest)
+            out.append({"kind": "DUP", "seat": r.get("seat"), "at": r.get("started_at", "")[11:16]})
+            continue
         by.setdefault(r.get("seat"), []).append(r)
     for seat, lst in by.items():
         ts = [datetime.datetime.fromisoformat(r["started_at"]) for r in lst if r.get("started_at")]
@@ -153,6 +168,17 @@ def observe(date=None, ledger_dir=None, current="", released_at=None, gap_min=90
                 if h and not current.startswith(h) and datetime.datetime.fromisoformat(r["started_at"]) > released_at:
                     out.append({"kind": "STALE", "seat": seat, "at": r["started_at"][11:16], "read": h, "current": current[:12]})
     return out
+
+
+def panel_snapshot(prior=None, *, date=None, ledger_dir=None, current="", released_at=None):
+    """Read one day once and only show newly observed duplicate rows on this panel."""
+    date = date or now().strftime("%Y-%m-%d")
+    ordered = unique(rows(date, ledger_dir))
+    prior = prior or {}
+    reported = set(prior.get("reported", ())) if prior.get("date") == date else set()
+    observations = _observe(ordered, current, released_at, 90, reported)
+    receipt = {"date": date, "reported": sorted(reported)}
+    return _summarize(ordered), observations, receipt
 
 
 def _to_cold(q, cold):

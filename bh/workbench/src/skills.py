@@ -23,22 +23,26 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+# Workbench -> body adapter (bh_body.py at the Workbench root; see body-interface.json).
+import sys as _sys_wb
+from pathlib import Path as _P_wb
+_WB_ROOT = str(_P_wb(__file__).resolve().parents[3])
+if _WB_ROOT not in _sys_wb.path:
+    _sys_wb.path.append(_WB_ROOT)
+import bh_body  # noqa: E402
+
+
 def _roster():
-    """Roster SSoT (P-Finch-343): agent names from agent-slots.yaml via lib/bh_agents."""
-    import sys as _s
-    from pathlib import Path as _P
-    _s.path.insert(0, str(_P(__file__).resolve().parents[4] / ".bh" / "scripts" / "lib"))
-    try:
-        from bh_agents import agent_set
-        return agent_set()
-    except Exception:
-        return {"shrike", "woodpecker", "wren", "kestrel"}  # OOL fallback (roster-scan exempt)
+    """Roster SSoT (P-Finch-343): agent names from agent-slots.yaml via the body adapter.
+    (The old sys.path join used parents[4]/.bh/scripts/lib = .bh/.bh/scripts/lib, so it always fell
+    back to the static list.)"""
+    return bh_body.agent_set()
 
 
 WORK = Path(os.environ["WORK_ROOT"]) if os.environ.get("WORK_ROOT") else Path(__file__).resolve().parents[5]  # host-agnostic (Arthur finch-434 directive; was stale /share/node-x → upload-500 class)
 REGISTRY = WORK / ".bh/config/skill-registry.yaml"
 ROLE_BUNDLES = WORK / "Project/plugins/bh-cns/skills/skill-system-bh-cns/registry/consciousness/role_bundles.yaml"
-FETCH_NERVE = WORK / ".bh/scripts/bh-skill-fetch.sh"
+FETCH_NERVE = bh_body.nerve_path("skill-fetch")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")          # skill-name guard (no path traversal)
 _REPO_RE = re.compile(r"^[A-Za-z0-9_./:-]{3,200}$")        # github repo/url guard
 

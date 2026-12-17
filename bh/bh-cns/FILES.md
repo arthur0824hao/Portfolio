@@ -15,9 +15,9 @@
 | src | [test_cron_registry.py](./src/test_cron_registry.py) | 222 | SKILL_ROOT = Path(__file__).resolve().parents[1] |
 | src | [test_behavior_registry.py](./src/test_behavior_registry.py) | 176 | SKILL_ROOT = Path(__file__).resolve().parents[1] |
 | docs | [architecture.md](./docs/architecture.md) | 168 | BH-CNS Architecture |
-| docs | [bh-cns-plugin.structure-book.md](./docs/bh-cns-plugin.structure-book.md) | 135 | BH-CNS Plugin Structure Book |
-| docs | [bh-cns-plugin.operator-book.yaml](./docs/bh-cns-plugin.operator-book.yaml) | 76 | module: bh-cns-plugin |
-| docs | [bh-cns-plugin.wire-book.yaml](./docs/bh-cns-plugin.wire-book.yaml) | 102 | module: bh-cns-plugin |
+| docs | [bh-cns-plugin.structure-book.md](./docs/bh-cns-plugin.structure-book.md) | 137 | BH-CNS Plugin Structure Book |
+| docs | [bh-cns-plugin.operator-book.yaml](./docs/bh-cns-plugin.operator-book.yaml) | 92 | module: bh-cns-plugin |
+| docs | [bh-cns-plugin.wire-book.yaml](./docs/bh-cns-plugin.wire-book.yaml) | 119 | module: bh-cns-plugin |
 
 這次沒有公開 6 個檔（只列檔名與原因，不列內容）：
 

@@ -62,21 +62,6 @@ def nerve_coverage_probe() -> dict[str, Any]:
         return {"name": "nerve-coverage", "state": "RED", "ok": False, "error": f"{type(exc).__name__}:{exc}"}
 
 
-def wag_status_probe() -> dict[str, Any]:
-    """Read the same three-tick driver heartbeat as the existing WB health API."""
-    import importlib.util
-
-    source = Path(__file__).resolve().parents[1] / "Workbench/website/backend/wag_health.py"
-    try:
-        spec = importlib.util.spec_from_file_location("wag_driver_health", source)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return {"name": "wag-status", **module.read_driver_health(WORK_ROOT)}
-    except (OSError, ImportError, AttributeError) as exc:
-        return {"name": "wag-status", "state": "RED", "ok": False,
-                "reason": f"DRIVER_HEALTH_UNAVAILABLE:{type(exc).__name__}"}
-
-
 def immune_status_probe() -> dict[str, Any]:
     """Read the LAST immune-test result (cached ~0.1s), NOT re-run the ~25s suite. bh-status is read every
     session — it cannot pay 25s for a status glance, and re-running the full suite on every read is wasteful
@@ -114,7 +99,6 @@ def aggregate() -> dict[str, Any]:
     thunks = [
         lambda: run_probe("memory", ["bash", ".bh/scripts/bh-memory.sh", "status"], timeout=5.0),
         lambda: run_probe("cron-coverage", ["bash", ".bh/scripts/bh-cron-coverage.sh", "refresh", "--json"], timeout=8.0),
-        wag_status_probe,
         immune_status_probe,
         nerve_coverage_probe,
     ]

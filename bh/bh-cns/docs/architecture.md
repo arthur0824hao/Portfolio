@@ -10,7 +10,7 @@
 | memory | Work-memory plugin-direct nerve、metabolism、lifecycle wrapper | `.tkt/scripts/bh-memory.sh`, `Project/skills/skills/skill-system-memory/scripts/mem.py` |
 | neural | 已登記神經與 runtime contract；裸神經先 warning，不硬擋 | `registry/neural/registry.yaml`, `.tkt/nerve-index.md` |
 | immune | antigen registry、bare-nerve detector、fail-soft warning ledger | `registry/antigen/*.yaml`, `.tkt/scripts/bh-bare-nerve-detector.sh` |
-| consciousness | Finch/Lark/Corvus/Aster/Wren 啟動與 postcompact injection | `registry/consciousness/registry.yaml` |
+| consciousness | harness CURRENT-SEATS 的 Agent 席位啟動與 compact-resume injection（注入器 persona-inject.sh） | `registry/consciousness/registry.yaml` |
 | knowledge | common_sense、terminology、Arthur 不想重講的背景知識 | `registry/knowledge/common_sense.yaml`, `registry/knowledge/terminology.yaml` |
 | behavior | 行為 registry、read gate、direct patch warning | `registry/behavior/*.yaml` |
 | dispatch | WPT/WGA/inbox route，不再派 legacy limb/opencode | `.tkt/sentinel-state/aster-active-plans.tsv`, `.tkt/scripts/workbench-autonomic-governor.py` |
@@ -18,10 +18,10 @@
 
 ## Data Flow
 
-1. System cron 只保留 `bh-cns-keepalive-hourly`。
-2. Keepalive 觸發 BH daemon/WAG 讀 WPT、inbox、pane sensors、cron registry。
-3. WAG 只在 owner/agent 有 actionable WPT 或 actionable inbox 且 pane idle/input clear 後 pulse。
-4. Workbench 讀 WAG state、WPT、inbox receptor、statusbar generated output，提供 Arthur 視角。
+1. 每台主機只有一條 system cron，唯一職責是讓 bh-engine 活著（防風暴、fail-closed、重試間隔遞增；mem68432）。
+2. 所有 BH 排程都是 bh.cron 條目（`bh cron-registry`），由 bh-engine 執行；bh-engine 停則所有 BH 排程停。過渡期由 `bh-cns-keepalive` 驅動 `bh-cns-cron-dispatcher.py`。
+3. WAG pulse 與 inbox 已代謝（mem68367）；派工改走 WPT + Thread + `herdr agent prompt`。
+4. Workbench 讀 WPT、Thread 感測與 statusbar generated output，提供 Arthur 視角。
 5. Immune detector 對 system crontab、`.tkt/scripts`、hook/registry 差異產生 warning antigen。
 6. Memory-first 決策落 Work-memory，再改 WPT/registry/code。
 
@@ -33,7 +33,7 @@
 | WGA/WAG state | `.tkt/sentinel-state/workbench-autonomic-governor.json` |
 | BH cron registry | `Project/BH-CNS/config/cron-registry.json` |
 | Runtime surfaces | `Project/BH-CNS/config/runtime-surfaces.json` |
-| Consciousness bootstrap | `Project/skills/skills/skill-system-bh-cns/registry/consciousness/registry.yaml` |
+| Consciousness bootstrap | `Project/BH-skills/skills/system/skill-system-bh-cns/registry/consciousness/registry.yaml` |
 | Role memory tiers | `Project/skills/skills/skill-system-bh-cns/registry/consciousness/role_bundles.yaml` |
 | Neural registry | `Project/skills/skills/skill-system-bh-cns/registry/neural/registry.yaml` |
 | Immune antigen runtime | `Project/skills/skills/skill-system-bh-cns/registry/antigen/state.yaml` |

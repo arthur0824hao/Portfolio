@@ -32,16 +32,18 @@ WAG_LOG = WORK_ROOT / ".bh" / "sentinel-log" / "workbench-autonomic-governor.log
 GOVERNOR_JSON = WORK_ROOT / ".bh" / "sentinel-state" / "workbench-autonomic-governor.json"
 
 
+# Workbench -> body adapter (bh_body.py at the Workbench root; see body-interface.json).
+import sys as _sys_wb
+from pathlib import Path as _P_wb
+_WB_ROOT = str(_P_wb(__file__).resolve().parents[2])
+if _WB_ROOT not in _sys_wb.path:
+    _sys_wb.path.append(_WB_ROOT)
+import bh_body  # noqa: E402
+
+
 def _load_shared_wpt_actionability():
-    path = WORK_ROOT / ".bh" / "scripts" / "wpt" / "actionability.py"
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("bh_wpt_actionability_shared", path)
-        if spec is None or spec.loader is None:
-            return None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+        return bh_body.body_module_file("wpt_actionability", "bh_wpt_actionability_shared")
     except Exception:
         return None
 
@@ -50,12 +52,12 @@ _WPT_ACTIONABILITY = _load_shared_wpt_actionability()
 
 
 def wpt_projection(path: Path | None = None, *, agent_names: list[str] | None = None) -> dict | None:
-    """Return the canonical batch projection used by the Seats surface."""
+    """Project the current WPT registry for Seats; missing board is unknown."""
     if _WPT_ACTIONABILITY is None:
         return None
     try:
-        board = path or (WORK_ROOT / ".bh" / "sentinel-state" / "aster-active-plans.tsv")
-        return _WPT_ACTIONABILITY.project(board, agent_names=agent_names)
+        board = path or (WORK_ROOT / ".bh" / "sentinel-state" / "wpt-registry.tsv")
+        return _WPT_ACTIONABILITY.project(board, agent_names=agent_names) if board.is_file() else None
     except Exception:
         return None
 
@@ -106,22 +108,62 @@ def wpt_row_is_actionable(fields: list[str], projection: dict | None = None) -> 
     return "substantial" not in tag
 
 
+def governor_next_seconds(name: str, now: float, max_age: float = 90.0) -> dict | None:
+    """Read the governor's real per-agent timer from workbench-autonomic-governor.json.
+
+    Returns {next_seconds, cadence, elapsed, idle, source} advancing the governor's elapsed
+    snapshot by the json's age (so the countdown ticks live between ~60s governor writes), or
+    None when unavailable/stale/missing-agent so the caller falls back to local re-derivation.
+    max_age=90 tolerates one missed 60s governor tick before degrading. This is the authoritative
+    timer Arthur asked the seat panel to read — NOT a second parallel computation.
+    """
+    try:
+        mtime = GOVERNOR_JSON.stat().st_mtime
+    except OSError:
+        return None
+    age = now - mtime
+    if age > max_age or age < -5:  # stale, or clock skew → don't trust
+        return None
+    try:
+        data = json.loads(GOVERNOR_JSON.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+    ag = (data.get("agents") or {}).get(name)
+    if not isinstance(ag, dict) or "cadence" not in ag or "elapsed" not in ag:
+        return None
+    try:
+        cadence = int(ag["cadence"])
+        elapsed = int(ag["elapsed"]) + int(age)  # advance snapshot to "now"
+    except (TypeError, ValueError):
+        return None
+    if cadence <= 0:
+        return None
+    nxt = max(0, cadence - elapsed)
+    return {"next_seconds": nxt, "cadence": cadence, "elapsed": elapsed,
+            "idle": bool(ag.get("idle")), "source": "governor.json", "json_age": int(age)}
 
 
 def wag_cached_state(name: str, now: float, max_age: float = 90.0) -> dict | None:
-    """Read only fresh canonical local Thread governor activity, never raw log tail."""
+    """Read activity from the generation-bound canonical governor snapshot.
+
+    The append-only WAG log contains *per-host edge observations*.  In a split
+    node-c/node-x deployment, its last line is whichever host happened to tick
+    last and therefore cannot be used as shared seat truth.  The cross-host
+    aggregator publishes the resolved state atomically at ``GOVERNOR_JSON``;
+    this cache consumer must read that same SSoT.
+    """
     try:
         age = now - GOVERNOR_JSON.stat().st_mtime
         if age < -5 or age > max_age:
             return None
         d = json.loads(GOVERNOR_JSON.read_text(encoding="utf-8"))
-        if d.get("schema") != "bh/wag-thread-countdown/v1":
-            return None
         ag = (d.get("agents") or {}).get(name, {})
-        if "idle" not in ag or not ag.get("state"):
+        if "idle" not in ag:
             return None
+        # Finch 2026-07-02 (finch-486 Q1): surface raw state (idle/working/action-required) from
+        # governor.json; fall back to idle-bool derivation for pre-state-field ticks.
         return {"idle": bool(ag["idle"]), "pane_missing": bool(ag.get("pane_missing", False)),
-                "state": ag["state"],
+                "state": ag.get("state") or ("idle" if bool(ag["idle"]) else "working"),
                 "reason": "canonical-governor-cache"}
     except Exception:
         return None
@@ -196,7 +238,7 @@ def detect_pane_state(pane: str, agent_name: str = "") -> dict:
         return {"idle": True, "pane_missing": True, "state": "idle", "reason": "no-pane"}
     # Use runtime-adapter.sh if agent_name is known
     if agent_name:
-        adapter = WORK_ROOT / ".bh" / "scripts" / "sensors" / "runtime-adapter.sh"
+        adapter = bh_body.nerve_path("runtime-adapter")
         if adapter.exists():
             try:
                 import json as _json
@@ -253,16 +295,7 @@ def detect_pane_state(pane: str, agent_name: str = "") -> dict:
     return {"idle": True, "pane_missing": False, "state": "idle", "reason": "unknown"}
 
 
-def track_duration(name: str, state: str = "", now: float = 0) -> dict:
-    """Persisted 3-value duration alphabet: idle | working | unknown.
-
-    Finch.BH.SeatStateUnknownRenderedAsWorking.20260821 condition item 2: the old
-    binary is_idle alphabet collapsed herdr's execution_state=unknown (pane present,
-    agent column unreadable) into 'working', rendering a fabricated duration for a
-    seat nobody can observe. Callers now pass the real state string; anything that
-    is not idle / working / action-required lands in 'unknown' so its epoch restarts
-    and the frontend can suppress the number entirely (condition item 4).
-    """
+def track_duration(name: str, is_idle: bool, now: float = 0) -> dict:
     if now <= 0:
         now = time.time()
     state_f = STATE_DIR / f"wag-{name}.state"
@@ -275,13 +308,7 @@ def track_duration(name: str, state: str = "", now: float = 0) -> dict:
             prev_epoch = float(parts[1]) if len(parts) > 1 else 0
         except (ValueError, OSError, IndexError):
             pass
-    s = (state or "").strip().lower()
-    if s == "idle":
-        cur_state = "idle"
-    elif s in ("", "working", "action-required"):
-        cur_state = "working"
-    else:
-        cur_state = "unknown"
+    cur_state = "idle" if is_idle else "working"
     if cur_state != prev_state:
         prev_epoch = now
         try:
@@ -388,6 +415,9 @@ def heartbeat_timer_state(name: str, now: float = 0) -> dict:
     cadence = read_agent_cadence(name)
     if not cadence.get("heartbeat_capable") or cadence.get("heartbeat_paused"):
         return {"next_seconds": -1, "source": "disabled"}
+    governor = governor_next_seconds(name, now)
+    if governor is not None:
+        return {"next_seconds": int(governor["next_seconds"]), "source": governor.get("source", "governor")}
     interval = int(cadence.get("cadence_idle", 0) or 0)
     if interval <= 0:
         return {"next_seconds": -1, "source": "no-cadence"}
@@ -423,10 +453,263 @@ def read_wag_runtime_int(section: str, key: str, fallback: int) -> int:
     return fallback
 
 
+def calc_countdown(name: str, has_work: bool, is_idle: bool, now: float = 0) -> dict:
+    if now <= 0:
+        now = time.time()
+    cad = read_agent_cadence(name)
+
+    if not is_idle:
+        if has_work:
+            return {"pulse_countdown": "working", "next_seconds": -1, "_cd": f"working+work no-countdown cd={cad['cadence_active']}"}
+        if cad["is_cadence_agent"]:
+            return {"pulse_countdown": "working", "next_seconds": -1, "_cd": f"working+nowork no-countdown cadence_idle={cad['cadence_idle']}"}
+        return {"pulse_countdown": "working", "next_seconds": -1, "_cd": "working+nowork+nosignal"}
+
+    if not has_work and not cad["is_cadence_agent"] and name != "aster":
+        return {"pulse_countdown": "stopped", "next_seconds": -1, "_cd": "idle+nowork+nosignal"}
+
+    debug = f"idle={is_idle} work={has_work} cad={cad['is_cadence_agent']}"
+    if name == "aster":
+        if not has_work and cad["heartbeat_paused"]:
+            return {"pulse_countdown": "stopped", "next_seconds": -1, "_cd": "idle+nowork+aster-heartbeat-paused"}
+        cadence = read_wag_runtime_int(
+            "aster",
+            "directed_work_debounce_seconds" if has_work else "heartbeat_default_seconds",
+            cad["cadence_active"] if has_work else 1800,
+        )
+        last_f = STATE_DIR / "wag-aster.last"
+        last_exists = last_f.exists()
+        try:
+            last_ep = float(last_f.read_text().strip()) if last_exists else 0
+        except (ValueError, OSError):
+            last_ep, last_exists = 0, False
+        # ★"立即全催"/reset-all sentinel (Arthur 2026-07-17「按了沒反應，我預期是立刻歸零」): wag-
+        # control.py's reset_all() writes this file as the literal string "0" to force an immediate
+        # governor delivery. A last_ep of 0 is ALSO what an agent that has never pulsed at all looks
+        # like (file absent → default 0) — those two cases were indistinguishable below, so `base_ep>0`
+        # was false for both and calc_countdown showed a FRESH full-cadence countdown for a just-reset
+        # seat, identical to "never pulsed", instead of the immediate 0 the reset asked for. Only the
+        # FILE-EXISTS-AND-IS-0 case is the sentinel; file-absent keeps its original "never pulsed" path.
+        if last_exists and last_ep == 0:
+            return {"pulse_countdown": "0s", "next_seconds": 0,
+                    "_cd": f"{debug} type=aster-tier {'P1-directed' if has_work else 'P3-heartbeat'} reset-all-sentinel"}
+        base_ep = last_ep
+        idle_f = STATE_DIR / "wag-aster.idle_entered_at"
+        try:
+            idle_ep = float(idle_f.read_text().strip()) if idle_f.exists() else 0
+        except (ValueError, OSError):
+            idle_ep = 0
+        if idle_ep > base_ep:
+            base_ep = idle_ep
+        next_s = max(0, cadence - int(now - base_ep)) if base_ep > 0 else cadence
+        tier = "P1-directed" if has_work else "P3-heartbeat"
+        debug += f" type=aster-tier {tier} cd={cadence} last={last_ep:.0f} idle_entered={idle_ep:.0f} base={base_ep:.0f} age={int(now-base_ep)}"
+    elif cad["is_cadence_agent"]:
+        cadence = cad["cadence_active"] if has_work else cad["cadence_idle"]
+        last_f = STATE_DIR / f"wag-{name}.last"
+        last_exists = last_f.exists()
+        try:
+            last_ep = float(last_f.read_text().strip()) if last_exists else 0
+        except (ValueError, OSError):
+            last_ep, last_exists = 0, False
+        # ★"立即全催"/reset-all sentinel — see the identical comment in the aster branch above. Same
+        # file-exists-and-is-0 vs file-absent distinction, same fix: a just-forced seat shows 0s, not a
+        # freshly-restarted full-cadence countdown indistinguishable from "never pulsed".
+        if last_exists and last_ep == 0:
+            return {"pulse_countdown": "0s", "next_seconds": 0, "_cd": f"{debug} type=cadence reset-all-sentinel"}
+        # Align the countdown BASE with the governor (wag.sh:272-274): for an idle cadence agent the governor
+        # counts from when it WENT IDLE (wag-{name}.idle_entered_at), NOT from the last pulse. wag-{name}.last
+        # only advances on an actual delivery, so it goes stale while deliveries are DEFERRED during active
+        # work — then `cadence - (now - last)` underflows to 0 and the seat shows a false "next:0" that Arthur
+        # reads as "WAG broken" while the governor's real timer is fine (Finch 2026-06-25, Arthur next:0 report).
+        # Mirror the governor: base = max(last_pulse, idle_entered) so the displayed countdown == real next-fire.
+        base_ep = last_ep
+        idle_f = STATE_DIR / f"wag-{name}.idle_entered_at"
+        try:
+            idle_ep = float(idle_f.read_text().strip()) if idle_f.exists() else 0
+        except (ValueError, OSError):
+            idle_ep = 0
+        if idle_ep > base_ep:
+            base_ep = idle_ep
+        next_s = max(0, cadence - int(now - base_ep)) if base_ep > 0 else cadence
+        debug += f" type=cadence cd={cadence} last={last_ep:.0f} idle_entered={idle_ep:.0f} base={base_ep:.0f} age={int(now-base_ep)}"
+    else:
+        signal_f = STATE_DIR / f"wag-{name}.signal"
+        last_f = STATE_DIR / f"wag-{name}.last"
+        try:
+            sig_ep = float(signal_f.read_text().strip()) if signal_f.exists() else 0
+        except (ValueError, OSError):
+            sig_ep = 0
+        try:
+            last_ep = float(last_f.read_text().strip()) if last_f.exists() else 0
+        except (ValueError, OSError):
+            last_ep = 0
+        if sig_ep > 0:
+            raw_cd = cad["cadence_active"] - int(now - sig_ep)
+            next_s = max(0, raw_cd)
+            if next_s == 0 and last_ep >= sig_ep:
+                label = "delivered"
+                debug += f" type=signal DELIVERED sig={sig_ep:.0f} last={last_ep:.0f}"
+                return {"pulse_countdown": label, "next_seconds": 0, "_cd": debug}
+            if next_s == 0 and last_ep < sig_ep:
+                label = "pending"
+                debug += f" type=signal PENDING sig={sig_ep:.0f} last={last_ep:.0f} age={int(now-sig_ep)}"
+                return {"pulse_countdown": label, "next_seconds": 0, "_cd": debug}
+            debug += f" type=signal sig={sig_ep:.0f} age={int(now-sig_ep)} cd_active={cad['cadence_active']}"
+        else:
+            if has_work and last_ep > 0 and (now - last_ep) < cad["cadence_active"] * 2:
+                label = "delivered"
+                debug += f" type=signal DELIVERED(nosig) last={last_ep:.0f}"
+                return {"pulse_countdown": label, "next_seconds": 0, "_cd": debug}
+            if has_work:
+                debug += f" type=signal PENDING(nosig) last={last_ep:.0f} default={cad['cadence_active']}"
+                return {"pulse_countdown": "pending", "next_seconds": 0, "_cd": debug}
+            debug += f" type=signal sig=NONE no-countdown default={cad['cadence_active']}"
+            return {"pulse_countdown": "signal-wait", "next_seconds": -1, "_cd": debug}
+
+    # Arthur 2026-06-30「直接讀真正的 timer」: for the numeric-countdown path, prefer the governor's
+    # OWN timer (governor.json cadence-elapsed, age-advanced) over this module's parallel re-derivation.
+    # BUT only when there is NO actionable work: Arthur 2026-06-30 15:04「有 inbox 有 WPT 應該是倒數 60 秒,
+    # 不論實情如何」. governor.json's `cadence` is the HEARTBEAT cadence (1800s); applying it to a seat that
+    # HAS work overrode calc_countdown's correct cadence_active (60s) path above → the panel showed
+    # finch 'WPT:16 Inbox:2 next:16m56s' instead of a ~60s directed-work countdown (Arthur's complaint).
+    # So: has_work → keep the local cadence_active countdown (short, directed-work); !has_work → use the
+    # governor's authoritative heartbeat timer. Fall back locally when governor.json missing/stale.
+    if not has_work:
+        gov = governor_next_seconds(name, now)
+        if gov is not None:
+            next_s = gov["next_seconds"]
+            debug += f" governor-timer next={next_s} cad={gov['cadence']} elapsed={gov['elapsed']} json_age={gov['json_age']}"
+    if next_s < 60:
+        label = f"{next_s}s"
+    else:
+        label = f"{next_s // 60}m{next_s % 60}s"
+    return {"pulse_countdown": label, "next_seconds": next_s, "_cd": debug}
 
 
+def reconcile_countdown_with_delivery(delivery: str, computed: dict) -> dict:
+    """Align the displayed pulse_countdown with the AUTHORITATIVE per-tick `delivery` decision
+    from the WAG log.
+
+    Finch 2026-05-31 (Arthur「WAG 在送但 Workbench 顯示對不上 要對齊」, WPT
+    BH.WAG.WorkbenchDisplayAlign): calc_countdown() derives a countdown independently from
+    wag-<name>.signal/.last state files, but wag.sh's actual delivery decision (seat-block,
+    post-delivery cooldown, self-contained suppression, working-deferred …) is richer than that
+    model. The two were computed side-by-side and could contradict (log says `blocked:per-seat`
+    while the countdown kept ticking → Arthur reads it as "broken"). The WAG log `delivery` field
+    IS what the governor actually did this tick, so it wins; calc_countdown stays only as the
+    fallback when `delivery` carries no definitive verdict.
+    """
+    d = (delivery or "").strip()
+    if not d or d in ("none",):
+        return computed
+    import re as _re
+    out = dict(computed)
+    # cooldown / countdown carry an authoritative "(elapsed/total)" → show the real remaining
+    m = _re.match(r"blocked:(cooldown|countdown)\((\d+)s/(\d+)s\)", d)
+    if m:
+        elapsed, total = int(m.group(2)), int(m.group(3))
+        rem = max(0, total - elapsed)
+        out["pulse_countdown"] = f"{rem}s" if rem < 60 else f"{rem // 60}m{rem % 60}s"
+        out["next_seconds"] = rem
+        out["_cd"] = f"from-delivery:{d}"
+        return out
+    # definitive non-ticking states → a countdown would be misleading; show the reason
+    label_map = {
+        # Husk and WAG are independent controls; a per-seat WAG pause is not a seat state.
+        "blocked:per-seat": "WAG-paused",
+        "blocked:working": "working",
+        "blocked:self-contained": "on-task",
+        "working-deferred": "working",
+        "blocked-by-toggle": "WAG-off",
+        "wag-blocked": "WAG-off",
+    }
+    for prefix, label in label_map.items():
+        if d.startswith(prefix):
+            out["pulse_countdown"] = label
+            out["next_seconds"] = -1
+            out["_cd"] = f"from-delivery:{d}"
+            return out
+    # actual delivery this tick → KEEP the computed countdown (Finch.WAG.SensorReset1s root
+    # cause, diag journal 65/65 entries = this branch): the governor's last log line stays the
+    # delivery verdict until a LATER tick rewrites it, so pinning "delivered"/next=0 here held
+    # the seat at ~0-1s for most of each pulse interval — Arthur read it as「一直刷回 1s」.
+    # The Delivery column already shows the fired verdict; Next should keep ticking.
+    if d in ("pane", "wpt-prompt", "inbox-prompt", "receipt-suppressed") or d.startswith("blocked-workset-prompt"):
+        out["_cd"] = f"from-delivery:{d}(countdown-kept)"
+        return out
+    # unknown delivery token → keep computed (fail-safe)
+    return out
 
 
+def derive_wag_next_state(
+    *,
+    heartbeat_countdown: dict,
+    directed_countdown: dict | None,
+    delivery: str,
+    cadence: dict,
+    idle: bool,
+    has_work: bool,
+    execution_state: str,
+) -> dict:
+    """Return the four independent WAG.next truth axes for UI/API consumers.
+
+    ``pulse_countdown`` is a legacy display projection.  It cannot safely carry
+    schedule, delivery eligibility, runtime execution, and work demand at once:
+    in particular, a WAG delivery pause used to overwrite a live heartbeat
+    countdown with ``-1``.  Keep the axes separate and let a consumer choose its
+    presentation without reconstructing precedence in JavaScript.
+    """
+
+    def _seconds(countdown: dict | None) -> int | None:
+        if not isinstance(countdown, dict):
+            return None
+        value = countdown.get("next_seconds")
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)) and value >= 0:
+            return int(value)
+        return None
+
+    d = (delivery or "").strip()
+    if d.startswith(("blocked-by-toggle", "wag-blocked")):
+        delivery_allowed, delivery_reason = False, "wag-off"
+    elif d.startswith("blocked:per-seat"):
+        delivery_allowed, delivery_reason = False, "seat-wag-paused"
+    elif d.startswith("blocked:working") or d.startswith("working-deferred"):
+        delivery_allowed, delivery_reason = True, "working-deferred"
+    elif d.startswith("blocked:self-contained"):
+        delivery_allowed, delivery_reason = True, "self-contained"
+    else:
+        delivery_allowed, delivery_reason = True, (d or "eligible")
+
+    heartbeat_enabled = bool(cadence.get("heartbeat_capable")) and not bool(
+        cadence.get("heartbeat_paused")
+    )
+    if heartbeat_enabled:
+        heartbeat_reason = "counting" if idle else "awaiting-idle"
+    elif cadence.get("heartbeat_capable"):
+        heartbeat_reason = "heartbeat-paused"
+    else:
+        heartbeat_reason = "event-driven"
+
+    return {
+        "heartbeat_schedule": {
+            "enabled": heartbeat_enabled,
+            "cadence_seconds": int(cadence.get("cadence_idle") or 0),
+            "next_seconds": _seconds(heartbeat_countdown) if heartbeat_enabled else None,
+            "reason": heartbeat_reason,
+        },
+        "delivery_gate": {
+            "allowed": delivery_allowed,
+            "reason": delivery_reason,
+        },
+        "execution_state": execution_state or ("idle" if idle else "working"),
+        "demand_state": {
+            "kind": "actionable" if has_work else "none",
+            "directed_next_seconds": _seconds(directed_countdown) if has_work else None,
+        },
+    }
 
 
 def enrich_agent(agent: dict, now: float = 0) -> dict:
@@ -473,66 +756,100 @@ def enrich_agent(agent: dict, now: float = 0) -> dict:
     # hiding it as WORKING. Flows to /api/seats/state via `return agent` (whole dict serialized).
     agent["state"] = pane_state.get("state") or ("idle" if agent["idle"] else "working")
     agent["action_required"] = (agent["state"] == "action-required")
-    # Woodpecker.Workbench.SeatCardLostTwoLiveSeatsAndFleetCardHidThe56hHold.20260819 stage 2/2:
-    # the frontend needs a timestamp + cadence to tell "this typed state is current" from "this is
-    # what we last heard before the sensor went quiet" — pass BOTH through unchanged, no inference.
-    # `observed_at` = when this enrichment ran (the WAG-cache/live-probe path above already refuses
-    # a governor snapshot older than its own max_age, so at the point this line runs the underlying
-    # sample is already known-fresh; this timestamp lets the *client* independently judge staleness
-    # against its own clock/poll cadence rather than trusting a value that was fresh when computed).
-    agent["observed_at"] = int(now)
-    agent["cadence_seconds"] = int(_cadence_state.get("cadence_idle") or _cadence_state.get("cadence_active") or 0)
 
-    dur = track_duration(name, str(agent.get("state") or ""), now)
+    # Unknown/isolated is not a transition to working. Do not reset the
+    # previous observed duration merely because a dashboard was opened.
+    if agent["state"] in {"working", "idle"} and not agent["pane_missing"]:
+        dur = track_duration(name, agent["idle"], now)
+    else:
+        dur = {"duration_sec": -1, "duration_label": "?"}
     agent["duration_sec"] = dur["duration_sec"]
     agent["duration_label"] = dur["duration_label"]
 
-    # WAG's Thread timer is governor authority, not a cyclic WPT/inbox guess.
-    # Heartbeat is a separate manually controlled surface and retains its timer.
-    thread_row = {}
+    # `wpt` is a display/backlog count in /api/seats/state. WAG countdown semantics
+    # must use actionable work only; blocked/holding backlog must not create a fake
+    # next-pulse countdown.
     try:
-        generation = json.loads(GOVERNOR_JSON.read_text())
-        if generation.get("schema") == "bh/wag-thread-countdown/v1":
-            thread_row = generation.get("agents", {}).get(name, {})
-    except (OSError, ValueError, TypeError):
-        pass
-    delivery = str(thread_row.get("delivery") or "thread-governor-unavailable")
-    next_seconds = -1
-    observed_age = now - float(thread_row.get("observed_at", 0))
-    fresh_thread = bool(thread_row) and -5 <= observed_age <= 90
-    if fresh_thread:
-        if thread_row.get("next_seconds", -1) >= 0 and "armed_epoch" in thread_row:
-            next_seconds = max(0, int(thread_row["next_seconds"]) - max(0, int(observed_age)))
-        if not agent["idle"] or _wag_gate.get("global") or _wag_gate.get("seat"):
-            next_seconds = -1
-    else:
-        delivery = "thread-governor-stale"
-    has_work = fresh_thread and bool(thread_row.get("thread_pending"))
-    agent["thread_pending"] = has_work
+        wpt_signal = int(agent.get("wpt_actionable", agent.get("wpt", 0)) or 0)
+    except (TypeError, ValueError):
+        wpt_signal = 0
+    has_work = wpt_signal > 0
     agent["countdown_has_work"] = has_work
-    agent["next_seconds"] = next_seconds
-    agent["delivery"] = delivery
-    agent["pulse_countdown"] = f"{next_seconds}s" if next_seconds >= 0 else delivery
-    agent["_cd"] = "canonical-thread-countdown"
-    agent["wag_next"] = {
-        "heartbeat_schedule": {
-            "enabled": bool(agent["heartbeat_capable"]) and not bool(agent["heartbeat_paused"]),
-            "cadence_seconds": int(_cadence_state.get("cadence_idle") or 0),
-            "next_seconds": agent["heartbeat_next_seconds"],
-            "reason": agent["heartbeat_timer_source"],
-        },
-        "delivery_gate": {"allowed": delivery.startswith("blocked:countdown") and next_seconds >= 0,
-                          "reason": delivery},
-        "execution_state": agent["state"],
-        "demand_state": {"kind": "Thread" if has_work else "none",
-                         "directed_next_seconds": next_seconds if next_seconds >= 0 else None},
-    }
+    # Keep heartbeat timing and directed-work timing distinct.  The former is
+    # still meaningful when WAG delivery is paused; the latter is only relevant
+    # when actionable demand exists.
+    heartbeat_cd = calc_countdown(name, False, agent["idle"], now)
+    directed_cd = calc_countdown(name, True, agent["idle"], now) if has_work else None
+    cd = directed_cd or heartbeat_cd
+    # Align with the authoritative WAG-log delivery decision (BH.WAG.WorkbenchDisplayAlign):
+    # the `delivery` field came straight off the governor tick and supersedes the independently
+    # computed countdown when it carries a definitive verdict.
+    cd = reconcile_countdown_with_delivery(agent.get("delivery", ""), cd)
+    agent["pulse_countdown"] = cd["pulse_countdown"]
+    # Expose the numeric next_seconds so the frontend can tick the countdown DOWN every second
+    # client-side and only correct against the server on each poll — Arthur 2026-06-30「WAG.next.timer
+    # 並沒有真正實時同步 導致我會焦慮」. Without a number the panel showed a STATIC string (e.g.
+    # "18m32s") frozen between polls → looked stuck/desynced. -1 = no live countdown (working/stopped/
+    # signal-wait/pending labels) → frontend shows the label as-is and does not tick.
+    agent["next_seconds"] = cd.get("next_seconds", -1)
+    agent["_cd"] = cd.get("_cd", "")
+    agent["wag_next"] = derive_wag_next_state(
+        heartbeat_countdown=heartbeat_cd,
+        directed_countdown=directed_cd,
+        delivery=agent.get("delivery", ""),
+        cadence=_cadence_state,
+        idle=agent["idle"],
+        has_work=has_work,
+        execution_state=agent["state"],
+    )
+    # Arthur 2026-06-30 15:04 (不滿意)「有 inbox 有 WPT 應該是倒數 60 秒 不論實情如何 你顯示給我是這樣
+    # 那就是你的問題」: an IDLE seat that HAS actionable work (wpt>0 or inbox>0) MUST show a live ~60s
+    # directed countdown, period. reconcile maps working-deferred→"working"(static) and stale bases
+    # produced "0s"/heartbeat "16m56s" — all of which Arthur rejects for an idle+work seat. Override to a
+    # deterministic cyclic cadence_active countdown (1..N, advances via the frontend client-tick, resets
+    # each poll) so the panel always shows the seat "about to be pulsed". Non-idle (truly working) seats
+    # keep their label — they are running, not waiting. has_work=False keeps the governor heartbeat timer.
+    if has_work and agent.get("idle"):
+        _ca = read_agent_cadence(name).get("cadence_active", 60) or 60
+        if _ca <= 0:
+            _ca = 60
+        _base = 0.0
+        for _bf in (STATE_DIR / f"wag-{name}.idle_entered_at", STATE_DIR / f"wag-{name}.last"):
+            try:
+                if _bf.exists():
+                    _v = float(_bf.read_text().strip())
+                    if _v > _base:
+                        _base = _v
+            except (ValueError, OSError):
+                pass
+        _elapsed = int(now - _base) if _base > 0 else 0
+        _ns = _ca - (_elapsed % _ca)  # cyclic 1.._ca → never 0, never heartbeat-long
+        agent["next_seconds"] = _ns
+        agent["pulse_countdown"] = f"{_ns}s" if _ns < 60 else f"{_ns // 60}m{_ns % 60}s"
+        agent["_cd"] = f"idle+work directed-countdown ca={_ca} base={_base:.0f} elapsed={_elapsed} (Arthur 15:04)"
+        agent["wag_next"]["demand_state"]["directed_next_seconds"] = _ns
 
     # Husk availability is an independent agent-message surface.  It must not
     # rewrite the WAG countdown or imply that the seat is disabled; WAG delivery
     # is gated only by wag-block.json in the delivery motor.
     if agent.get("husk_on") is False:
         agent["_cd"] = (agent.get("_cd", "") + ";husk=off-independent").lstrip(";")
+    # Finch.WAG.SensorReset1s diagnostic (Arthur 2026-06-12 04:07「Aster 的 WAG.sensor 會一直刷回
+    # 1s」; not reproducible from idle state): whenever a suspicious sub-3s countdown is computed,
+    # journal the full inputs so the NEXT live occurrence pins the producing branch. Cheap append,
+    # fail-open. Remove after root-cause (tag: wag-sensor-1s-diag).
+    try:
+        _ns = cd.get("next_seconds", -1)
+        if isinstance(_ns, (int, float)) and 0 <= _ns <= 3:
+            _diag = {"ts": int(now), "agent": name, "next_seconds": _ns,
+                     "pulse_countdown": cd.get("pulse_countdown"), "cd_branch": cd.get("_cd", ""),
+                     "delivery": agent.get("delivery", ""), "idle": agent.get("idle"),
+                     "wpt": agent.get("wpt")}
+            with open(str(WORK_ROOT / ".bh" / "sentinel-log" / "wag-sensor-1s-diag.jsonl"), "a",
+                      encoding="utf-8") as _f:
+                _f.write(json.dumps(_diag, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
     if SLOTS_FILE.exists() and "model" not in agent:
         try:
@@ -549,5 +866,14 @@ def enrich_agent(agent: dict, now: float = 0) -> dict:
                             agent[key] = m.group(1).strip()
         except Exception:
             pass
+
+    if "model" not in agent:  # p1207-g6: node-a husk observation when the slots file has no entry
+        try:
+            husk = bh_body.body_module("husk_observed").load(name, WORK_ROOT)
+            agent["model"] = husk.get("model", "UNKNOWN")
+            agent.setdefault("runtime", husk.get("runtime", "UNKNOWN"))
+            agent["husk_observation"] = husk
+        except (OSError, ValueError, KeyError, ImportError):
+            agent["model"] = "UNKNOWN"
 
     return agent

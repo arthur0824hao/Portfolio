@@ -6,13 +6,13 @@ policy/effect envelope, never a claimed MCP subject or provider credential.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import fcntl
 import functools
 import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
-import re
 import shlex
 import socket
 import subprocess
@@ -23,10 +23,6 @@ HOSTS = frozenset({'node-a', 'node-c', 'node-b', 'node-x', 'node-x'})
 HEADS = {'node-x': 'node-c', 'node-x': 'node-b'}
 CONFIG = Path('~/.config/bh/host-routing') / (socket.gethostname().split('.')[0].lower() + '.json')
 MAX_REQUEST = 2 * 1024 * 1024
-# Exact shell stream devices are not user data paths; no other outside-HOME path is exempt.
-_STANDARD_DEVICE_PATHS = frozenset(
-    {'/dev/null', '/dev/stdin', '/dev/stdout', '/dev/stderr'}
-)
 REMOTE_COMMAND = 'exec "$HOME/.local/share/bh-engine-host-routing/rpc"'
 FILE_METHODS = {
     'file_read': 'engine', 'file_hash': 'engine',
@@ -115,66 +111,10 @@ def select_host(config: dict[str, Any], paths: list[str], target_host: str | Non
 
 
 def command_paths(command: str) -> list[str]:
-    # Nested shell evaluation stays on the original conservative classifier.
-    if any(marker in command for marker in ('$(', '`', '<(', '>(')):
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        return [token for token in lexer if token.startswith('/')]
-    lexer = shlex.shlex(command, posix=True, punctuation_chars='();<>|&\n')
-    lexer.whitespace = ' \t\r'
+    # Shell parsing selects a route only; the original command remains verbatim.
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
-    lexer.commenters = ''
-    paths = []
-    program = None
-    redirect = False
-    literal = False
-    sed_script_seen = False
-    sed_file = False
-    sed_expression = False
-    readonly_address = re.compile(r'/(?:\\.|[^/\\])*/(?:,\+?[0-9]+)?[pPdDqQnNgGhHx=]?')
-    for token in lexer:
-        if token and all(char in ';&|()\n' for char in token):
-            program = None
-            redirect = literal = sed_script_seen = sed_file = sed_expression = False
-            continue
-        if token and any(char in '<>' for char in token) and all(char in ';&|()<>\n' for char in token):
-            redirect = True
-            continue
-        if redirect:
-            redirect = False
-        elif program is None:
-            program = PurePosixPath(token).name
-        elif program in {'printf', 'echo'}:
-            continue
-        elif program == 'curl':
-            if literal:
-                literal = False
-                continue
-            if token in {'--request-target', '-X', '--request'}:
-                literal = True
-                continue
-        elif program == 'sed':
-            if sed_file:
-                sed_file = False
-            elif token in {'-f', '--file'}:
-                sed_file = sed_script_seen = True
-                continue
-            elif token in {'-e', '--expression'}:
-                sed_expression = sed_script_seen = True
-                continue
-            elif token.startswith('-'):
-                if token not in {'-n', '--quiet', '--silent', '-E', '--regexp-extended', '-r', '-u', '-z', '-s', '--sandbox', '--debug', '-i', '--in-place'}:
-                    sed_script_seen = True
-                continue
-            elif sed_expression or not sed_script_seen:
-                sed_expression = False
-                sed_script_seen = True
-                if readonly_address.fullmatch(token):
-                    continue
-        if token.startswith('/'):
-            paths.append(token)
-    return paths
-
+    return [token for token in lexer if token.startswith('/')]
 
 
 def _failure(reason: str, target: str, *, possible_started: bool, detail: str = '') -> dict[str, Any]:
@@ -227,11 +167,36 @@ def _once(config: dict[str, Any], request: dict[str, Any], action: Callable[[], 
             if previous['identity_sha256'] != identity:
                 raise RuntimeError('HOST_ROUTING_EFFECT_COLLISION')
             return previous.get('result') or dict(_failure('ROUTED_EFFECT_RECONCILE_REQUIRED', request['target_host'], possible_started=True), route_id=request['route_id'])
-        _save(path, {'identity_sha256': identity, 'request': request, 'state': 'INTENT'})
-        # An exception, kill or broken SSH after INTENT leaves a durable hold.
-        result = action()
-        result = dict(result, route_id=request['route_id'])
-        _save(path, {'identity_sha256': identity, 'request': request, 'state': 'RESULT', 'result': result})
+        target = request['target_host']
+        local = target == config['host']
+        head = HEADS.get(target)
+        hop = None if local else head if head and config['host'] != head else target
+        audit = {
+            'invoked_at': datetime.now(timezone.utc).isoformat(),
+            'completed_at': None,
+            'provider_tool_route': {
+                'tool': 'bh.exec' if request['operation'] == 'exec' else 'bh.remote.' + request['operation'].replace('file_', 'file.', 1).replace('_', '-'),
+                'operation': request['operation'], 'source_host': config['host'],
+                'target_host': target, 'transport': 'local' if local else 'ssh',
+                'next_hop': hop,
+            },
+            'time_scope': 'CURRENT_ROUTED_ACTION_NOT_NATIVE_CHILD_LIFETIME',
+        }
+        record = {'identity_sha256': identity, 'request': request, 'state': 'INTENT', **audit}
+        _save(path, record)
+        # Never derive invocation/completion from receipt mtime. Exceptions keep
+        # the original INTENT hold, with truthful wrapper completion only.
+        try:
+            result = action()
+        except BaseException as exc:
+            _save(path, {**record, 'completed_at': datetime.now(timezone.utc).isoformat(),
+                         'wrapper_outcome': 'FAILED', 'error_type': type(exc).__name__})
+            raise
+        audit['completed_at'] = datetime.now(timezone.utc).isoformat()
+        if isinstance(result.get('native_audit'), dict):
+            audit['downstream'] = result['native_audit']
+        result = dict(result, route_id=request['route_id'], native_audit=audit)
+        _save(path, {**record, **audit, 'state': 'RESULT', 'result': result})
         return result
 
 
@@ -349,8 +314,6 @@ def _native_paths(config: dict[str, Any], request: dict[str, Any]) -> None:
     if request['operation'] == 'exec':
         paths.extend(command_paths(payload['command']))
     for path in paths:
-        if path in _STANDARD_DEVICE_PATHS:
-            continue
         resolved = Path(path).expanduser().resolve()
         if config['host'] != 'node-a' and not _under(str(resolved), str(Path.home().resolve())):
             raise PermissionError('HOST_ROUTING_SHARED_HOST_HOME_ONLY')

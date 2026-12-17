@@ -598,9 +598,13 @@ def tick(lease_seconds: int) -> dict[str, Any]:
     if not action:
         relay_events()
         return {"heartbeat": hb.get("ok"), "action": None}
+    aid = action.get("id") if isinstance(action, dict) else None
+    if type(aid) is not int or not 0 < aid <= 2**63 - 1:
+        jlog("result.unconfirmed", level="warn", payload={"reason": "CLAIM_ID_INVALID"})
+        return {"heartbeat": hb.get("ok"), "action": None, "result_ack": "unconfirmed"}
     verb, args = str(action.get("verb")), dict(action.get("args") or {})
-    args["_action_id"] = action["id"]
-    ref = f"action:{action['id']}"
+    args["_action_id"] = aid
+    ref = f"action:{aid}"
     jlog("verb.start", ref=ref, payload={"verb": verb, "args_digest": journal.digest(args), "args_keys": sorted(args.keys())})
     started = time.time()
     try:
@@ -608,14 +612,33 @@ def tick(lease_seconds: int) -> dict[str, Any]:
     except Exception as exc:  # never let one verb kill the resident
         result = {"ok": False, "error": f"{type(exc).__name__}:{exc}"}
     result["elapsed_s"] = round(time.time() - started, 2)
+    try:
+        result_digest = journal.digest(result)
+    except (TypeError, ValueError, RecursionError):
+        jlog("result.unconfirmed", ref=ref, level="warn", payload={"reason": "RESULT_ENCODING_UNAVAILABLE"})
+        return {"heartbeat": hb.get("ok"), "action": aid, "ok": False, "result_ack": "unconfirmed"}
     jlog("verb.refused" if str(result.get("error", "")).startswith(("VERB_REFUSED", "VERB_NOT_OFFERED")) else "verb.end", ref=ref,
          level="info" if result.get("ok") else "warn",
          payload={"verb": verb, "ok": bool(result.get("ok")), "rc": result.get("rc"), "elapsed_s": result["elapsed_s"],
-                  "error": result.get("error"), "result_digest": journal.digest(result)})
-    api("/api/bh-engine/sentinel/result", {"machine_id": machine_id(), "action_id": action["id"],
-                                          "ok": bool(result.get("ok")), "result": result})
+                  "error": result.get("error"), "result_digest": result_digest})
+    succeeded = bool(result.get("ok"))
+    state = "done" if succeeded else "failed"
+    try:
+        receipt = api("/api/bh-engine/sentinel/result", {"machine_id": machine_id(), "action_id": aid,
+                                                         "ok": succeeded, "result": result})
+    except (OSError, TimeoutError):
+        jlog("result.unconfirmed", ref=ref, level="warn", payload={"reason": "RESULT_TRANSPORT_UNCERTAIN"})
+        raise
+    except ValueError:
+        receipt = {}
+    acknowledged = (receipt.get("ok") is True and type(receipt.get("id")) is int
+                    and receipt["id"] == aid and receipt.get("state") == state)
+    jlog("result.acknowledged" if acknowledged else "result.unconfirmed", ref=ref,
+         level="info" if acknowledged else "warn",
+         payload={"state": state, "result_digest": result_digest})
     relay_events()
-    return {"heartbeat": hb.get("ok"), "action": action["id"], "ok": result.get("ok")}
+    return {"heartbeat": hb.get("ok"), "action": aid, "ok": succeeded and acknowledged,
+            "result_ack": "acknowledged" if acknowledged else "unconfirmed"}
 
 
 def serve(interval: float, lease_seconds: int) -> None:
@@ -630,8 +653,8 @@ def serve(interval: float, lease_seconds: int) -> None:
                 jlog("transport.recovered", payload={"after_backoff_s": backoff})
             backoff = interval
             print(json.dumps({"t": int(time.time()), **out}), flush=True)
-            if out.get("action") is not None:
-                continue  # drain: claim again immediately after an action
+            if out.get("result_ack") == "acknowledged":
+                continue  # drain only after the server acknowledges the result
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
             backoff = min(backoff * 2, 300)
             if not degraded:  # journal the edge, not every retry

@@ -31,13 +31,17 @@ from typing import Any, Iterable, Mapping
 
 
 _WORK_ROOT = Path(__file__).resolve().parents[4]
-_WPT_SCRIPT_DIR = _WORK_ROOT / ".bh" / "scripts" / "wpt"
-if str(_WPT_SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(_WPT_SCRIPT_DIR))
-
-from wpt_core import row_generation as _wpt_row_generation  # noqa: E402
-from wpt_reader import WPT_FIELDS, read_wpt_rows  # noqa: E402
-from wpt_registry_path import resolve_wpt_registry  # noqa: E402
+# Workbench -> body adapter (bh_body.py at the Workbench root; see body-interface.json).
+import sys as _sys_wb
+from pathlib import Path as _P_wb
+_WB_ROOT = str(_P_wb(__file__).resolve().parents[2])
+if _WB_ROOT not in _sys_wb.path:
+    _sys_wb.path.append(_WB_ROOT)
+import bh_body  # noqa: E402
+_wpt_row_generation = bh_body.body_module("wpt_core").row_generation
+WPT_FIELDS = bh_body.body_module("wpt_reader").WPT_FIELDS
+read_wpt_rows = bh_body.body_module("wpt_reader").read_wpt_rows
+resolve_wpt_registry = bh_body.body_module("wpt_registry_path").resolve_wpt_registry
 
 
 CONTRACT_ID = "Shrike.Workbench.SeatTargetWorktreeSameGenerationContract.20260806"
