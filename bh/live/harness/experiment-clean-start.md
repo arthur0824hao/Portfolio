@@ -20,3 +20,10 @@ PO-Heron 細則（PO 可改）：
   - 同設定重跑用同名，以 EP run id 區分；seed 只有在它是實驗矩陣的一軸時才進 VARIANT；評測哪個 checkpoint 寫在評測收據。
   - 既有名稱照用：EXP_REPRO_TAGSPEECH_AMI（舊 run，registry 註記 DIAG、MAXCUTS1、起點不乾淨）、EXP_REPRO_TAGSPEECH_AMI_CLEAN_START（Arthur 2026-10-14 13:15 核准）。
 - 分工：規則＝PO-Heron（harness）；EP 的實作與 runtime（起點清單擋 admission、第 0 步評測自動跑、命名檢查）＝Study-Goose；實驗設計、EP 設計審查、結果判讀＝Study-Heron。
+
+### Study 正式訓練的停止與判讀（2026-12-18）
+
+- 正式訓練採 dev early stopping。起點清單先固定 train 範圍與可用筆數、step 0 基線、對照、dev 主指標與方向、min_delta、驗證間距、warmup、最小曝光、最少驗證次數、patience、可續跑的安全上限、選模或平均規則，以及任務指標與判準。預留至少一次完整資料覆蓋及足夠驗證機會，讓 patience 能觸發。復現沿用原配方，衝突處另記固定預算復現與正式訓練的差異。短試跑只作 DIAG／SMOKE。
+- 收據分列 EP 執行狀態、停訓證據與結論範圍。記實際覆蓋、成功更新、每次 dev 結果、最佳及末次 checkpoint、停止原因、實際評分權重與任務指標。續跑保留 optimizer、scheduler、最佳值與耐心計數。test 僅做最終評測。
+- 先核對是否達預定最小曝光、最少驗證次數與 dev 停訓條件。僅達上限、技術中斷、曝光不足或缺停止證據時，只報同預算觀察並標待驗。不得據此肯定或否決方法、替換 backbone 或從 PRRT/G 刪除假說。
+- 再核對選定權重與同口徑對照的任務評測。只有兩項核對都通過，才能在受測條件內判斷有無改善。EP 完成、單看 loss 或觸發 patience 都不足以判斷。純推論與固定輸出重評另列，只報該評測範圍，不推論上游收斂。

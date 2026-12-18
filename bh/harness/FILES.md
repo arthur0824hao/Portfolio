@@ -21,7 +21,7 @@
 | docs | [circuit-id.md](./docs/circuit-id.md) | 9 | IR｜Circuit 多 ID；circuit 是 circuit:L2、議題是 circuit:L1 |
 | docs | [collab-repo-pr-endpoint.md](./docs/collab-repo-pr-endpoint.md) | 10 | IR｜協作 repo 的 PR 終點 |
 | docs | [design-figma.md](./docs/design-figma.md) | 16 | IR｜Figma 設計流程 |
-| docs | [experiment-clean-start.md](./docs/experiment-clean-start.md) | 23 | IR｜實驗起點要乾淨 |
+| docs | [experiment-clean-start.md](./docs/experiment-clean-start.md) | 30 | IR｜實驗起點要乾淨 |
 | docs | [fix-at-source.md](./docs/fix-at-source.md) | 14 | IR｜源頭修正（覆蓋式更新） |
 | docs | [github-locator.md](./docs/github-locator.md) | 9 | IR｜GitHub 定位寫 <repo>:<branch> |
 | docs | [husk-runtime-omp.md](./docs/husk-runtime-omp.md) | 10 | husk 執行環境（harness.husk） |
@@ -36,7 +36,7 @@
 | docs | [PROPOSED.md](./docs/PROPOSED.md) | 44 | proposed.*｜通用規格（任何 domain、任何席位） |
 | docs | [RETIRED-SEATS.json](./docs/RETIRED-SEATS.json) | 13 | "schema": "bh/retired-seats/v1", |
 | docs | [HARNESS.json](./docs/HARNESS.json) | 338 | "approval_id": "ARTHUR-ACP-LOOM-20260922-PO-HARNESS-GOVERNANCE-V1", |
-| docs | [REVISION.json](./docs/REVISION.json) | 18 | "schema": "bh/harness-revision/v1", |
+| docs | [REVISION.json](./docs/REVISION.json) | 17 | "schema": "bh/harness-revision/v1", |
 
 這次沒有公開 2 個檔（只列檔名與原因，不列內容）：
 

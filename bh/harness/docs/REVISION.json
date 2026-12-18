@@ -1,18 +1,17 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "495a21b88aa273935034d2959530019a45b23fe3dbad6043368ca23c62b01617",
+  "revision": "f73de7ae99d657b9f97a76f4ed9d6bd27a8c518f8eb022d323bc41494fce4fc8",
   "parents": [
-    "b01ea4bae4121da6fef313725a6210419c8ad12e9a1a12ba8d967e208270c834"
+    "495a21b88aa273935034d2959530019a45b23fe3dbad6043368ca23c62b01617"
   ],
-  "release_label": "MIRROR-EDIT-20261218T041002",
+  "release_label": "MIRROR-EDIT-20261218T133707",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "HarnessMirror.Harness.MirrorEdit.20261218T041002342906",
-  "author": "HarnessMirror",
-  "created_at": "2026-12-18T04:10:02+0800",
+  "request_id": "PO-Goose.Harness.MirrorEdit.20261218T133707146413",
+  "author": "PO-Goose",
+  "created_at": "2026-12-18T13:37:07+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 GLOBAL/modules/分工.md、RML/LEDGER.json。rollback＝current 指回 b01ea4bae4121da6fef313725a6210419c8ad12e9a1a12ba8d967e208270c834",
+  "change": "外層直接修改：改 GENERAL/IR/experiment-clean-start.md。rollback＝current 指回 495a21b88aa273935034d2959530019a45b23fe3dbad6043368ca23c62b01617",
   "changed_files": [
-    "GLOBAL/modules/分工.md",
-    "RML/LEDGER.json"
+    "GENERAL/IR/experiment-clean-start.md"
   ]
 }
