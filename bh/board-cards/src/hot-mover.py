@@ -246,6 +246,8 @@ def metabolize(dry):
             t = p.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             continue
+        if p.parent == HOT / "slides" or place(p, t) == "slides":
+            continue  # WB owns slide lanes, including legacy files.
         if _fm_field(t, "欄") != "Accepted":
             continue
         if str(_fm_field(t, "常駐") or "").strip().strip('"').lower() in ("true", "是", "yes"):
@@ -293,6 +295,9 @@ def cold_guard(dry):
     if not COLD_H.is_dir():
         return rows
     for p in sorted(COLD_H.iterdir()):
+        # Named cold shelves. Continue reporting files masquerading as directories.
+        if p.name in {"slides","卷"} and p.is_dir() and not p.is_symlink():
+            continue
         if p.name in COLD_ALLOW or CONFLICT.search(p.name):
             continue
         ln = lane(p) if p.is_file() and p.suffix == ".md" else None
@@ -469,6 +474,8 @@ def resident_keep(dry):
                 t = p.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 continue
+            if p.parent == HOT / "slides" or place(p, t) == "slides":
+                continue  # WB owns slide lanes, including legacy files.
             if not t.startswith("---\n") or not _is_resident(t):
                 continue
             ln = lane(p)
@@ -519,6 +526,8 @@ def auto_accept(dry):
             t = p.read_text(encoding="utf-8"); age_h = (now - p.stat().st_mtime) / 3600
         except (OSError, UnicodeError):
             continue
+        if p.parent == HOT / "slides" or place(p, t) == "slides":
+            continue  # WB owns slide lanes, including legacy files.
         if lane(p) != "Processed" or age_h < BACKLOG_H:
             continue
         resident = str(_fm_field(t, "常駐") or "").lower() in ("true", "是", "yes")
@@ -664,6 +673,9 @@ def main():
         _beat(node)
     rows = conflicts(dry)
     rows += cold_guard(dry)
+    # Older clients can write an old edition after migration. Never merge answers blindly.
+    if (HUMAN/"投影片標註").exists():
+        rows.append({"cold_alert":"投影片標註","reason":"舊播放器寫回 human 根，逐版核對 cold/slides/投影片標註，保留兩份"})
     rows += mirror_scrumban(dry)
     rows += ensure_answer_block(dry)
     rows += resident_keep(dry)  # p1212-resident-keep：常駐卷不收，先於代收
@@ -686,6 +698,8 @@ def main():
             try:
                 if not p.is_file():
                     continue
+                if d == HOT / "slides":
+                    continue  # WB owns slide lanes, including legacy files.
                 ln = lane(p)
                 if ln in want:
                     r = move(p, to or HOT / place(p), dry); r["lane"] = ln; rows.append(r)
