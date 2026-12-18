@@ -1,11 +1,11 @@
 {
  "harness": {
-  "revision": "f73de7ae99d6",
-  "revisions_kept": 208,
+  "revision": "a89dd6a92843",
+  "revisions_kept": 209,
   "global_rule_tags": 155,
   "global_lines": 372,
   "ir_rules": 20,
-  "contracts": 23
+  "contracts": 24
  },
  "p_and_r": {
   "ledgers": 35,
