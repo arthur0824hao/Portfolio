@@ -36,7 +36,7 @@
 | docs | [PROPOSED.md](./docs/PROPOSED.md) | 44 | proposed.*｜通用規格（任何 domain、任何席位） |
 | docs | [RETIRED-SEATS.json](./docs/RETIRED-SEATS.json) | 13 | "schema": "bh/retired-seats/v1", |
 | docs | [HARNESS.json](./docs/HARNESS.json) | 338 | "approval_id": "ARTHUR-ACP-LOOM-20260922-PO-HARNESS-GOVERNANCE-V1", |
-| docs | [REVISION.json](./docs/REVISION.json) | 25 | "schema": "bh/harness-revision/v1", |
+| docs | [REVISION.json](./docs/REVISION.json) | 23 | "schema": "bh/harness-revision/v1", |
 
 這次沒有公開 2 個檔（只列檔名與原因，不列內容）：
 

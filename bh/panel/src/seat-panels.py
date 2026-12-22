@@ -57,6 +57,54 @@ def last_read(kind, seat):
     return best
 
 
+def tracker_circuit(seat):
+    """Read Main's live loops without promoting late edits to older rounds."""
+    try:
+        lines = (OB / "Main/human/cold/tracker/circuits.md").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return None
+    groups, header = {}, None
+    for line in lines:
+        if not line.startswith("|"):
+            continue
+        cells = [v.strip() for v in line.strip().strip("|").split("|")]
+        if cells[0] == "circuit_id":
+            header = cells
+        elif header and len(cells) == len(header):
+            row = dict(zip(header, cells))
+            if row.get("Owner") and cells[0] and not cells[0].startswith("---"):
+                groups.setdefault(cells[0], []).append(row)
+
+    active = []
+    for key, rows in groups.items():
+        def order(r):
+            try:
+                stamp = datetime.fromisoformat(r.get("更新") or r.get("_edited") or "").timestamp()
+            except (ValueError, OverflowError, OSError):
+                stamp = 0
+            return stamp, r.get("狀態") not in closed, number(r)
+        def number(r):
+            val = r.get("loop", "")
+            return int(val) if val.isdecimal() else 0
+        closed = {"完成", "暫停", "已封存", "停用"}
+        latest = max(rows, key=order)
+        if latest["Owner"] != seat:
+            continue
+        cohort = [r for r in rows if r["Owner"] == seat]
+        if all(number(r) for r in cohort):
+            latest = max(cohort, key=lambda r: (number(r), order(r)))
+        for r in cohort:
+            if (r.get("loop") != latest.get("loop") or not r.get("狀態")
+                    or r["狀態"] in closed or not r.get("目前階段")):
+                continue
+            phase = r["目前階段"].split("｜")[0][:42]
+            label = " · ".join(filter(None, [key, "第" + r["loop"] + "輪" if r.get("loop") else "",
+                                           phase, r["狀態"]]))
+            if label not in active:
+                active.append(label)
+    return "、".join(active) or None
+
+
 def circuit(kind, seat):
     try:
         d = json.loads((WORK / ".bh/Thread" / kind / seat / "Plan/CURRENT.json").read_text(encoding="utf-8"))
@@ -181,6 +229,9 @@ def view_block(kind, seat):
 def render(kind, seat, trees, stalls, now, old):
     lr = old["read_time"] if "read_time" in old else last_read(kind, seat)
     cir, cir_at, nxt = circuit(kind, seat)
+    live = tracker_circuit(seat) if kind == "Goose" else None
+    if live:
+        cir, cir_at = live + "（Main 流程表）", None
     L = ["---", f"seat: {seat}", f"kind: {kind}", "view: read", "generated_by: .bh/scripts/po/seat-panels.py", f"updated: {now}", "---", "",
          f"# {seat}", "", f"更新：{now[:16].replace('T', ' ')}　這頁自動產生、只讀；要改想看的東西，改 Harness WORKTIME 的 view（見最下面）。", ""]
     L += [f"[[human/cold/席位工作台/{seat}|開啟可自行編排的工作台]]", ""]

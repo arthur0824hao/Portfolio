@@ -1,24 +1,23 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "d823c9651525da25f56750335cde8edd1372df39799395db0e3cb248e57588e4",
+  "revision": "677d26f1674e389f43c534ce285a8e28318fde04e447f77f67cf878b93943185",
   "parents": [
-    "108b7dae781c1bc4a14ed7c83d2e74980451e00236828b2ef133c93444e6403e"
+    "d823c9651525da25f56750335cde8edd1372df39799395db0e3cb248e57588e4"
   ],
-  "release_label": "Wren-Thread-20261222",
+  "release_label": "MIRROR-EDIT-20261222T200216",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Goose.Harness.WrenSeats.20261222T011419724366",
+  "request_id": "PO-Goose.Harness.MirrorEdit.20261222T200216799201",
   "author": "PO-Goose",
-  "created_at": "2026-12-22T01:14:19+0800",
-  "approval_basis": "Arthur 直接指定在 Goose 立即登錄 School-Wren、Portal-Wren 及本機收件目錄。",
-  "change": "增補兩席、別名、角色與按席讀取項目。既有權限及排程不變。",
+  "created_at": "2026-12-22T20:02:16+0800",
+  "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
+  "change": "外層直接修改：改 CLUSTER/Goose/GENERAL.md、GLOBAL/GLOBAL.md、GLOBAL/SOURCES.md、GLOBAL/modules/分工.md、PERSONAS/Goose/PO-Goose/PERSONA.md、PERSONAS/Goose/Study-Goose/PERSONA.md、REGISTRY/CURRENT-SEATS.json。rollback＝current 指回 d823c9651525da25f56750335cde8edd1372df39799395db0e3cb248e57588e4",
   "changed_files": [
-    "CLUSTER/Wren/GENERAL.md",
-    "INJECTION/CURRENT.json",
-    "PERSONAS/Wren/Portal-Wren/PERSONA.md",
-    "PERSONAS/Wren/Portal-Wren/ROLE.json",
-    "PERSONAS/Wren/School-Wren/PERSONA.md",
-    "PERSONAS/Wren/School-Wren/ROLE.json",
-    "REGISTRY/ACTOR-ALIASES.json",
+    "CLUSTER/Goose/GENERAL.md",
+    "GLOBAL/GLOBAL.md",
+    "GLOBAL/SOURCES.md",
+    "GLOBAL/modules/分工.md",
+    "PERSONAS/Goose/PO-Goose/PERSONA.md",
+    "PERSONAS/Goose/Study-Goose/PERSONA.md",
     "REGISTRY/CURRENT-SEATS.json"
   ]
 }
