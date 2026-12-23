@@ -19,7 +19,13 @@ PO-Heron 細則（PO 可改）：
   - VARIANT＝與標準設定的差異，每個差異一個「名稱＋值」token（LR3E5、BS1、MAXCUTS1、STEP100、SEED2、CLEANSTART），多個照字母序以底線連接；空白＝標準設定。
   - 同設定重跑用同名，以 EP run id 區分；seed 只有在它是實驗矩陣的一軸時才進 VARIANT；評測哪個 checkpoint 寫在評測收據。
   - 既有名稱照用：EXP_REPRO_TAGSPEECH_AMI（舊 run，registry 註記 DIAG、MAXCUTS1、起點不乾淨）、EXP_REPRO_TAGSPEECH_AMI_CLEAN_START（Arthur 2026-10-14 13:15 核准）。
-- 分工：規則＝PO-Heron（harness）；EP 的實作與 runtime（起點清單擋 admission、第 0 步評測自動跑、命名檢查）＝Study-Goose；實驗設計、EP 設計審查、結果判讀＝Study-Heron。
+- 分工依現役名冊、本人派工及執行權。Study-Goose 負責研究與 EP 實作及運行，實作由未參與的合格審查者覆核。舊席名稱不授予送件權。
+
+### Study 的實驗派工與回收（Arthur 2026-12-18）
+
+- 「同時跑」表示各組獨立送進 EP，研究判讀的先後不限制送件。Study-Goose 先按原件去重，每組核正式入列回執及實驗 ID 即完成該組送件。草稿或驗證通過不算入列。收據不明先對帳，不重送。
+- 入列後回研究。容量、順序與啟動由 EP 管理，不盯 PID 或啟動時間，不輪詢、計算容量、改優先序或自行觸發「立刻跑」。即使第二組尚無 run ID，兩組均有正式入列證據就可結束派工。Arthur 明確要求立即啟動時另依授權操作，須核當次 run 及實際啟動證據。
+- 分開回報已入列、已啟動及已有實測。收到結果後核 run、權重、指標與用時，再按下節判讀。正常等待不算故障，明確故障另案修復、回歸並 BP。
 
 ### Study 正式訓練的停止與判讀（2026-12-18）
 
