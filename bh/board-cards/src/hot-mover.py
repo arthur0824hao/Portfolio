@@ -5,10 +5,10 @@ Obsidian.Main:human/hot/ 只放輪到 Arthur 的卡：
   hot 裡 欄＝Processed／Issue&&Agenda（輪到寫的席位） → 移到 scrumban/processing/
   processing 裡 欄＝Ready／Active（又輪到 Arthur）     → 移回 human/hot/
 Accepted 照 R131L127 由寫的席位代謝，不在這裡搬。worktime 兩個資料夾都讀，席位照樣收得到卡。
-由 Arthur 改卡的那台（.bh/Thread/.cluster/EDIT-NODE.json 指定，沒有就等於主節點）搬並寫心跳；主節點只在它心跳超過 10 分鐘時接手（PR-PO-Heron-422，PO-Heron r1668；原 r1574 只在主節點跑）；panel.py 每次 head／放行後呼叫。
+只有 EDIT-NODE.json 明確指定的編輯機可離線搬卡。心跳僅供觀察，換機要先確認舊編輯機已停寫。
     python3 hot-mover.py [--dry-run]
 """
-import time, json, os, re, socket, sys, time
+import json, os, re, socket, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # hot_place 在本資料夾；被測試以 importlib 載入時也找得到
@@ -19,7 +19,7 @@ from hot_place import place, hot_dirs, SUBDIRS  # noqa: E402  p1209 hot 分 卷�
 WORK = Path(os.environ.get("WORK_ROOT") or Path.home() / "Work")
 HUMAN = Path(os.environ.get("OBSIDIAN_MAIN_VAULT") or WORK / "Obsidian/Main") / "human"
 HOT, PROC = HUMAN / "hot", HUMAN.parent / "scrumban" / "processing"  # Arthur 11-26 16:50 WB「human下只留 hot 跟 cold」（PO-Heron r1565）
-OUT_LANES = {"Processed", "Issue&&Agenda"}
+OUT_LANES = {"Processed", "Issue&&Agenda", "I&A", "Arthur 已回"}
 BACK_LANES = {"Ready", "Active"}
 # Arthur 2026-11-23 15:20 WB「啊accpted怎麼沒人收」（PO-Heron r1475）：欄＝Accepted 的卡自動收到 scrumban/accepted/。
 ACC_LANES = {"Accepted"}
@@ -69,7 +69,7 @@ def _arthur_fields(t):
     if t.startswith("---\n") and end < 0:
         return None  # r1658（PO-Goose e5b11e9e95ae）：frontmatter 開了沒關＝截斷，無法核對
     _bind = re.findall(r"INPUT\[[^\]\n]*?:([^\]\s:]+)\]", t)
-    keys = {"其他", "選擇"} | {k.split(".")[0] for k in _bind}
+    keys = {"其他", "選擇", "作答", "討論", "留言", "Arthur留言", "附件", "標註", "段落問題"} | {k.split(".")[0] for k in _bind}
     try:
         import yaml
         fm = yaml.safe_load(t[4:end]) if end > 0 else {}
@@ -313,6 +313,40 @@ def cold_guard(dry):
     return rows
 
 
+def _answer_tail(text, template):
+    """Only narrow the newly generated control for an explicit FYI result card."""
+    if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+        return template
+    head, body = text[4:].split("\n---\n", 1)
+    try:
+        import yaml
+        fm = yaml.safe_load(head)
+        node = yaml.compose(head, Loader=yaml.SafeLoader)
+        if not isinstance(fm, dict) or len(node.value) != len(fm) or any(k.value == "<<" for k, _ in node.value):
+            return template
+    except Exception:
+        return template
+    if (fm.get("分類") != "result" or fm.get("類") != "Human" or
+            fm.get("常駐", False) is not False or "kind" in fm or "卷種" in fm or
+            fm.get("選擇", []) not in ([], ["LGTM"]) or
+            any(re.search(r"選項|選單|題目|作答|決策|choices?|options?|^回報[.．]", str(k), re.I) for k in fm)):
+        return template
+    visible = re.split(r"(?m)^## (?:歷史|先前)(?:[ \t].*)?$", body, 1)[0]
+    # The first substantive line must opt in. Do not infer a policy from missing copy.
+    first = next((x.strip() for x in visible.splitlines() if x.strip() and not x.startswith("# ")
+                  and not re.fullmatch(r"## 最新(?:（[^）]*）)?", x.strip())), "")
+    if first not in ("要你做：無（純知會）", "要你做：無（純知會）。", "Arthur 不用動手。", "Arthur 不用動手（純知會）。"):
+        return template
+    if re.search(r"[?？]|INPUT\[|選項|請選|請答|要選|回答下列|是[／/或、]否|是[：:]|否[：:]|"
+                 r"請(?:你|您| Arthur)|要你做[：:](?!無（純知會）)|請回|請勾|選擇|方案|是否|核可|同意|拒絕|[甲乙丙丁①②③④][、:：.]|"
+                 r"(?<![A-Za-z0-9])[A-D](?![A-Za-z0-9])|選擇題|決定|核准|放行|二選一", visible, re.I):
+        return template
+    old = "INPUT[multiSelect(option(LGTM), option(是), option(否), option(A), option(B), option(C), option(D)):選擇]"
+    if template.splitlines().count(old) != 1:
+        return template
+    return template.replace(old, "INPUT[multiSelect(option(LGTM)):選擇]", 1)
+
+
 def ensure_answer_block(dry):
     """Arthur 2026-11-22 16:07「action卡下面該有的也要有阿」：hot／processing 的卡缺範本下半段（狀態按鈕、回答欄、目前表）就自動補上（PO-Heron r1406）。"""
     tpl = next((d / "Humanban 卡（hot 同用）.md" for d in (HOT.parent.parent / "模板", HOT.parent.parent / "模板") if (d / "Humanban 卡（hot 同用）.md").exists()), HOT.parent.parent / "模板" / "Humanban 卡（hot 同用）.md")
@@ -353,11 +387,12 @@ def ensure_answer_block(dry):
                     continue
                 _tmp = p.with_name("." + p.name + ".hm-tmp")
                 _mh = re.search(r"(?m)^## (歷史|先前)", t)
-                _tail = (tail_cur if not re.search(r"(?m)^## 目前", t) else "") + tail  # 每張卡各算，不累加
+                card_tail = _answer_tail(t, tail) if d.name != "卷" and "卷｜" not in p.name else tail
+                _tail = (tail_cur if not re.search(r"(?m)^## 目前", t) else "") + card_tail  # 每張卡各算，不累加
                 _new = (t[:_mh.start()].rstrip() + "\n\n" + _tail + "\n" + t[_mh.start():]) if _mh else (t.rstrip() + "\n\n" + _tail + "\n## 歷史\n\n沒有。\n")
                 _ma = re.search(r"(?m)^## (回答|狀態)[ \t]*$", t)
                 if _ma:  # r1656c（PO-Goose d52e8dbab0d6）：卡已有回答段（只有人寫的字、沒有控制）→ 控制併進原回答段，不另開第二個回答，人寫的字原樣留著
-                    _ctrl = tail.split("\n", 1)[1] if "\n" in tail else ""
+                    _ctrl = card_tail.split("\n", 1)[1] if "\n" in card_tail else ""
                     if re.search(r"(?m)^### 你的回答與狀態", t):
                         _ctrl = _ctrl.split("### 你的回答與狀態")[0]
                     _pre = t[:_ma.start()]
@@ -528,16 +563,21 @@ def auto_accept(dry):
             continue
         if p.parent == HOT / "slides" or place(p, t) == "slides":
             continue  # WB owns slide lanes, including legacy files.
-        if lane(p) != "Processed" or age_h < BACKLOG_H:
+        current_lane=lane(p)
+        if current_lane not in OUT_LANES or (current_lane=="Processed" and age_h < BACKLOG_H):
             continue
         resident = str(_fm_field(t, "常駐") or "").lower() in ("true", "是", "yes")
         f = _arthur_fields(t)
         sel = f.get("選擇") if isinstance(f, dict) else None
         lgtm_only = isinstance(sel, list) and all(str(x).strip().upper() == "LGTM" for x in sel)
         blank = isinstance(f, dict) and all(k == "選擇" for k in f) and (sel in (None, []) or lgtm_only) and not _arthur_marks(t)
+        if current_lane!="Processed":blank=False
         item = {"card": p.name, "writer": _fm_field(t, "writer"), "管理 PO": _fm_field(t, "管理 PO"),
                 "age_h": round(age_h, 1), "arthur_wrote": not blank, "resident": resident}
-        if blank and not resident and age_h >= AUTO_ACCEPT_H and _writer_disabled(item["writer"]):
+        item["lane"]=current_lane
+        if (current_lane=="Processed" and blank and not resident and age_h >= AUTO_ACCEPT_H
+                and _writer_disabled(item["writer"]) and _fm_field(t, "分類") in {"report","result"}
+                and not re.search(r'(?m)^#{1,6} .*留言|!\[|\[\[.*\.(png|jpg|pdf)',t)):
             stamp = "hot-mover " + time.strftime("%m-%d %H:%M") + " 代收（Processed 沒寫字超過 %d 小時；P&R-PO-Heron-436）" % AUTO_ACCEPT_H
             end = t.find("\n---", 4)
             fm = re.sub(r'^欄:.*$', "欄: Accepted", t[4:end], count=1, flags=re.M)
@@ -573,79 +613,48 @@ def auto_accept(dry):
 
 
 def _is_primary_node():
-    """單例寫入者跟著 PRIMARY.json 走（R131L42、R131L120）；讀不到指標時沿舊行為只認 node-a。"""
-    import json as _json, socket as _socket
-    h = (os.environ.get("BH_NODE") or _socket.gethostname()).lower()
-    node = "node-a" if (h == "node-a" or h.startswith("node-a")) else h.split(".")[0]
+    """Use the actual host. Losing the pointer is not a promotion."""
+    node=socket.gethostname().lower().split('.')[0]
     try:
-        prim = _json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))["primary"].lower()
+        from continuity.node import read
+        doc=read(WORK/'.bh/Thread/.cluster/PRIMARY.json')
+        prim=doc['primary']
+        if (type(doc['term']) is not int or doc['term']<1
+                or [k for k,v in doc['members'].items() if v['role']=='primary']!=[prim]):
+            raise ValueError()
     except Exception:
-        prim = "node-a"
-    return node == prim, node, prim
+        prim=''
+    return node==prim,node,prim
 
 
-# PR-PO-Heron-422（Arthur 討論卷 syncanswer「不應該等主節點hotmover  是這裡就要hot move  然後reverse給主節點 主節點再diffuse」）：
-# 搬卡由 Arthur 改卡的那台（預設 node-a）負責，每次跑寫心跳；主節點只在心跳超過 STALE_S 秒（或沒有心跳）時接手。
+# The designated editor can work independently. Heartbeats are evidence of
+# progress, never an exclusive lease or proof that the editor stopped writing.
 HB = WORK / "Obsidian/BH/agent/hot-mover/heartbeat.json"
 def _edit_node():
-    """改卡節點跟指標檔 .bh/Thread/.cluster/EDIT-NODE.json 走（同 PRIMARY.json，R131L189 不綁定任何機器）；沒有指標就等於主節點。"""
-    if os.environ.get("BH_HOT_MOVER_EDIT_NODE"):
-        return os.environ["BH_HOT_MOVER_EDIT_NODE"].lower()
     try:
-        return json.loads((WORK / ".bh/Thread/.cluster/EDIT-NODE.json").read_text(encoding="utf-8"))["edit_node"].lower()
-    except Exception:
-        try:
-            return json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_text(encoding="utf-8"))["primary"].lower()
-        except Exception:
-            return ""
-EDIT_NODE = _edit_node()
-STALE_S = int(os.environ.get("BH_HOT_MOVER_STALE_S") or 900)  # 12-07 PO-Heron 21:26：600→900（Syncthing 同步心跳約慢 5～10 分）
-_NODE = {}
-
-
-def _live_heartbeat():
-    """12-07 PO-Heron 21:26：主節點先 ssh 直讀改卡節點本機的心跳（不經 Syncthing）；讀不到回 None，改用同步檔＋門檻。"""
-    if not EDIT_NODE or os.environ.get("BH_HOT_MOVER_NO_SSH") == "1":
-        return None
-    import subprocess
-    try:
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", EDIT_NODE,
-                            "cat Work/Obsidian/BH/agent/hot-mover/heartbeat.json"], capture_output=True, text=True, timeout=12)
-        if r.returncode == 0:
-            hb = json.loads(r.stdout)
-            if hb.get("node") == EDIT_NODE:
-                return hb
+        from continuity.node import read
+        d=read(WORK/'.bh/Thread/.cluster/EDIT-NODE.json')
+        if d['schema']=='bh/cluster-edit-node/v1' and re.fullmatch('[a-z][a-z0-9-]{0,30}',d['edit_node']):
+            return d['edit_node']
     except Exception:
         pass
-    return None
+    return ""
 
+EDIT_NODE = _edit_node()
+STALE_S = int(os.environ.get("BH_HOT_MOVER_STALE_S") or 900)
+_NODE = {}
 
-def _writer_decision(node, prim, now=None, hb_path=None):
-    """回 (要不要搬, 原因)。改卡那台永遠搬；主節點在改卡那台心跳過期時接手；其他節點不搬。"""
-    now = time.time() if now is None else now
-    hb_path = Path(hb_path or HB)
-    if node == EDIT_NODE:
-        return True, "edit-node"
-    age, src = None, "同步檔"
-    if node == prim:
-        live = _live_heartbeat() if hb_path == Path(HB) else None
-        if live is not None:
-            try:
-                age, src = now - float(live["epoch"]), "ssh 直讀"
-            except Exception:
-                age = None
-    if age is None:
-        try:
-            hb = json.loads(hb_path.read_text(encoding="utf-8"))
-            if hb.get("node") == EDIT_NODE:
-                age = now - float(hb["epoch"])
-        except Exception:
-            age = None
-    if node == prim:
-        if age is None or age > STALE_S:
-            return True, "primary-takeover（%s 心跳%s，%s）" % (EDIT_NODE, "沒有" if age is None else "已 %d 秒" % age, src)
-        return False, "%s 心跳 %d 秒內（%s），由它搬" % (EDIT_NODE, age, src)
-    return False, "本機不是改卡節點也不是主節點"
+def _writer_decision(node,prim,now=None,hb_path=None):
+    if not EDIT_NODE:return False,'改卡節點待核，保留現況'
+    if node==EDIT_NODE:return True,'edit-node'
+    if node!=prim:return False,'本機未持有改卡權'
+    now=time.time() if now is None else now
+    try:
+        hb=json.loads(Path(hb_path or HB).read_text(encoding='utf-8'))
+        if hb['node']==EDIT_NODE and 0<=now-float(hb['epoch'])<=STALE_S:
+            return False,'由改卡節點處理'
+    except (OSError,ValueError,KeyError,TypeError,OverflowError):pass
+    return False,'改卡節點心跳待核，須確認舊端停寫及正式換任後再接手'
 
 
 def _beat(node, hb_path=None):
@@ -670,6 +679,9 @@ def main():
     if not dry and not ok:
         print("HOT_MOVER SKIP：%s（本機 %s，主節點 %s，改卡節點 %s）" % (why, node, prim, EDIT_NODE)); return 0
     if not dry and why == "edit-node":
+        if _edit_node()!=node:
+            print('HOT_MOVER HOLD：改卡節點已變更')
+            return 0
         _beat(node)
     rows = conflicts(dry)
     rows += cold_guard(dry)

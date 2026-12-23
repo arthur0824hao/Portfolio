@@ -8,7 +8,7 @@
 | src | [harness-aligned.py](./src/harness-aligned.py) | 108 | Checkbook: 0 identical, 1 different, no number if unreadable. Never a seat receipt.""" |
 | src | [primary-lease.py](./src/primary-lease.py) | 241 | Lease health observer. This legacy process has no writer-fencing or |
 | src | [claim-lint.py](./src/claim-lint.py) | 66 | claim-lint（PO-Heron r1692）：GLOBAL 裡宣告系統會自己做的事，檢查書要有 claim 指到它的 R131L 編號。 |
-| src | [checkbook.py](./src/checkbook.py) | 337 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
+| src | [checkbook.py](./src/checkbook.py) | 390 | 檢查書 runner（PO-Heron r1687；Arthur 12-06 04:28「第一題就加個檢查書吧 登陸測試 並且也要進行代謝」）。 |
 | src | [return-lint.py](./src/return-lint.py) | 1021 | Lint one reply (Markdown file) against the current Harness/RETURN-STRUCTURE.md before it is sent. |
 | src | [registry-coverage.py](./src/registry-coverage.py) | 57 | registry-coverage — 物件註冊表覆蓋檢查（PO-Heron r1561）。 |
 | src | [harness-project.py](./src/harness-project.py) | 460 | harness-project.py -- bh harness-project: render .bh/config/harness-book.yaml into per-platform |
@@ -29,14 +29,14 @@
 | docs | [naming-and-commit.md](./docs/naming-and-commit.md) | 13 | IR｜命名與 commit |
 | docs | [one-worktree-per-id.md](./docs/one-worktree-per-id.md) | 4 | IR｜一個 ID 一個 worktree |
 | docs | [rule-conflict-propose.md](./docs/rule-conflict-propose.md) | 6 | IR｜規則牴觸時主動提出修法 |
-| docs | [scheduler-approval.md](./docs/scheduler-approval.md) | 6 | IR｜排程批准（含 return_nonempty） |
+| docs | [scheduler-approval.md](./docs/scheduler-approval.md) | 8 | IR｜排程批准（含 return_nonempty） |
 | docs | [shared-host-home-only.md](./docs/shared-host-home-only.md) | 4 | IR｜共用實驗機只在自己的 home 讀寫 |
 | docs | [shell-zsh.md](./docs/shell-zsh.md) | 11 | IR｜shell script 一律 zsh |
 | docs | [weave-zero-arthur-interaction.md](./docs/weave-zero-arthur-interaction.md) | 4 | IR｜Weave 內部零 Arthur 交互 |
 | docs | [PROPOSED.md](./docs/PROPOSED.md) | 44 | proposed.*｜通用規格（任何 domain、任何席位） |
 | docs | [RETIRED-SEATS.json](./docs/RETIRED-SEATS.json) | 13 | "schema": "bh/retired-seats/v1", |
 | docs | [HARNESS.json](./docs/HARNESS.json) | 338 | "approval_id": "ARTHUR-ACP-LOOM-20260922-PO-HARNESS-GOVERNANCE-V1", |
-| docs | [REVISION.json](./docs/REVISION.json) | 19 | "schema": "bh/harness-revision/v1", |
+| docs | [REVISION.json](./docs/REVISION.json) | 18 | "schema": "bh/harness-revision/v1", |
 
 這次沒有公開 2 個檔（只列檔名與原因，不列內容）：
 

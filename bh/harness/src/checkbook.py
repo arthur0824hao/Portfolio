@@ -109,12 +109,65 @@ def goose_result(c, at):
     return unknown("REMOTE_LOG_MISSING")
 
 
+PANEL_AGE_CMD = 't=$(systemctl --user show bh-node-panel-refresh.service -p ExecMainExitTimestamp --value); echo $(( $(date +%s) - $(date -d "$t" +%s) ))'
+
+
+def panel_refresh_age(c):
+    """Age of the last finished refresh. Never parse a locale-specific date or count an in-flight start."""
+    if (c.get("observe") != PANEL_AGE_CMD or c.get("only") != "primary"
+            or c.get("expect") != {"max": 900, "unit": "s"}):
+        return unknown("PANEL_RULE_CHANGED")
+    fields = ("LoadState", "ActiveState", "Result", "ExecMainStatus",
+              "ExecMainStartTimestampMonotonic", "ExecMainExitTimestampMonotonic")
+    command = ["systemctl", "--user", "show", "bh-node-panel-refresh.service",
+               "--property=" + ",".join(fields)]
+    began = time.monotonic()
+    for attempt in range(2):
+        try:
+            reply = subprocess.run(command, capture_output=True, text=True, timeout=2)
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            return unknown("PANEL_UNIT_UNAVAILABLE")
+        if reply.returncode or reply.stderr.strip():
+            return unknown("PANEL_UNIT_READBACK")
+        lines = reply.stdout.splitlines()
+        values = dict(line.split("=", 1) for line in lines if "=" in line)
+        if len(lines) != len(fields) or set(values) != set(fields) or values["LoadState"] != "loaded":
+            return unknown("PANEL_UNIT_FIELDS")
+        state = values["ActiveState"]
+        if state in ("activating", "active", "deactivating", "reloading"):
+            if not attempt:
+                time.sleep(0.35)
+                continue
+            return unknown("PANEL_REFRESH_IN_PROGRESS")
+        if state not in ("inactive", "failed"):
+            return unknown("PANEL_UNIT_STATE")
+        if state == "failed" or (values["Result"] and values["Result"] != "success"):
+            return dict(value=None, ok=False, why="PANEL_REFRESH_FAILED",
+                        seconds=round(time.monotonic()-began, 2), raw=values["Result"][:60])
+        if values["Result"] != "success" or values["ExecMainStatus"] != "0":
+            return unknown("PANEL_EXIT_UNVERIFIED")
+        try:
+            start = int(values["ExecMainStartTimestampMonotonic"])
+            end = int(values["ExecMainExitTimestampMonotonic"])
+        except ValueError:
+            return unknown("PANEL_INVALID_CLOCK")
+        current = time.monotonic_ns() // 1000
+        if not 0 < start <= end <= current:
+            return unknown("PANEL_INVALID_CLOCK")
+        age = (current-end) // 1000000
+        ok = age <= c["expect"]["max"]
+        return dict(value=age, ok=ok, why="" if ok else "> 900",
+                    seconds=round(time.monotonic()-began, 2), raw=str(age))
+
+
 def selected_observation(c, me, primary, include_emergency):
     owner = c.get("only")
     if owner and owner not in (me, "primary"):
         return goose_result(c, datetime.datetime.now(TZ)) if me == primary and owner == "node-a" else unknown("OTHER_HOST")
     cmd = c["observe"]
     key = c["id"]
+    if key == "panel-refresh-age":
+        return panel_refresh_age(c)
     if ("node-b" in cmd.lower() or "/share/nas" in cmd.lower()
             or key == "harness-aligned" and primary not in {"node-c", "node-a"}):
         if not include_emergency or (Path.home() / ".local/state/bh/node-b-contact.PAUSED").exists():

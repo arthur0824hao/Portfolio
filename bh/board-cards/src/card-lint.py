@@ -9,6 +9,7 @@
   CARD_INLINE_MULTI   multiSelect 只能寫在 ```meta-bind 區塊裡，不能寫成行內 `INPUT[multiSelect…]`
   CARD_STATUS_COUNT   「## 回答」（舊名「## 狀態」）只能有一段
   CARD_ROOT           提到 ROOT-<席>-n 的卡，最新要有「**根問題**：…｜還差：…」；還差非「無」不得宣告 (1)
+  CARD_RESULT_EMPTY_CHOICES 純知會 result 卡的回答區不放未定義代號
   CARD_CHOICE_CODE    frontmatter 的「選擇」只放代號（A、B、是、否…，每個不超過 3 個字）
   CARD_ASK_PRECHECK   要 Arthur 選或決定時「最新」寫「已查：」（r1654，P&R-PO-Heron-388）
   CARD_ASK_GATE       要 Arthur 選或決定時「最新」寫「gate：」五類之一（GLOBAL 86 R131L72；Arthur 12-06 05:04）
@@ -238,6 +239,55 @@ def _strip_fences(body):
 ARTHUR_GATE = re.compile(r'gate[：:]\s*(不可逆|付費|(?:他持有的)?新憑證|對外入口|主觀驗收|要他親手)')
 
 
+def _lint_result_choices(p, fm, body, add):
+    """8480a8e2a81e: opt-in FYI cards only. Inspect rendered choices, not saved answers."""
+    if (fm.get('分類') != 'result' or fm.get('role') in ('slides', 'volume') or
+            fm.get('常駐') or re.match(r'^[^｜/]*卷｜', p.name) or
+            any(part in ('archive', 'accepted', 'cold', 'slides', '卷') for part in p.parts) or
+            fm.get('欄') not in (None, 'Ready', 'Active') or fm.get('選擇') or fm.get('其他')):
+        return
+    # Ignore comments and examples, including nested triple fences in a longer fence.
+    section, fence, live = '', '', False
+    prose, controls, block = [], [], []
+    for line in re.sub(r'<!--.*?-->|%%.*?%%', '', body, flags=re.S).splitlines():
+        if fence:
+            if re.fullmatch(r' {0,3}' + fence[0] + '{' + str(len(fence)) + r',}\s*', line):
+                if live:
+                    controls.append('\n'.join(block))
+                fence = ''
+            elif live:
+                block.append(line)
+            continue
+        start = re.match(r'^ {0,3}(' + chr(96) + r'{3,}|~{3,})(.*)$', line)
+        if start:
+            fence, tag = start.groups()
+            live = section == '回答' and tag.strip() == 'meta-bind'
+            block = []
+        elif re.match(r'^##\s+', line):
+            section = line[2:].strip()
+            if section.startswith(('歷史', '先前')):
+                break
+        elif line.strip() and not line.startswith('# '):
+            prose.append(line.strip())
+    if not prose or prose[0] not in ('要你做：無（純知會）', '要你做：無（純知會）。'):
+        return
+    visible = '\n'.join(prose)
+    undefined = []
+    for block in controls:
+        # Only simple unlabeled options on the standard answer field. A second
+        # argument is a visible label. Leave custom controls to their owner.
+        for match in re.finditer(r'(?m)^\s*INPUT\[(?:multiSelect|inlineSelect|select)\(([^][]*)\)\s*:\s*選擇\]\s*$', block):
+            for code in re.findall(r'(?<!\w)option\(\s*([A-D是否])\s*\)', match[1]):
+                if code in ('是', '否') and re.search(r'是否|[?？]|是[／/、]否', visible):
+                    continue
+                if re.search(r'(?<![a-zA-Z0-9])' + code + r'(?:\*\*)?\s*(?:[：:、.．)）|＝=–—-]\s*|\s+)\S', visible):
+                    continue
+                if code not in undefined:
+                    undefined.append(code)
+    if undefined:
+        add('CARD_RESULT_EMPTY_CHOICES', '純知會卡保留 LGTM 與意見框。有決策請逐項說明選項。', '回答區未定義：' + '、'.join(undefined))
+
+
 def lint_card(path):
     p = Path(path)
     text = p.read_text(encoding='utf-8')
@@ -267,6 +317,7 @@ def lint_card(path):
     n_status = len(re.findall(r'^## (回答|狀態)[ \t]*$', outside, flags=re.M))
     if n_status > 1:
         add('CARD_STATUS_COUNT', '「## 回答」一段', f'{n_status} 段')
+    _lint_result_choices(p, fm, body, add)
     sel = fm.get('選擇') or []
     if isinstance(sel, str):
         sel = [sel]
