@@ -73,9 +73,51 @@ def local_purge_status(me, ttl):
         return unknown("PURGE_STATUS_UNREADABLE")
 
 
+EP_CMD = '~/.local/share/ep-cli/venv/bin/python -IB ~/Work/.bh/scripts/po/checkbook_ep.py'
+
+
+def ep_bound(proof, value):
+    try:
+        cluster = json.loads((WORK / ".bh/Thread/.cluster/PRIMARY.json").read_bytes())
+        if (type(proof["term"]) is not int or proof["term"] <= 0 or not proof["primary"]
+                or (proof["primary"],proof["term"]) != (cluster["primary"],cluster["term"])):
+            return False
+        if value == 0:
+            return (proof.get("reason") == "recovery_inactive" or
+                    proof.get("evidence") in ("missing_heartbeat","stale_heartbeat","no serving worker"))
+        if value != 1 or not str(proof["listener"]).isdigit() or int(proof["listener"]) <= 0:
+            return False
+        from uuid import UUID
+        names, phase = proof["names"], proof["green_phase"]
+        if not isinstance(names,list) or not isinstance(proof["evidence"],dict):
+            return False
+        if (phase not in (None,"standby","serving") or ("node-x-2" in names) != (phase is not None)
+                or not set(names) <= {"node-x","node-x-1","node-x-2","node-x-r2"}
+                or len(set(names)) != len(names) or {"node-x","node-x-1"}<=set(names)
+                or {"node-x-r2","node-x-2"}<=set(names)):
+            return False
+        ids = [UUID(run).int for ticket,run in proof["evidence"].items()
+               if isinstance(ticket,str) and ticket.isascii() and ticket.isdecimal() and int(ticket)>0 and isinstance(run,str)]
+        if 0 in ids or len(set(ids)) != len(proof["evidence"]):
+            return False
+        serving = set(names) - {"node-x-2"}
+        if phase == "serving":
+            if not ((proof.get("writer")=="blue" and serving=={"node-x"})
+                    or (proof.get("writer")=="green" and not serving)):
+                return False
+            serving = {"node-x"}
+        return bool(serving) and all(type(proof["ages"][n]) in (float,int)
+                                    and 0 <= proof["ages"][n] <= 90 for n in serving)
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+
 def goose_result(c, at):
     """The primary consumes the named observer's evidence, without polling that host."""
     key = c["id"]
+    if key == "ep-forward-node-x" and (c.get("observe") != EP_CMD or c.get("only") != "node-a"
+            or c.get("expect") != {"min":1,"unit":"條"} or type(c["expect"].get("min")) is not int):
+        return unknown("EP_RULE_CHANGED")
     if key not in ("node-a-wireguard-autostart", "ep-forward-node-x") or c["expect"].get("min") != 1:
         return unknown("REMOTE_RULE_UNSUPPORTED")
     ttl = min(30, c["ttl_minutes"])
@@ -99,7 +141,9 @@ def goose_result(c, at):
             if (type(value) not in (int, float) or value not in (0, 1)
                     or r.get("ok") is not (value == 1) or r.get("expect") != "≥1條"):
                 return unknown("REMOTE_INVALID")
-            return dict(value=value, ok=r["ok"], why="" if r["ok"] else "Goose reported service down",
+            if key=="ep-forward-node-x" and not ep_bound(r.get("ep"), value):
+                return unknown("REMOTE_EP_UNVERIFIED")
+            return dict(value=value, ok=r["ok"], why="" if r["ok"] else (r.get("why","EP deviation") if key=="ep-forward-node-x" else "Goose reported service down"),
                         seconds=0, raw=str(value), source_host="node-a", source_at=entry["at"],
                         source=src.name)
         except FileNotFoundError:
@@ -161,6 +205,9 @@ def panel_refresh_age(c):
 
 
 def selected_observation(c, me, primary, include_emergency):
+    # Validate the original Goose rule before a changed owner can fall through to a local command.
+    if c.get("id") == "ep-forward-node-x" and me == primary:
+        return goose_result(c, datetime.datetime.now(TZ))
     owner = c.get("only")
     if owner and owner not in (me, "primary"):
         return goose_result(c, datetime.datetime.now(TZ)) if me == primary and owner == "node-a" else unknown("OTHER_HOST")
@@ -290,6 +337,10 @@ def run(landing=False, include_emergency=False):
     except Exception:
         prev = {}
     for c in book.get("checks", []):
+        if me == prim and c.get("id") == "ep-forward-node-x":
+            # Validate this single remote rule before placeholder or per-member expansion.
+            expanded.append(c)
+            continue
         if not prim and (c.get("only") == "primary" or "{primary}" in c["observe"] or c.get("per_member")):
             missing_roster.add(c["id"])
             expanded.append(dict({"expect": {}, "ttl_minutes": None}, **c))
@@ -309,7 +360,7 @@ def run(landing=False, include_emergency=False):
     for c in expanded:
         r = (unknown("PRIMARY_ROSTER_UNAVAILABLE") if c["id"] in missing_roster
              else selected_observation(c, me, prim, include_emergency))
-        e = c["expect"]
+        e = {} if r.get("why") == "EP_RULE_CHANGED" and c["id"] == "ep-forward-node-x" else c["expect"]
         exp = ("≥%s" % e["min"] if "min" in e else "") + ("≤%s" % e["max"] if "max" in e else "") + e.get("unit", "")
         last_ok = r.get("source_at", at) if r["ok"] else prev.get(c["id"], {}).get("last_ok")
         r.update({"at": at, "expect": exp, "ttl_minutes": c["ttl_minutes"], "claim": c.get("claim"), "last_ok": last_ok, "host": me})
