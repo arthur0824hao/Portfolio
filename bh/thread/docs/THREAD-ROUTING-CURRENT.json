@@ -142,7 +142,7 @@
         "reading": "當輪 payload 的閱讀以實際讀取為準；上一次的 frontier＝0、檔名、mtime、selected Harness 的版本各自是線索",
         "runtime": "PO-Goose（cortex）與當下的 convoy 接到既有的 weaver／worktime producer，回 init、mid、end 三段的 behavior fixture；輪詢維持有界",
         "source": "Arthur 2026-10-06（PO-Goose chat；RELAYED_BY_PO_GOOSE，checkpoint-frontend-adapter-current-27ffa3b17750）",
-        "steps": "本席收件匣 History 以外的完整 census → 逐件讀原文 → message_id、來源與權限對帳 → 採入唯一的 Plan → 把已讀且 SHA 相同的 carrier 移入 History → 重掃",
+        "steps": "本席收件匣 History 以外的完整 census → 逐件讀原文 → message_id、來源與權限對帳 → 採入唯一的 Plan → 依 read_state 核本人讀取、同版終態及權限後才可移入 History → 重掃",
         "when": [
           "worktime 開始（init）",
           "長任務的中段：每個 loop 的前後，在一個原子 effect 做完後",
@@ -197,7 +197,7 @@
     "Heron": "連上 Arthur 電腦時（Claude bridge）直接寫入收件資料夾並以 SHA 讀回",
     "availability": "以各 chat 實際 tool surface 與 device-online 讀回為準",
     "format": "bh/thread-llm/v2、target-first 檔名、atomic publish、SHA 讀回、manifest 驗證、message_id 唯一（NO_REPLAY）",
-    "inbound": "各席 wake 時自行讀收件匣：Goose 經 bh-engine 原生能力讀 Thread/Goose/<ID>/ 與 Plan/；RDC 僅為 availability／contract fallback。Heron 經 Claude bridge、Agent 在主機上直讀；讀完移入同層 History/。",
+    "inbound": "各席 wake 時自行讀收件匣：Goose 經 bh-engine 原生能力讀 Thread/Goose/<ID>/ 與 Plan/；RDC 僅為 availability／contract fallback。其他現役席依本人入口，停用席不喚起；依 read_state 核本人進度與歸檔條件。",
     "scope": "Goose 直寫範圍＝各席 Thread 收件資料夾、Thread/Arthur/<writerID>/、<WORK_ROOT>/.bh/TEMP/<ID>/、本席 Plan/、Loom&Weave/ 根目錄（本席 origin ZIP）；machine effect（WSL 與遠端主機執行、git 寫入、Harness 寫入、Weaver 安裝）由 Weaver CLI 執行本席 loom 完成；root／sudo、secret、刪除、host 層設定、外部付費與敏感資源沿 Arthur 對該資源的具體授權"
   },
   "division_revert": {
@@ -287,7 +287,7 @@
     "source": "Finch 讀 Weaver 2.5.109 ef_delivery.make_threads",
     "state": "CONFIRMED"
   },
-  "merged_inbox": "併入其他席位的 ID 的收件資料夾：新件依 REGISTRY/ACTOR-ALIASES 寄到正式 ID 的資料夾；該資料夾裡待讀的件由正式 ID 的席位讀取並移入該資料夾的 History/。現行：寄給 ETC-Goose、Dots 的件解析到正式 ID Lark（Thread/Agent/Lark/），由 Lark 讀取（Raven c70 66a034b77b78 指出舊寫法方向相反）",
+  "merged_inbox": "併入其他席位的 ID 的收件資料夾：新件依 REGISTRY/ACTOR-ALIASES 寄到正式 ID 的資料夾；該資料夾裡待讀的件由現役責任席依權限讀取，歸檔依 read_state。現行：寄給 ETC-Goose、Dots 的件解析到正式 ID Lark（Thread/Agent/Lark/），由 Lark 讀取（Raven c70 66a034b77b78 指出舊寫法方向相反）",
   "naming": "<targetID>-<writerID>-<shortpurpose>-<fingerprint>",
   "owner_liveness": {
     "acceptance_receipt": "送達只代表交付。outlet 在承接席回接單回條前記為 DELIVERED_UNACCEPTED；回條三種：ACCEPT（附日期）、DECLINE（附原因與建議承接者）、NEED（需 Arthur 的哪一個決定）。指派者在下一個 worktime 讀回條，回條待補超過一個 worktime 的 outlet 列在 Arthur 頁",
@@ -311,7 +311,7 @@
   "plan_dir": {
     "node-a": "Goose 每個 loom 帶 PLAN/APPROVED-CURRENT-PLAN.zip；Weaver 在 loom 進入 Loom&Weave intake 時抽取寫入 Plan/CURRENT（status＝COMPILED），FINALE 時同一 revision 更新為 EXECUTED 並附 ret 名稱與 Product Outcome 摘要；plan_id 相同時以 revision 較新者為 CURRENT，晚到的較低 revision ret 保留現有 plan；寫入以 SHA 讀回",
     "heron": "Heron 每輪把 claude/<ID>/PLAN-CURRENT.md 的同一份 plan 鏡像到 Thread/Heron/<ID>/Plan/；分歧時以 Project doc 為準",
-    "inbox": "Plan/ 屬狀態檔，收件『讀完移入 History/』規則適用於收件項；Arthur bus 給 Goose 時只送 Plan/CURRENT.zip",
+    "inbox": "Plan/ 屬狀態檔，收件項依 read_state 分清讀取與結案；Arthur bus 給 Goose 時只送 Plan/CURRENT.zip",
     "path": "Thread/<kind>/<ID>/Plan/：CURRENT.zip（該席唯一 plan pkg）＋CURRENT.json（plan_id、revision、sha256、source_package、extracted_at）；前一版移入 Plan/History/",
     "release": "loom 放進 Loom&Weave 後、Weaver 執行前，Thread/Goose/<ID>/Plan/CURRENT.json 已帶該 loom 的 plan revision 與 status COMPILED；run 完成後同一 revision 為 EXECUTED，前一 revision 位於 Plan/History/（Arthur 2026-10-01 23:42、23:49）"
   },
@@ -337,16 +337,16 @@
     "thread_body": "Thread 本體維持 bh/thread-llm/v2 與 target-first 檔名"
   },
   "read_set": {
-    "check": "WB 入口拿 read_set 比對該席收件匣：早於回件時間、仍留在最上層、message_id 落在 read_set 之外的件標示為「回件時待讀」，機制同 circuit lint；實作 owner＝PO-Goose",
-    "meaning": "標示出的件＝Harness 要修的訊號（Arthur 2026-10-10 21:5x：「如果你發現他們work了但沒讀那就是harness要修」）；收件匣有件、該席的最近回件早於這些件＝待喚醒",
-    "rule": "每席的回件在 RESULT.json 帶 read_set：本次 wake 讀過並移入 History 的 message_id 清單（c6r2 G5＝A）"
+    "check": "WB 比對同版 read_set 及本人收據。仍在根目錄或缺 read_set 只提示待查，依 read_state 核定。",
+    "meaning": "標示出的件＝Harness 要修的訊號（Arthur 2026-10-10 21:5x：「如果你發現他們work了但沒讀那就是harness要修」）；回件時間僅供定位，須核原件與最新承接狀態再決定提醒",
+    "rule": "沿用舊制 RESULT.json 的 read_set 作本人讀取線索，核原件 SHA、版次及本人收據，不以是否移入 History 判讀。"
   },
   "read_state": {
-    "owner": "狀態的讀取與顯示＝Workbench（前端 PO-Heron；路由 arthur_tab.py）；各席讀完移 History 的紀律＝各席",
-    "rule": "每一封 Thread 都有已讀狀態，紀錄就是資料夾本身：在收件席收件匣的＝待讀；收件席讀完移進同層 History 的＝已讀。收件席讀完當輪就移，寄件席與 Arthur 由此看到已讀",
-    "send_out": "Arthur 經 Workbench 的回覆放進收件席的收件匣之後，再把那個席位送出去，它就會讀到；待讀回覆的席位列進該輪 Endstate 的 thread.llm",
+    "owner": "Workbench 顯示各欄，收件席本人依原權限處理。",
+    "rule": "依 GLOBAL 收件匣三態，按席、完整 MID、原件 SHA、分支及版次核舊制本人消費收據或 replica 本人讀取證據，匯入回查原證，重複去重。root、read/、History/ 只表位置。缺證或衝突列未知，只列清單不算已讀。本人實讀、已接、已結各核其證；終態及所有子件已核清且無保留才依本人權限歸檔。",
+    "send_out": "Workbench 回覆須核同版送達；原席未承接時由本群 PO 依收件匣節奏合併提醒，分驗喚起與本人承接。",
     "source": "Arthur 2026-10-07 18:28（PO-Heron chat，c2r17-G1）；讀法確認 Arthur 2026-10-07 20:28（c2r18-G1）：之後的話與這個讀法衝突時，在 chat 裡當場講清楚，或列一題 grill",
-    "surface": "Workbench 讀這份狀態：/api/arthur/items 每一題帶 reply（Arthur 在 Workbench 的回覆、席位的已讀狀態）與 thread_status.seats（各席待讀的封數與最久的一封）；Inbox 列出待讀回覆的席位，首頁列各席待讀。Thread 可以在 Workbench 點開：thread_status.seats 的每一席帶最新的幾封（寫的人、第一行、時間），GET /api/arthur/thread 回一封的內文；卡片上可開「相關的 Thread」與「送出的回覆」。已讀只由收件席移進 History 成立，Workbench 開信維持原狀態。寄件匣（/api/arthur/outbox）把 Arthur 從 Workbench 寄出的回覆與寫的信列在一起，各寫對方的已讀狀態"
+    "surface": "Workbench 讀這份狀態：/api/arthur/items 每一題帶 reply（Arthur 在 Workbench 的回覆、席位的已讀狀態）與 thread_status.seats（各席待讀的封數與最久的一封）；Inbox 列出待讀回覆的席位，首頁列各席待讀。Thread 可以在 Workbench 點開：thread_status.seats 的每一席帶最新的幾封（寫的人、第一行、時間），GET /api/arthur/thread 回一封的內文；卡片上可開「相關的 Thread」與「送出的回覆」。已讀依本人同版收據，位置、未知及拒讀另列，Workbench 開信維持原狀態。寄件匣（/api/arthur/outbox）把 Arthur 從 Workbench 寄出的回覆與寫的信列在一起，各寫對方的已讀狀態"
   },
   "recipients": {
     "content_revision": "Thread 的 logical identity 保持；正文編輯生成 immutable content revision 並更新現行 projection，所有現行 target 的已讀／已回信歸待處理，bh-engine 再 pull 本版；前版正文與收據留在 event History",

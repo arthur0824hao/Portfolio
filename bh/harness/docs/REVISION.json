@@ -1,17 +1,27 @@
 {
   "schema": "bh/harness-revision/v1",
-  "revision": "242e9b522ea91fbc90c28b2062e6b58fbbde0da3a325f0e6c49e0af6328f3502",
+  "revision": "85cb5b00c0a866e52eb1324d70c7ecba177231ac59a9a1a64e0d10b88d4c7374",
   "parents": [
-    "69d6173956429b5db00db4af6bda1cc8d4d33804392803573d1f6e64d2fb36ac"
+    "242e9b522ea91fbc90c28b2062e6b58fbbde0da3a325f0e6c49e0af6328f3502"
   ],
-  "release_label": "MIRROR-EDIT-20261223T235513",
+  "release_label": "MIRROR-EDIT-20261224T003244",
   "state": "ACTIVE_SELECTED_SUCCESSOR",
-  "request_id": "PO-Goose.Harness.MirrorEdit.20261223T235513951234",
+  "request_id": "PO-Goose.Harness.MirrorEdit.20261224T003244927700",
   "author": "PO-Goose",
-  "created_at": "2026-12-23T23:55:13+0800",
+  "created_at": "2026-12-24T00:32:44+0800",
   "approval_basis": "Harness 外層被直接修改（Arthur 可隨時改）；harness-mirror 自動存成新版",
-  "change": "外層直接修改：改 GLOBAL/GLOBAL.md。rollback＝current 指回 69d6173956429b5db00db4af6bda1cc8d4d33804392803573d1f6e64d2fb36ac",
+  "change": "外層直接修改：改 CLUSTER/Goose/GENERAL.md、CONTRACTS/DUAL-PO-AUTHORITY.json、CONTRACTS/THREAD-ROUTING-CURRENT.json、GLOBAL/GLOBAL.md、GLOBAL/modules/circuit.md、GLOBAL/modules/代謝.md、GLOBAL/modules/分工.md、GLOBAL/modules/卷面與卡片.md、GLOBAL/modules/現狀.md、REGISTRY/GLOSSARY.json、RML/LEDGER.json。rollback＝current 指回 242e9b522ea91fbc90c28b2062e6b58fbbde0da3a325f0e6c49e0af6328f3502",
   "changed_files": [
-    "GLOBAL/GLOBAL.md"
+    "CLUSTER/Goose/GENERAL.md",
+    "CONTRACTS/DUAL-PO-AUTHORITY.json",
+    "CONTRACTS/THREAD-ROUTING-CURRENT.json",
+    "GLOBAL/GLOBAL.md",
+    "GLOBAL/modules/circuit.md",
+    "GLOBAL/modules/代謝.md",
+    "GLOBAL/modules/分工.md",
+    "GLOBAL/modules/卷面與卡片.md",
+    "GLOBAL/modules/現狀.md",
+    "REGISTRY/GLOSSARY.json",
+    "RML/LEDGER.json"
   ]
 }
